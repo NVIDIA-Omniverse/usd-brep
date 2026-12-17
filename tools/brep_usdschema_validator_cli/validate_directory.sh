@@ -27,8 +27,11 @@ fi
 # Convert to absolute path
 TARGET_DIR="$(cd "$TARGET_DIR" && pwd)"
 
-# Source setup_env.sh to set up the environment (suppress output)
-source "$SCRIPT_DIR/setup_env.sh" > /dev/null 2>&1
+# Source setup_env.sh to set up the environment (suppress output; report failure)
+if ! source "$SCRIPT_DIR/setup_env.sh" > /dev/null 2>&1; then
+    echo "ERROR: environment setup failed. Run 'source $SCRIPT_DIR/setup_env.sh' to see why."
+    exit 1
+fi
 
 # Get the path to brep_array_handler.py
 BREP_HANDLER="$SCRIPT_DIR/brep_array_handler.py"
@@ -336,11 +339,11 @@ process_file() {
     local brep_handler="$4"
     
     # Run brep_array_handler and capture output
-    output=$(cd "$repo_root" && python3 "$brep_handler" "$usd_file" 2>&1)
+    output=$(cd "$repo_root" && "${PYTHON:-python3}" "$brep_handler" "$usd_file" 2>&1)
     exit_code=$?
     
-    # Write results to temp file
-    if [ $exit_code -eq 0 ]; then
+    # Write results to temp file: exit code 1 means the file failed validation, 2 that it could not be validated
+    if [ $exit_code -eq 0 ] || [ $exit_code -eq 1 ]; then
         # Categorize the output (this sets global variables and associative arrays)
         # Redirect output to temp file, then append counts
         categorize_output "$output" "$usd_file" > "$temp_file"

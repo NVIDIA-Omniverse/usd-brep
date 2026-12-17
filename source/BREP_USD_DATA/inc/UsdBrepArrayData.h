@@ -671,9 +671,9 @@ public:
     // = default: compiler generates destructor that calls destructors of all member objects
     ~UsdBrepArraySpans() noexcept = default;
 
-    // Disable copy semantics to prevent accidental expensive copies
-    UsdBrepArraySpans(const UsdBrepArraySpans&) = delete;
-    UsdBrepArraySpans& operator=(const UsdBrepArraySpans&) = delete;
+    // Copies are cheap: the counters are plain values and VtArray copies share storage
+    UsdBrepArraySpans(const UsdBrepArraySpans&) = default;
+    UsdBrepArraySpans& operator=(const UsdBrepArraySpans&) = default;
 
     // set startIndices for the next BrepAdd using only the rArrays array lengths.
     bool SetStartsForNextBrepAdd(const UsdBrepArrayData& rArrays); // in : UsdBrepArrayData to parse

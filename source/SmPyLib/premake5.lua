@@ -31,13 +31,11 @@ project "_omni_solid"
     filter { "system:linux", "platforms:x86_64" }
         externalincludedirs { root.."/_build/target-deps/python/include/python3.12" }
         libdirs { root.."/_build/target-deps/python/lib" }
-        links { "python3.12" }
         targetextension ".cpython-312-x86_64-linux-gnu.so"
         buildoptions { "-fPIC", "-fvisibility=hidden" }
     filter { "system:linux", "platforms:aarch64" }
         externalincludedirs { root.."/_build/target-deps/python/include/python3.12" }
         libdirs { root.."/_build/target-deps/python/lib" }
-        links { "python3.12" }
         targetextension ".cpython-312-aarch64-linux-gnu.so"
         buildoptions { "-fPIC", "-fvisibility=hidden" }
     filter { "system:macosx" }

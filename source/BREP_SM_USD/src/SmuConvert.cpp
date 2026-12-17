@@ -1693,6 +1693,12 @@ SmStatus BrepAppend_SMLibToUsd
       SER_MSG(SM_ERR_INVALID_INPUT, _T("no or dormant sUsdBrepArraySpecHandle input."));
     }
 
+  // no work - missing input Breps
+  if (rSmBreps.empty())
+    {
+      SER_MSG(SM_ERR_INVALID_INPUT, _T("no SmBrep provided to append."));
+    }
+
   // locals
   SdfPathVector    sPaths         = SdfPathVector{sBrepArrayPath};
   uint32_t         lOldBrepCount  = GetUsdBrepArray_BrepCount(rUsdBrepArray) ; 
@@ -1760,13 +1766,13 @@ SmBoolean bDebugMe = FALSE ;
 #endif // SM_DEBUG_CODE
 
   // Add SmBreps to UsdBrepArrayData
-  SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(rSmBreps, // i/o: in : 'from' SmBreps to convert to a UsdBrepArray
-                                                              //      out: an SmSdfPathAttribute(UsdBrepArraypath) is added to each SmBrep_ii.
-                                                    sArrays,  // i/o: in : UsdBrepArrayData with preexisting Brep data
-                                                              //      out: Augmented with rSmBreps data
-                                                    &sPaths,  // in : SdfPathVector of UsdBrepArray paths to be added to each SmBrep_ii as an SMLib attribute
-                                                    bExportUVCurves, // in : whether to export Edgeuse UV trim curves (UVCurves)
-                                                    bBoundUnboundedFaceRanges); // in : whether to bound unbounded face ranges in USD only
+  SER(SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(rSmBreps, // i/o: in : 'from' SmBreps to convert to a UsdBrepArray
+                                                           //      out: an SmSdfPathAttribute(UsdBrepArraypath) is added to each SmBrep_ii.
+                                                 sArrays,  // i/o: in : UsdBrepArrayData with preexisting Brep data
+                                                           //      out: Augmented with rSmBreps data
+                                                 &sPaths,  // in : SdfPathVector of UsdBrepArray paths to be added to each SmBrep_ii as an SMLib attribute
+                                                 bExportUVCurves, // in : whether to export Edgeuse UV trim curves (UVCurves)
+                                                 bBoundUnboundedFaceRanges)); // in : whether to bound unbounded face ranges in USD only
                                    
 #ifdef SM_DEBUG_CODE
     if(bDebugMe) // dump UsdBrepArrayData
@@ -1782,7 +1788,10 @@ SmBoolean bDebugMe = FALSE ;
       SdfChangeBlock sChangeBlock;
       
       // Move Appended UsdBrepArrayData into rUsdBrepArray
-      BrepWriteToUsdStage(sArrays, rUsdBrepArray) ;
+      if (!BrepWriteToUsdStage(sArrays, rUsdBrepArray))
+        {
+          SER_MSG(SM_ERR, _T("cannot write the Brep to the BrepArray prim."));
+        }
 
 #ifdef SM_DEBUG_CODE
       if(bDebugMe) // dump UsdBrepArray - before closing SdfChangeBlock
@@ -2048,9 +2057,9 @@ SmStatus BrepAppend_SMLibToUsdBrep
                                                    FALSE); // FALSE = return BBox as computed without an expansion,
 
         // m_sBrepArray_BBox = union(LocalBBox, GlobalBBox), for all Breps being added to UsdBrepArrayData  
-        GfRange3f localRange(GfVec3f(sLocalBBox.GetUMin(), sLocalBBox.GetVMin(), sLocalBBox.GetWMin()),
-                             GfVec3f(sLocalBBox.GetUMax(), sLocalBBox.GetVMax(), sLocalBBox.GetWMax()));
-        rArrays.m_sBrepArray_BBox = GfRange3f::Union(rArrays.m_sBrepArray_BBox, localRange);
+        GfRange3d localRange(GfVec3d(sLocalBBox.GetUMin(), sLocalBBox.GetVMin(), sLocalBBox.GetWMin()),
+                             GfVec3d(sLocalBBox.GetUMax(), sLocalBBox.GetVMax(), sLocalBBox.GetWMax()));
+        rArrays.m_sBrepArray_BBox.UnionWith(EnclosingFloatRange(localRange));
 
         // Add UsdBrepArray sPath as an SmAttribute to Brep_ii
         if(pOptPaths)
@@ -2362,7 +2371,10 @@ SmStatus BrepAppend_SMLibToUsdBrep
                 rArrays.m_sFaceRangeArray      .emplace_back(sFaceUVMin);              // {UVDomain:[UVMin] },              two entries per BrepArray Face, sized:[TotalFaceCnt]
                 rArrays.m_sFaceRangeArray      .emplace_back(sFaceUVMax);              // {UVDomain:[UVMax] },              two entries per BrepArray Face, sized:[TotalFaceCnt]
 
-                // face surface
+                // face surface - FromBrep maps a surface not owned by its face (invalid Brep) to SM_NO_OBJECT
+                AERN_MSG(rFaceData.m_lSurface < pBrepData_ii->m_vSurfaces.GetSize(),
+                         SM_ERR_INVALID_INPUT,
+                         _T("BrepAppend_SMLibToUsdBrep: face surface is not owned by its face"));
                 SmSurface        * pSurface        = pBrepData_ii->m_vSurfaces[rFaceData.m_lSurface] ;
 
                 if (tFaceSurfaceType == UsdBrepSurfaceTokens->brepSurfaceSphereAPI)
@@ -2794,6 +2806,7 @@ SmStatus BrepMove_UsdToSMLibWithResults
 #endif // SM_DEBUG_CODE
 
     UsdBrepArrayData sArrays;
+    UsdBrepArraySpans sCursor; // starts for packed Brep iBrep; conversion never touches it
     UsdBrepArraySpans sSpans;
     std::vector<BrepImportResult> sNewResults;
 
@@ -2835,13 +2848,12 @@ SmStatus BrepMove_UsdToSMLibWithResults
     for (uint32_t iBrep = 0; iBrep < sArrays.TotalBrepCount(); ++iBrep)
       {
         // In continuing mode, validate packed-member boundaries before
-        // construction. Conversion advances some geometry start indices while
-        // consuming the member, so preserve the historical behavior of
-        // recomputing spans for the next packed index rather than incrementing
-        // this mutated span set. Strict mode lets the one-member converter do
-        // the same validation once, then stops on its first failure.
+        // construction. Strict mode lets the one-member converter do the same
+        // validation once, then stops on its first failure. Conversion
+        // advances some geometry start indices while consuming the member, so
+        // it works on a copy and sCursor stays at this member's starts.
         if (!bStopAfterFailure &&
-            !sSpans.SetStartsAndCountsForBrepIndex(sArrays, iBrep, FALSE, TRUE))
+            !sCursor.SetStartsAndCountsForBrepIndex(sArrays, iBrep, FALSE, TRUE))
           {
             BrepImportResult sResult;
             sResult.iPackedBrepIndex = iBrep;
@@ -2870,6 +2882,7 @@ SmStatus BrepMove_UsdToSMLibWithResults
             break;
           }
 
+        sSpans = sCursor;
         SmBrep* pBrep = NULL;
         SmStatus stat = BrepMove_OneUsdBrepToSMLib(
             crSmContext, sArrays, sSpans, iBrep, pBrep, bHealerIsEnabled);
@@ -2915,6 +2928,14 @@ SmStatus BrepMove_UsdToSMLibWithResults
           {
             break;
           }
+
+        // Move sCursor to the next member's starts, walking only this member
+        // (in strict mode the converter has just walked this member, so this walk cannot fail)
+        if (bStopAfterFailure)
+          {
+            (void)sCursor.SetStartsAndCountsForBrepIndex(sArrays, iBrep, FALSE, TRUE);
+          }
+        sCursor.IncrementStartIndices();
       }
 
 #ifdef SM_DEBUG_CODE

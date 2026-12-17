@@ -94,7 +94,8 @@ static SmStatus EnsurePluginRegisteredForReading()
 
 static void CollectBrepArrayPrims(const UsdPrim& prim, std::vector<UsdPrim>& rBrepPrims)
 {
-    for (auto child : prim.GetAllChildren())
+    // Instance proxies too: Breps below an instanceable reference are only reachable as proxies.
+    for (auto child : prim.GetFilteredChildren(UsdTraverseInstanceProxies(UsdPrimAllPrimsPredicate)))
     {
         if (child.GetTypeName() == TfToken("BrepArray"))
             rBrepPrims.push_back(child);
@@ -733,8 +734,14 @@ SmStatus SmApiUsdAppendBreps
     if (!stage->GetPrimAtPath(rootPath).IsValid())
         UsdGeomXform::Define(stage, rootPath);
 
-    std::string brepName = "Brep" + std::to_string(existing.size());
-    SdfPath brepArrayPath = rootPath.AppendChild(TfToken(brepName));
+    // Skip names any prim already has: defining over it would retype it, a Mesh say, or pack into a BrepArray
+    SdfPath brepArrayPath;
+    for (size_t ii = existing.size();; ++ii)
+    {
+        brepArrayPath = rootPath.AppendChild(TfToken("Brep" + std::to_string(ii)));
+        if (!stage->GetPrimAtPath(brepArrayPath))
+            break;
+    }
     UsdPrim brepArrayPrim = stage->DefinePrim(brepArrayPath, TfToken("BrepArray"));
     if (!brepArrayPrim.IsValid())
         return SM_ERR;

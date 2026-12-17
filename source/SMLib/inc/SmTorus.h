@@ -107,11 +107,9 @@ protected:
   double     m_dMajorRadius = SM_UNDEF_DOUBLE ; // size of offset circle centered on placement origin
   double     m_dMinorRadius = SM_UNDEF_DOUBLE ; // size of genCurve Circle swept about the offset circle
 
-  // GWC:NOTE m_bInsideOut not fully supported yet
-  SmBoolean  m_bInsideOut = FALSE ; // FALSE if normal does not point outward.
-
-  // GWC:NOTE TORUS needs m_bInsideOut to support
-  //          Nurbs whose minor circles have reversed parameterization 
+  // TRUE when the generator's NURBS runs opposite to its analytic minor angle.
+  // Its SmCircle carries the same flag and performs the STEP/NURBS conversion.
+  SmBoolean  m_bInsideOut = FALSE ;
 
   // empty constructor for I/O
   SmTorus() { }
@@ -120,6 +118,13 @@ protected:
   SmTorus(const SmTorus & crTorus);
 
 public:
+  // Mirror geometry without changing its concrete type or NURBS parameterization.
+  virtual SmStatus CreateMirrorSurface
+    (const SmContext        & crContext,       // in : context for the new surface
+     const SmAxis2Placement & crMirrorPlane,   // in : mirror plane
+     SmSurface             *& rpMirrorSurface) // out: new surface, same type as this
+    const;
+
   // Construction
   SmTorus
   (

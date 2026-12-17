@@ -10,6 +10,7 @@
 #include "BrepSourceData.h"
 #include "BrepStagingBuilder.h"
 #include "BrepTopologyBuilder.h"
+#include "OcctAsciiParser.h" // SurfaceTypeName
 #include "OcctGeometryConvert.h"
 
 #include <algorithm>
@@ -2072,26 +2073,6 @@ void PrepareFaceLoopsForStaging(const OcctFileSource& rSource, OcctFileSource::F
     }
 }
 
-// Canonical dedup key for a TShape instance: its storage index plus its accumulated world
-// transform, quantized so that products composed along different (but physically identical) paths
-// hash to the same bucket.
-std::string MakeInstanceKey(int iStorageIndex, const pxr::GfMatrix4d& rXf)
-{
-    std::string sKey;
-    sKey.reserve(64);
-    sKey += std::to_string(iStorageIndex);
-    for (int r = 0; r < 4; ++r)
-    {
-        for (int c = 0; c < 4; ++c)
-        {
-            const double dRounded = std::round(rXf[r][c] * 1.0e6) / 1.0e6;
-            sKey += ':';
-            sKey += std::to_string(dRounded + 0.0); // +0.0 normalizes -0
-        }
-    }
-    return sKey;
-}
-
 } // namespace
 
 OcctStagingDriver::OcctStagingDriver(const OcctFileSource& rSource, BrepStagingState& rState) : m_rSource(rSource), m_rState(rState)
@@ -2327,17 +2308,19 @@ bool OcctStagingDriver::DriveFace(const OcctFileSource::Shell& rShell, const Occ
 
     // Surface geometry (converted first so we know whether the parameterization is periodic).
     SourceSurfaceData sSurfaceData;
+    const SSurface* pSourceSurface = nullptr;
     bool bSurfaceConverted = false;
     bool bSweptDomainValid = false;
     pxr::GfRange2d sSweptDomain;
     if (rFace.iSurfaceIndex >= 1 && static_cast<size_t>(rFace.iSurfaceIndex) <= m_rSource.Model().sSurfaces.size())
     {
         const SSurface& rSurface = m_rSource.Model().sSurfaces[static_cast<size_t>(rFace.iSurfaceIndex - 1)];
+        pSourceSurface = &rSurface;
         // World surface transform = surface-representation location, then the face's accumulated location.
         const pxr::GfMatrix4d sXf = ResolveLocation(m_rSource.Model(), rFace.iSurfaceLocation) * rFace.mFaceLoc;
         pxr::GfRange2d sSweptOut;
         const bool bIsSwept = (rSurface.eType == ESurfaceType::LinearExtrusion || rSurface.eType == ESurfaceType::Revolution);
-        bSurfaceConverted = ConvertSurface(rSurface, sXf, sSurfaceData.sSurfaceData, &sSourcePCurveBox, &sSweptOut);
+        bSurfaceConverted = ConvertSurface(rSurface, sXf, m_rSource.Tolerance(), sSurfaceData.sSurfaceData, &sSourcePCurveBox, &sSweptOut);
         if (bSurfaceConverted && bIsSwept && !sSweptOut.IsEmpty())
         {
             bSweptDomainValid = true;
@@ -2362,6 +2345,10 @@ bool OcctStagingDriver::DriveFace(const OcctFileSource::Shell& rShell, const Occ
     if (!bSurfaceConverted)
     {
         rError = "face " + std::to_string(rFace.iFaceStorageIndex) + ": unsupported or missing surface";
+        if (pSourceSurface)
+        {
+            rError += std::string(" (") + SurfaceTypeName(pSourceSurface->eType) + ")";
+        }
         return false;
     }
 

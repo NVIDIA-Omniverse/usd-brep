@@ -23,13 +23,19 @@
 
 #include <SmMessages.h>
 
+PT_EXPORT void prog_test_accumulate_status(SmStatus& rResult,
+                                           SmStatus eStatus,
+                                           const char* pCall,
+                                           const char* pFile,
+                                           int lLine);
+
 // Run an independent test once, report errors, and retain the first failure.
 // Pass a SmStatus accumulator; use SER for dependent steps inside a test.
-#define PT_RUN(result,call)                                   \
-  do {                                                        \
-    SmStatus sPTRunStatus = (call);                           \
-    SE(sPTRunStatus);                                         \
-    if((result) == SM_SUCCESS) { (result) = sPTRunStatus; }   \
+#define PT_RUN(result, call)                                                         \
+  do {                                                                               \
+    SmStatus sPTRunStatus = (call);                                                  \
+    prog_test_accumulate_status((result), sPTRunStatus, #call, __FILE__, __LINE__);  \
+    SE(sPTRunStatus);                                                                \
   } while(FALSE)
 
 struct ProgTestRunResult

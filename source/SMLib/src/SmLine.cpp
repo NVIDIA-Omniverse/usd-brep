@@ -514,6 +514,48 @@ SmBoolean bDebugMe = FALSE ;
 } // end SmLine::Copy
 
 /*******************************************************************//**
+PURPOSE: Create a mirror copy of this line about the X, Y plane of the
+    SmAxis2Placement that is still an SmLine.
+
+NOTES: The point at parameter s of the mirror is the mirror of the point at
+    parameter s, so the analytic domain and scale are unchanged: the start
+    point and the unit direction are reflected. The NURBS is the one that
+    SmBSplineCurve::CreateMirrorCurve makes.
+***********************************************************************/
+SmStatus SmLine::CreateMirrorCurve
+  (const SmContext        & crContext,      // in : context for the new curve
+   const SmAxis2Placement & crMirrorPlane,  // in : mirror plane
+   SmCurve               *& rpMirrorCurve)  // out: new SmLine
+{
+  rpMirrorCurve = NULL;
+
+  // the mirrored NURBS as a plain B-spline
+  SmCurve * pMirroredNurb = NULL;
+  SER(SmBSplineCurve::CreateMirrorCurve(crContext, crMirrorPlane, pMirroredNurb));
+  NER(pMirroredNurb);
+  SmObjDelete sNurbCleanup(pMirroredNurb);
+
+  // a copy keeps the line's copyable attributes
+  SmCurve * pCopy = NULL;
+  SER(Copy(crContext, pCopy));
+  NER(pCopy);
+  SmObjDelete sCleanup(pCopy);
+  SmLine * pMirror = (SmLine *)pCopy;
+
+  // the start point as a point, the direction as a vector: a unit vector added to a far point would be lost
+  SmPoint3d sVector;
+  crMirrorPlane.MirrorPoint(m_vLinePoint, pMirror->m_vLinePoint);
+  crMirrorPlane.MirrorVector(m_vLineVector, sVector);
+  pMirror->m_vLineVector = SmVector3d(sVector.x, sVector.y, sVector.z);
+  SER(pMirror->SetFromGwNurb(GetDim(), ((SmBSplineCurve *)pMirroredNurb)->GetOrCreateGwNurbPointer()));
+
+  sCleanup.Clear();
+  rpMirrorCurve = pMirror;
+  return SM_SUCCESS;
+
+} // end SmLine::CreateMirrorCurve
+
+/*******************************************************************//**
 PURPOSE: Method to create a canonical line object.
 
 NOTES: 

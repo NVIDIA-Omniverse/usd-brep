@@ -70,6 +70,8 @@ protected:
                                                                 //        SM_CF_HYPERBOLIC_ARC,
                                                                 //        SM_CF_HELICAL_ARC,
                                                                 //        SM_CF_UNSPECIFIED     - [default]
+
+  static SmBoolean IsValidReparameterizationTarget(const SmExtent1d & crTarget);
   
 public:
   // Constructors - note: Std Constructor is implemented 3 times for ptr type compatability
@@ -461,9 +463,11 @@ public:
                                                                             ///<      : FALSE = called to construct geometry when in debug mode, don't output move warnings     <br>
 
   // Change NURB parameterization of curve to given extent range - no Analytic-STEP range change
+  // Finite endpoints matching within scaled zero are a successful no-op; the stored knots are not changed.
+  // For a rescale, returns SM_ERR_INVALID_INPUT without editing knots if the source span, target span, or scale would overflow.
   virtual SmStatus EditParameterization(const SmExtent1d & crNewParameterization, ///< [in] : new parameter range for curve                    <br>
-                                        SmBoolean          bNotify = TRUE) ;      ///< [in] : TRUE  = make notify calls (previous behavior)    <br>
-                                                                                  ///<        FALSE = Skip notify call                         <br>
+                                        SmBoolean          bNotify = TRUE) ;      ///< [in] : TRUE = send PRE_EDIT and POST_EDIT on a change;   <br>
+                                                                                  ///<        FALSE = send PRE_EDIT only                        <br>
   
   SmStatus EquallySpacedPoints(const double          t0,           ///< [in] : begin interval parameter                           <br>
                                const double          t1,           ///< [in] : end   interval parameter                           <br>

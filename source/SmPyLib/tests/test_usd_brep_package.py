@@ -44,7 +44,7 @@ class TestUsdBrepPackage(unittest.TestCase):
             self.assertTrue(hasattr(usd_brep, name), f"missing submodule attribute: {name}")
 
     def test_submodules_are_importable(self):
-        """The vendored `usd` resource directory must not shadow the submodule."""
+        """A `usd` directory on the search path must not shadow the submodule."""
         import usd_brep.usd
 
         self.assertIs(usd_brep.usd, sys.modules["usd_brep.usd"])

@@ -36,7 +36,8 @@ python tools/scripts/usdview_hdusdbrep.py /path/to/asset.usda
 The launcher sets the plugin, library and Python paths for Linux or Windows and runs the
 bundled usdview; extra arguments are passed to usdview. usdview needs the USD package's
 Python requirements (PySide6 and PyOpenGL) installed for the bundled Python. usdview is
-not yet supported on linux-aarch64.
+not yet supported on linux-aarch64. Our builds and packages do not include usdview, because
+NVIDIA's OpenUSD packages (25.11 and 26.08) are built without it; they include hdUsdBrep.
 
 ## BRep boundary wireframe
 

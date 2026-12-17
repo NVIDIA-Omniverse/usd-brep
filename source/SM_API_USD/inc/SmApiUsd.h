@@ -18,8 +18,10 @@
 #include <SmMessages.h>
 #include <SmTypes.h>
 #include <SmTArray.h>
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 class SmBrep;
@@ -69,7 +71,7 @@ struct SmApiUsdBrepArrayHealResult
 struct SmApiUsdGeometryPrimResult
 {
     std::string                         m_sPrimPath;
-    std::vector<std::string>            m_sFailures;  ///< one per failed check: "name: Brep, object and what was found"
+    std::vector<std::string>            m_sFailures;  ///< one per failed check: "name: Brep, face/edge/vertex, object and what was found"
     std::string                         m_sMessage;   ///< why the Breps could not be imported
 };
 
@@ -392,6 +394,62 @@ SM_API_USD_EXPORT SmStatus SmApiUsdValidateGeometryFile
     const char                                      * pInputFile,
     int                                               iLevel,
     std::vector<SmApiUsdGeometryPrimResult>         & rResults
+);
+
+/// What SmApiUsdFindBrepOverlaps looks for.
+struct SmApiUsdOverlapOptions
+{
+    double m_dClearance = 0.0;      ///< also report separate Breps closer than this, in stage units
+    bool m_bExactCheck = true;      ///< confirm touching pairs with a Boolean intersection
+    bool m_bOverlapVolume = false;  ///< measure the overlap volume of interpenetrating and containing pairs (slow)
+    bool m_bIncludeHidden = false;  ///< also search invisible prims and prims with guide or proxy purpose
+};
+
+enum class SmApiUsdOverlapRelationship
+{
+    Separate,          ///< within the clearance
+    Touching,
+    Interpenetrating,
+    AContainsB,
+    BContainsA,
+    Undetermined,      ///< the test failed or gave an impossible intersection
+};
+
+/// Name of a relationship: separate, touching, interpenetrating, a_contains_b, b_contains_a or undetermined.
+SM_API_USD_EXPORT const char* SmApiUsdOverlapRelationshipName(SmApiUsdOverlapRelationship eRelationship);
+
+/// One reported pair; each Brep is a prim path and a member index.
+struct SmApiUsdOverlap
+{
+    std::string                  m_sPathA;
+    std::size_t                  m_lBrepA = 0;
+    std::string                  m_sPathB;
+    std::size_t                  m_lBrepB = 0;
+    SmApiUsdOverlapRelationship  m_eRelationship = SmApiUsdOverlapRelationship::Undetermined;
+    double                       m_dDistance = 0.0;       ///< surface gap; 0 when touching or interpenetrating
+    double                       m_dOverlapVolume = -1.0; ///< -1 when not measured or the measurement is inconclusive
+    std::string                  m_sMethod;               ///< sampled, exact, or why the exact check failed
+    bool                         m_bInconsistent = false; ///< the Boolean contradicted the sampled relationship
+};
+
+struct SmApiUsdOverlapResult
+{
+    std::size_t                                       m_lBrepCount = 0;
+    std::size_t                                       m_lCandidatePairs = 0;   ///< bounding boxes overlap
+    std::vector<SmApiUsdOverlap>                      m_sOverlaps;             ///< in candidate pair order
+    std::vector<std::pair<std::string, std::string>>  m_sFailed;               ///< prim path and why it did not import
+    std::vector<std::pair<std::string, std::string>>  m_sSkipped;              ///< prim path and why it was not placed
+    std::string                                       m_sMessage;              ///< why the call failed
+};
+
+/// SmApiUsdFindBrepOverlaps (SmApiUsdBrepOverlaps.h) on every BrepArray prim of a file, instance proxies included.
+/// @return SM_SUCCESS; SM_ERR_INVALID_INPUT for a negative clearance or no BrepArray; SM_ERR if the file cannot be
+///         opened. rResult.m_sMessage says why.
+SM_API_USD_EXPORT SmStatus SmApiUsdFindBrepOverlapsFile
+(
+    const char                                      * pInputFile,
+    const SmApiUsdOverlapOptions                    & crOptions,
+    SmApiUsdOverlapResult                           & rResult
 );
 
 #endif // _SM_API_USD_H_

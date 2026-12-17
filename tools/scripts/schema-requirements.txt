@@ -1,0 +1,4 @@
+# Python packages usdGenSchema needs, pinned. tools/CI/check_schema_regen.py installs them into
+# _build/pydeps/jinja2 when they are missing.
+jinja2==3.1.6
+markupsafe==3.0.4

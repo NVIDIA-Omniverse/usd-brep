@@ -41,13 +41,24 @@ repo_build.prebuild_copy {
 if os.target() == "windows" then
     repo_build.prebuild_copy {
         {target_deps.."/usd/%{config}/lib/*.dll", extra_libs_dir},
-        -- OpenUSD 25.11 keeps some runtime DLLs (TBB, MaterialX) in bin/.
-        {target_deps.."/usd/%{config}/bin/*.dll", extra_libs_dir},
         {target_deps.."/python/python*.dll", extra_libs_dir},
     }
+    -- OpenUSD dependencies
+    for _, dep in ipairs(usd_runtime_dep_packages) do
+        if os.isdir(root.."/_build/target-deps/"..dep) then
+            repo_build.prebuild_copy {
+                {target_deps.."/"..dep.."/%{config}/bin/*.dll", extra_libs_dir},
+            }
+        end
+    end
 else
     repo_build.prebuild_copy {
         {target_deps.."/usd/%{config}/lib/*.so*", extra_libs_dir},
         {target_deps.."/python/lib/libpython*.so*", extra_libs_dir},
     }
+    for _, dep in ipairs(usd_runtime_dep_packages) do
+        repo_build.prebuild_copy {
+            {target_deps.."/"..dep.."/%{config}/lib/*.so*", extra_libs_dir},
+        }
+    end
 end

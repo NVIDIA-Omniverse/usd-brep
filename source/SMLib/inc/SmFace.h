@@ -725,6 +725,13 @@ public:
   SmBoolean         HasConsecutiveLaminaEdges () const ; // rtn TRUE when two consecutive bounding edges are laminar
   virtual SmBoolean IsConnectedTo     (const SmTopology *cpConnectTgt) const ;
 
+  // Classification findings only; the healer owns subsequent gluing.
+  SmStatus FindCoincidentSeamEdges
+    (const SmFaceProps &crFaceProps,               // in : face properties; reuse cached closure when available
+     SmTArray<SmEdge*> &rPairs,                    // out: full-interval pairs eligible for seam gluing
+     SmBoolean        *pbNeedsSeamRepair = NULL)   // out: opposite-side coincidence requires deferral; NULL to ignore
+    const;
+
   // Check for 1 rectangular four-IsoParam-UVTrimCurve outer loop defined by output rUVDomain
   SmStatus FindIfRectangularTrim(SmExtent2d & rUVDomain,          // out: uninit except when rbRectangularTrim == TRUE, UVDomain = UVRectangle of loop's 4 isoUVTrimCurves
                                                                   //                    when rbNaturalTrimm    == TRUE, UVDomain = FaceSurface->NaturalBoundaries

@@ -23,8 +23,15 @@ link = []
 # Windows platform:
 ########################################################################################################################
 
-# Nothing staged for Windows: the VC runtime DLLs that used to be copied here came from the
+# The VC runtime DLLs that used to be copied here came from the
 # packman msvc/winsdk packages. Install the Microsoft Visual C++ Redistributable - see README.md.
+
+[windows-x86_64]
+copy = [
+    # OpenUSD dependencies
+    ["_build/target-deps/onetbb/$config/bin/*.dll", "_build/$platform/$config"],
+    ["_build/target-deps/materialx/$config/bin/*.dll", "_build/$platform/$config"],
+]
 
 ########################################################################################################################
 # Linux platform:
@@ -34,12 +41,20 @@ link = []
 copy = [
     # Python
     ["_build/target-deps/python/lib/*.*", "_build/$platform/$config"],
+    # OpenUSD dependencies
+    ["_build/target-deps/onetbb/$config/lib/*.so*", "_build/$platform/$config"],
+    ["_build/target-deps/materialx/$config/lib/*.so*", "_build/$platform/$config"],
+    ["_build/target-deps/opensubdiv/$config/lib/*.so*", "_build/$platform/$config"],
 ]
 
 [linux-aarch64]
 copy = [
     # Python
     ["_build/target-deps/python/lib/*.*", "_build/$platform/$config"],
+    # OpenUSD dependencies
+    ["_build/target-deps/onetbb/$config/lib/*.so*", "_build/$platform/$config"],
+    ["_build/target-deps/materialx/$config/lib/*.so*", "_build/$platform/$config"],
+    ["_build/target-deps/opensubdiv/$config/lib/*.so*", "_build/$platform/$config"],
 ]
 
 ########################################################################################################################

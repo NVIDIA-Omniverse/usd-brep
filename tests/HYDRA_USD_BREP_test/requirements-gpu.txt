@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# test_gpu_render.py: an offscreen OpenGL context, and image comparison.
+numpy==2.4.6
+pyside6==6.7.3

@@ -12,7 +12,7 @@ Use `./repo.sh` on Linux and macOS, `./repo.bat` on Windows.
 - **Windows:** Visual Studio and the Windows SDK; see [Windows toolchain](#windows-toolchain).
 - **macOS:** Apple Silicon, with limits; see [macOS local development](#macos-local-development).
 
-On Linux and Windows, all other build dependencies (OpenUSD, Python 3.12, pybind11, premake and the `repo_*` tools) are downloaded by Packman when you build, so the first build needs network access and `curl` or `wget`. Running the tests additionally downloads `usd-validation-nvidia` from PyPI. On macOS some are not; see [macOS local development](#macos-local-development).
+On Linux and Windows, all other build dependencies (OpenUSD, Python 3.12, pybind11, premake and the `repo_*` tools) are downloaded by Packman when you build, so the first build needs network access and `curl` or `wget`. For now some of them are only on NVIDIA's internal Artifactory, so building from source needs NVIDIA's network. Running the tests additionally downloads `usd-validation-nvidia` from PyPI. On macOS some are not; see [macOS local development](#macos-local-development).
 
 ## Build it
 
@@ -33,6 +33,11 @@ need at runtime; `repo build` alone does not create it.
 ./prebuild.bat
 ./repo.bat build
 ```
+
+This builds against OpenUSD 26.08. Builds against either OpenUSD version have no usdview,
+because NVIDIA's OpenUSD packages are built without it. To build against OpenUSD 25.11, set
+the environment variable `USD_VER=25.11` for prebuild, `repo build` and `repo package`, and
+delete `_build` when you switch. Releases include packages for both.
 
 ## Test it
 
@@ -79,7 +84,7 @@ the system Python will not load extensions built for Python 3.12.
 python tools/scripts/usdview_hdusdbrep.py <asset.usda>
 ```
 
-This needs a release build. See the [hdUsdBrep README](source/HYDRA_USD_BREP/README.md) for requirements and display modes.
+This needs a release build against an OpenUSD that includes usdview. Neither OpenUSD version this repo builds against does (see [Build it](#build-it)), so the launcher exits and says why. See the [hdUsdBrep README](source/HYDRA_USD_BREP/README.md) for requirements and display modes.
 
 ## Run the Python GUI
 
@@ -97,10 +102,11 @@ See `tools/smlib_gui/README.md` for smoke-test and troubleshooting commands.
 
 ## Windows toolchain
 
-- **Microsoft Visual Studio (2019 or 2022)** with the MSVC C++ toolset:
+- **Microsoft Visual Studio 2022** with the MSVC v143 C++ toolset:
   - Install from [Visual Studio Downloads](https://visualstudio.microsoft.com/downloads/) (or **Build Tools for Visual Studio**) with the **Desktop development with C++** workload selected. A VS install without the C++ toolset is not enough.
   - The build uses this **host-installed** compiler (`msbuild.link_host_toolchain` in `repo.toml`), not Packman `msvc`.
-  - `msbuild.vs_version` is pinned to `vs2019`, so VS 2022 users also need the **MSVC v142 build tools** component.
+  - `msbuild.vs_version` is pinned to `vs2022`, and `msbuild.msvc_version` to `v143`.
+  - OpenUSD 26.08 is the default; `USD_VER=25.11` selects 25.11. Both are conan-built v143 packages. Both builds use the existing published Windows Python package.
   - If discovery fails, set `msbuild.vs_path`, `msbuild.vs_version`, or both — see [repo_build toolchains](https://docs.omniverse.nvidia.com/kit/docs/repo_build/latest/docs/toolchains.html). These settings locate an installed toolset; they do not install one.
 - **Windows SDK**: install alongside MSVC with the Visual Studio Installer. If discovery fails, set `msbuild.winsdk_path` in `repo.toml`.
 - **[Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)**: needed to run the built binaries, which link the VC runtime dynamically. The **Desktop development with C++** workload includes it, so install it separately only on machines that run the binaries without Visual Studio.

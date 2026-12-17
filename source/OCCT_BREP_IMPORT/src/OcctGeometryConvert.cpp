@@ -351,6 +351,45 @@ pxr::GfVec3d EvalBSplineCurveLocal(const SCurve3d& rCurve, double t)
     return EvalBSplineArrays(rCurve.iDegree, vP, vW, vU, t);
 }
 
+// Exact rational quadratic NURBS of the arc rCenter + dXRadius cos(a) rX + dYRadius sin(a) rY, a in
+// [dFirst, dLast], in segments of at most 90 degrees. fPole(point, weight) receives each pole in turn;
+// returns the flat knots, or none for a span that is not positive and finite.
+template <class TVec, class TPoleFn>
+std::vector<double>
+BuildArcNurb(const TVec& rCenter, const TVec& rX, const TVec& rY, double dXRadius, double dYRadius, double dFirst, double dLast, TPoleFn fPole)
+{
+    const double dSpan = dLast - dFirst;
+    if (!std::isfinite(dSpan) || dSpan <= 1.0e-12)
+    {
+        return {};
+    }
+    // Check the count as a double: converting a huge span to int is undefined.
+    const double dSegments = std::ceil(dSpan / (0.5 * M_PI) - 1.0e-10);
+    if (dSegments > 4096)
+    {
+        return {};
+    }
+    const int iSegments = std::max(1, static_cast<int>(dSegments));
+    const double dSegment = dSpan / iSegments;
+    const double dMidWeight = std::cos(0.5 * dSegment);
+    for (int ii = 0; ii <= 2 * iSegments; ++ii)
+    {
+        // Odd poles are the tangent intersections between on-curve poles.
+        const bool bMidpoint = (ii % 2) != 0;
+        const double dAngle = dFirst + 0.5 * ii * dSegment;
+        const double dScale = bMidpoint ? 1.0 / dMidWeight : 1.0;
+        fPole(rCenter + dScale * (dXRadius * std::cos(dAngle) * rX + dYRadius * std::sin(dAngle) * rY), bMidpoint ? dMidWeight : 1.0);
+    }
+    std::vector<double> vKnots = { dFirst, dFirst, dFirst };
+    for (int ii = 1; ii < iSegments; ++ii)
+    {
+        vKnots.push_back(dFirst + ii * dSegment);
+        vKnots.push_back(dFirst + ii * dSegment);
+    }
+    vKnots.insert(vKnots.end(), { dLast, dLast, dLast });
+    return vKnots;
+}
+
 // A NURBS curve in local (pre-transform) space: the building block for lowering swept surfaces.
 struct SNurbCurveLocal
 {
@@ -362,17 +401,28 @@ struct SNurbCurveLocal
     double dParamHi = 1.0;
 };
 
-// Lower a 3D curve to a local-space NURBS. Supports Line (degree 1), Bezier, and BSpline (periodic
-// unrolled). pUHint bounds a Line's parameter range when present (a Line is unbounded; the face's
-// U extent supplies the segment). Returns false for unsupported basis curve types.
-bool LowerCurveToNurbLocal(const SCurve3d& rCurve, const double* pULo, const double* pUHi, SNurbCurveLocal& rOut)
+// Lower a 3D curve to a local-space NURBS. Supports Line (degree 1), Circle and Ellipse (exact rational
+// quadratic arcs of at most 90 degrees), Bezier, and BSpline (periodic unrolled). pULo/pUHi bound a
+// Line's, Circle's or Ellipse's parameter range when present (the face's extent supplies the segment).
+// Returns false for unsupported basis curve types.
+bool LowerCurveToNurbLocal(const SCurve3d& rCurve, const double* pULo, const double* pUHi, double dTolerance, SNurbCurveLocal& rOut)
 {
     const SCurve3d* pCurve = &rCurve;
     double dTrimLo = 0.0;
     double dTrimHi = 0.0;
     bool bHaveTrim = false;
+    double dTotalOffset = 0.0;
     while (pCurve && (pCurve->eType == ECurveType::Trimmed || pCurve->eType == ECurveType::Offset) && pCurve->pBasis)
     {
+        // Offsets within tolerance keep the basis curve; a larger offset is a different curve.
+        if (pCurve->eType == ECurveType::Offset)
+        {
+            dTotalOffset += std::abs(pCurve->dOffset);
+            if (!(dTotalOffset <= dTolerance))
+            {
+                return false;
+            }
+        }
         if (pCurve->eType == ECurveType::Trimmed)
         {
             dTrimLo = pCurve->dFirst;
@@ -414,6 +464,36 @@ bool LowerCurveToNurbLocal(const SCurve3d& rCurve, const double* pULo, const dou
             rOut.dParamLo = dLo;
             rOut.dParamHi = dHi;
             return true;
+        }
+        case ECurveType::Circle:
+        case ECurveType::Ellipse:
+        {
+            const double dLo = pULo ? *pULo : (bHaveTrim ? dTrimLo : 0.0);
+            const double dHi = pUHi ? *pUHi : (bHaveTrim ? dTrimHi : 2.0 * M_PI);
+            if (dHi - dLo > 2.0 * M_PI + 1.0e-9)
+            {
+                return false;
+            }
+            rOut.iDegree = 2;
+            rOut.vPoles.clear();
+            rOut.vWeights.clear();
+            rOut.vKnots = BuildArcNurb(
+                ToVec(pCurve->sLocation),
+                ToVec(pCurve->sXAxis),
+                ToVec(pCurve->sYAxis),
+                pCurve->dRadius,
+                pCurve->eType == ECurveType::Circle ? pCurve->dRadius : pCurve->dMinorRadius,
+                dLo,
+                dHi,
+                [&rOut](const pxr::GfVec3d& rPole, double dWeight)
+                {
+                    rOut.vPoles.push_back(rPole);
+                    rOut.vWeights.push_back(dWeight);
+                }
+            );
+            rOut.dParamLo = dLo;
+            rOut.dParamHi = dHi;
+            return !rOut.vKnots.empty();
         }
         case ECurveType::Bezier:
         case ECurveType::BSpline:
@@ -893,51 +973,22 @@ bool BuildFreeformNurbCurve2d(const SCurve2d& rCurve, double dFirst, double dLas
 
 bool BuildAngularNurbCurve2d(const SCurve2d& rCurve, double dFirst, double dLast, SNurbCurve2d& rOut)
 {
-    const double dSpan = dLast - dFirst;
-    if (!std::isfinite(dFirst) || !std::isfinite(dLast) || dSpan <= 1.0e-12)
-    {
-        return false;
-    }
-    const int iSegmentCount = std::max(1, static_cast<int>(std::ceil(dSpan / (0.5 * M_PI) - 1.0e-10)));
-    if (iSegmentCount > 4096)
-    {
-        return false;
-    }
-    const double dSegmentSpan = dSpan / static_cast<double>(iSegmentCount);
-    const double dMidWeight = std::cos(0.5 * dSegmentSpan);
-    if (dMidWeight <= 1.0e-12)
-    {
-        return false;
-    }
-
     rOut = SNurbCurve2d{};
     rOut.iDegree = 2;
-    const double dXRadius = rCurve.dRadius;
-    const double dYRadius = rCurve.eType == ECurveType::Circle ? rCurve.dRadius : rCurve.dMinorRadius;
-    const pxr::GfVec2d sCenter = ToVec(rCurve.sLocation);
-    const pxr::GfVec2d sX = ToVec(rCurve.sXAxis);
-    const pxr::GfVec2d sY = ToVec(rCurve.sYAxis);
-    for (int ii = 0; ii <= 2 * iSegmentCount; ++ii)
-    {
-        const bool bMidpoint = (ii % 2) != 0;
-        const double dAngle = dFirst + (0.5 * static_cast<double>(ii)) * dSegmentSpan;
-        const double dWeight = bMidpoint ? dMidWeight : 1.0;
-        const double dScale = bMidpoint ? (1.0 / dMidWeight) : 1.0;
-        const pxr::GfVec2d sPoint = sCenter + dScale * (dXRadius * std::cos(dAngle) * sX + dYRadius * std::sin(dAngle) * sY);
-        AppendHomogeneousPole(rOut, sPoint, dWeight);
-    }
-
-    rOut.vKnots = { dFirst, dFirst, dFirst };
-    for (int ii = 1; ii < iSegmentCount; ++ii)
-    {
-        const double dKnot = dFirst + static_cast<double>(ii) * dSegmentSpan;
-        rOut.vKnots.push_back(dKnot);
-        rOut.vKnots.push_back(dKnot);
-    }
-    rOut.vKnots.push_back(dLast);
-    rOut.vKnots.push_back(dLast);
-    rOut.vKnots.push_back(dLast);
-    return IsValidNurbCurve2d(rOut);
+    rOut.vKnots = BuildArcNurb(
+        ToVec(rCurve.sLocation),
+        ToVec(rCurve.sXAxis),
+        ToVec(rCurve.sYAxis),
+        rCurve.dRadius,
+        rCurve.eType == ECurveType::Circle ? rCurve.dRadius : rCurve.dMinorRadius,
+        dFirst,
+        dLast,
+        [&rOut](const pxr::GfVec2d& rPole, double dWeight)
+        {
+            AppendHomogeneousPole(rOut, rPole, dWeight);
+        }
+    );
+    return !rOut.vKnots.empty() && IsValidNurbCurve2d(rOut);
 }
 
 void EmitQuadraticNurbCurve2d(
@@ -1319,15 +1370,26 @@ bool ConvertCurve2dToNurb(
 bool ConvertSurface(
     const SSurface& rSurface,
     const pxr::GfMatrix4d& rTransform,
+    double dTolerance,
     StagedSurfaceData& rOut,
     const pxr::GfRange2d* pUVHint,
     pxr::GfRange2d* pSweptDomainOut
 )
 {
-    // Resolve RectangularTrimmed/Offset down to the underlying basis surface.
+    // Resolve RectangularTrimmed/Offset down to the underlying basis surface. The schema has no
+    // offset surface: offsets totalling within tolerance keep the basis surface, more is rejected.
     const SSurface* pSurface = &rSurface;
+    double dTotalOffset = 0.0;
     while (pSurface && (pSurface->eType == ESurfaceType::RectangularTrimmed || pSurface->eType == ESurfaceType::Offset))
     {
+        if (pSurface->eType == ESurfaceType::Offset)
+        {
+            dTotalOffset += std::abs(pSurface->dOffset);
+            if (!(dTotalOffset <= dTolerance))
+            {
+                return false;
+            }
+        }
         pSurface = pSurface->pBasisSurface.get();
     }
     if (!pSurface)
@@ -1512,7 +1574,7 @@ bool ConvertSurface(
                 dUHi = pUVHint->GetMax()[0];
             }
             SNurbCurveLocal sBasis;
-            if (!LowerCurveToNurbLocal(*pSurface->pBasisCurve, bHaveU ? &dULo : nullptr, bHaveU ? &dUHi : nullptr, sBasis))
+            if (!LowerCurveToNurbLocal(*pSurface->pBasisCurve, bHaveU ? &dULo : nullptr, bHaveU ? &dUHi : nullptr, dTolerance, sBasis))
             {
                 return false;
             }
@@ -1561,8 +1623,16 @@ bool ConvertSurface(
             {
                 return false;
             }
+            // The face's V extent bounds a line, circle or ellipse meridian.
+            double dVLo = 0.0, dVHi = 0.0;
+            const bool bHaveV = pUVHint && !pUVHint->IsEmpty() && pUVHint->GetMax()[1] > pUVHint->GetMin()[1];
+            if (bHaveV)
+            {
+                dVLo = pUVHint->GetMin()[1];
+                dVHi = pUVHint->GetMax()[1];
+            }
             SNurbCurveLocal sBasis;
-            if (!LowerCurveToNurbLocal(*pSurface->pBasisCurve, nullptr, nullptr, sBasis))
+            if (!LowerCurveToNurbLocal(*pSurface->pBasisCurve, bHaveV ? &dVLo : nullptr, bHaveV ? &dVHi : nullptr, dTolerance, sBasis))
             {
                 return false;
             }
@@ -1573,11 +1643,6 @@ bool ConvertSurface(
                 dA0 = pUVHint->GetMin()[0];
                 dA1 = pUVHint->GetMax()[0];
             }
-            const double dSpan = dA1 - dA0;
-            const int iNSeg = std::max(1, static_cast<int>(std::ceil(dSpan / (M_PI / 2.0) - 1e-9)));
-            const double dSeg = dSpan / iNSeg;
-            const double dHalfW = std::cos(dSeg / 2.0);
-            const int iNbU = 2 * iNSeg + 1; // arc poles (angle)
             const int iNbV = static_cast<int>(sBasis.vPoles.size()); // basis poles (meridian)
 
             const pxr::GfVec3d sAxisP = ToVec(pSurface->sLocation);
@@ -1593,6 +1658,24 @@ bool ConvertSurface(
                 vFoot[static_cast<size_t>(iv)] = sAxisP + pxr::GfDot(sP - sAxisP, sAxisD) * sAxisD;
                 vRadial[static_cast<size_t>(iv)] = sP - vFoot[static_cast<size_t>(iv)];
             }
+
+            // A full turn stored with 2 pi rounded (e.g. 6.28318530718) is one exact turn, so the surface
+            // closes on itself instead of overlapping by a sliver, when that moves the seam (measured
+            // after the transform) by no more than the tolerance.
+            double dMaxRadius = 0.0;
+            for (const pxr::GfVec3d& rRadial : vRadial)
+            {
+                dMaxRadius = std::max(dMaxRadius, rTransform.TransformDir(rRadial).GetLength());
+            }
+            if (dMaxRadius * std::abs(dA1 - dA0 - 2.0 * M_PI) <= dTolerance)
+            {
+                dA1 = dA0 + 2.0 * M_PI;
+            }
+            const double dSpan = dA1 - dA0;
+            const int iNSeg = std::max(1, static_cast<int>(std::ceil(dSpan / (M_PI / 2.0) - 1e-9)));
+            const double dSeg = dSpan / iNSeg;
+            const double dHalfW = std::cos(dSeg / 2.0);
+            const int iNbU = 2 * iNSeg + 1; // arc poles (angle)
 
             // Angle and weight for each U (arc) pole index: even = on-curve (angle a0+s*seg, weight 1),
             // odd = tangent-intersection control pole (mid angle, weight cos(seg/2), radial scaled 1/w).

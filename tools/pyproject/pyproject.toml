@@ -17,18 +17,17 @@ readme = "README.md"
 license = "Apache-2.0 AND LicenseRef-TOST-1.0 AND BSD-2-Clause AND BSD-3-Clause AND MIT AND BSL-1.0"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "PACKAGE-LICENSES/*"]
 requires-python = ">=3.12,<3.13"
-# No OpenUSD dependency: the wheel vendors its own, and no PyPI distribution
-# ships OpenUSD 25.11 to depend on. No OpenUSD object crosses the binding
-# boundary -- every USD entry point takes a file path -- so a caller's own
-# OpenUSD need not match. See the README on sharing a process with one: a
-# different version is namespace-isolated, the same version is not.
-dependencies = []
+# The OpenUSD runtime (with oneTBB) is usd-exchange's: the same OpenUSD 26.08 build this repo
+# compiles against (deps/target-deps-usd-26.08.packman.xml), so usd_brep, pxr and every other
+# usd-exchange consumer in a process share one runtime. The pin is exact because the wheel
+# links that build's libraries, and is only tested against them.
+dependencies = ["usd-exchange==3.1.0"]
 
 # `pip install usd-brep[validation]` adds the validator that runs the BrepArray schema
-# rules (`brep_usdschema_validator`), with PyPI usd-core as its OpenUSD (the validator finds no USD
-# without one). That OpenUSD is the validator's, not usd_brep's, so the extra is optional.
+# rules (`brep_usdschema_validator`), on usd-exchange's OpenUSD. Not its `usd` extra: that installs
+# usd-core, a second OpenUSD in the same `pxr` package, which the validator refuses to run with.
 [project.optional-dependencies]
-validation = ["usd-validation-nvidia[usd]>=1.22.0,<2"]
+validation = ["usd-validation-nvidia>=1.22.0,<2"]
 
 [project.urls]
 Homepage = "https://github.com/NVIDIA-Omniverse/usd-brep"
@@ -50,13 +49,13 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 include-package-data = true
 
-# The resource folders under usd/ and omniSolid/ hold no Python, but Python
-# can import any directory, so setuptools treats them as packages too. Discover
-# them as namespace packages; listing only usd_brep warns once per folder.
+# The resource folders under omniSolid/ hold no Python, but Python can import
+# any directory, so setuptools treats them as packages too. Discover them as
+# namespace packages; listing only usd_brep warns once per folder.
 [tool.setuptools.packages.find]
 include = ["usd_brep*", "brep_usdschema_validator"]
 namespaces = true
 
 [tool.setuptools.package-data]
-usd_brep = ["*.pyd", "*.dll", "*.so*", "*.pyi", "py.typed", "usd/**/*", "omniSolid/**/*"]
+usd_brep = ["*.pyd", "*.dll", "*.so*", "*.pyi", "py.typed", "README.md", "omniSolid/**/*", "docs/**/*", "operations/**/*", "skills/**/*"]
 brep_usdschema_validator = ["README.md"]

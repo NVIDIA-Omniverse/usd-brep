@@ -149,7 +149,7 @@ class SM_EXPORT SmRayTracer : public SmObject
     SmTArray<SmPolyBrep*>     m_sPolyBreps;        //      
 
   public:
-    SmGridElement           * m_pSkipElement;      //      
+    SmGridElement           * m_pSkipElement = NULL; //      
     SmBoolean                 m_bHitAnyThing = false;      // TRUE = Has hit something 
                                                            // FALSE= Hasn't
 

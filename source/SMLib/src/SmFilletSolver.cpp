@@ -1008,8 +1008,8 @@ SmStatus SmFilletSolver::CalcTorusFilletGeom
   if ( dSpanAng < SM_ANG_TOL_RAD )
     { dSpanAng += 2*SM_PI; }
 
-  dEndAng = SM_RAD2DEG( dSpanAng );
-  double dAngleSpan = dEndAng - dStartAng;
+  // dSpanAng is already measured from the start TsectPnt; do not subtract the arc's start angle.
+  double dAngleSpan = SM_RAD2DEG( dSpanAng );
 
   // Determine if we need to extend the span even when 'm_bExtendBefore' is FALSE
   // In some cases, fillet(torus) will go beyond the start or end of the edge

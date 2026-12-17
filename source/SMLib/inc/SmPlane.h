@@ -51,6 +51,13 @@ private:
   SmVector2d       m_vUVScale;         // UScale and VScale of PlaneEquation
 
 public:
+  // Mirror geometry without changing its concrete type or NURBS parameterization.
+  virtual SmStatus CreateMirrorSurface
+    (const SmContext        & crContext,       // in : context for the new surface
+     const SmAxis2Placement & crMirrorPlane,   // in : mirror plane
+     SmSurface             *& rpMirrorSurface) // out: new surface, same type as this
+    const;
+
   // constructor - finite plane 
   SmPlane
   (
@@ -212,7 +219,7 @@ public:
     SmBoolean bVFromLeft,              ///< [in] : if P is on V interval boundary                                                       <br>
                                        //      TRUE  = evaluate P in upper interval where P is on the left of the interval              <br>
                                        //      FALSE = evaluate P in lower interval where P is on the right of the interval             <br>
-    SmBoolean bOnlyUpperHalf,          ///< [in] : TRUE=compute upper half of matrix only                                               <br>
+    SmBoolean bOnlyUpperHalf,          ///< [in] : TRUE=compute upper half of matrix only; requires equal U and V orders           <br>
                                        //      ex. 1,1 = [D  Du] 2,2 = [D    Du    Duu] where -- = an untouched memory value            <br>
                                        //                [Dv --]       [Dv   Duv   ---]          (the memory has to be allocated)       <br>
                                        //                              [Dvv  ---   ---]                                                 <br>

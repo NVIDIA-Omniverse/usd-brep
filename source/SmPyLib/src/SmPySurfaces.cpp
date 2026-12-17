@@ -316,16 +316,19 @@ void bind_surfaces(BoundModule& m)
 
     m.def("create_planar_faces", [](std::vector<SmCurve*>& curves) {
         SmTArray<SmCurve*> arr;
-        for (auto* c : curves) arr.Add(c);
+        SmPyStandaloneCopies standalone;
+        for (auto* c : curves) arr.Add(standalone(c));
         SmBrep* r = nullptr;
-        CHECK_STATUS(SmApiCreatePlanarFaces(arr, r));
+        CHECK_STATUS(SmApiCreatePlanarFaces(arr, r)); // a failed call leaves the curves with us
+        standalone.release();
         return r;
     }, py::return_value_policy::reference,
        py::arg("curves"),
        "Consumes: curves; returns new Brep.\n"
        "\n"
        "Build a sheet-body Brep made of planar faces from one or more closed\n"
-       "planar curve loops.\n"
+       "planar curve loops. A curve that belongs to a Brep (``Edge.curve()``)\n"
+       "is copied, not consumed.\n"
        "\n"
        "Args:\n"
        "    curves: Coplanar curves forming one or more closed loops. Curves\n"

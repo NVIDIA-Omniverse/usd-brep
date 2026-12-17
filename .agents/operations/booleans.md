@@ -4,11 +4,11 @@
 # Boolean Operations
 
 **Source:** `source/SM_API/inc/SmApiBrep.h`
-**Python:** `_omni_solid.boolean`, `boolean_union`, `boolean_difference`, `boolean_intersection`, `boolean_merge`, `merge_breps`, `boolean_with_options`, `boolean_with_curves`, `boolean_2d`, `boolean_lists`, `evaluate_csg_tree`, `non_manifold_boolean`, `piecewise_merge`
+**Python:** [`_omni_solid`](../docs/OVERVIEW.md#what-it-is)`.boolean`, `boolean_union`, `boolean_difference`, `boolean_intersection`, `boolean_merge`, `merge_breps`, `boolean_with_options`, `boolean_with_curves`, `boolean_2d`, `boolean_lists`, `evaluate_csg_tree`, `non_manifold_boolean`, `piecewise_merge`
 
 ## Overview
 
-Boolean operations combine two or more solid bodies by computing their surface intersections, classifying regions as inside/outside, and building a new BRep from the retained faces. SMLib uses exact NURBS surface-surface intersection, so results maintain exact geometry — no approximation is introduced.
+Boolean operations combine two or more solid bodies by computing their surface intersections, classifying regions as inside/outside, and building a new [BRep](../docs/OVERVIEW.md#brep-boundary-representation) from the retained faces. [SMLib](../docs/OVERVIEW.md#what-it-is) uses exact [NURBS](../docs/OVERVIEW.md#nurbs-geometry) surface-surface intersection, so results maintain exact geometry — no approximation is introduced.
 
 The four boolean operations work on the principle of set theory:
 - **Union** — material from A *or* B (additive, like welding)
@@ -30,6 +30,8 @@ Perform a boolean on two BReps. The convenience variants (`boolean_union`, etc.)
 **Returns:** the resulting `Brep`, which can reuse the modified primary operand. Input ownership transfers to the operation; use only the result afterward, or pass copies to preserve the originals.
 
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 10, 10)
 sph = sm.create_sphere((5, 5, 5), 4)
 
@@ -48,6 +50,8 @@ Boolean-combine an array of BReps in one call.
 | `operation` | BooleanOp | Boolean operation type. **Keyword-only.** |
 
 ```python
+import usd_brep as sm
+
 parts = [
     sm.create_box((0, 0, 0), 10, 10, 10),
     sm.create_box((5, 0, 0), 10, 10, 10),
@@ -118,6 +122,8 @@ Provides fine control over boolean behavior.
 | `keep_other_brep` | bool | False | Don't consume BrepB (allows reuse as a tool). Keyword-only. |
 
 ```python
+import usd_brep as sm
+
 result = sm.boolean_with_options(box, cutter, operation=sm.BooleanOp.DIFFERENCE,
                                 cookie_cutter=True, post_process=True)
 ```
@@ -132,6 +138,8 @@ result = sm.boolean_with_options(box, cutter, operation=sm.BooleanOp.DIFFERENCE,
 | `operation` | BooleanOp2D | `UNION`, `INTERSECTION`, `DIFFERENCE`, `EXCLUSIVE_OR`, or `MERGE`. **Keyword-only.** |
 
 ```python
+import usd_brep as sm
+
 circle_a = sm.create_planar_circle((0, 0, 0), 10)
 circle_b = sm.create_planar_circle((5, 0, 0), 10)
 result = sm.boolean_2d(circle_a, circle_b, operation=sm.BooleanOp2D.UNION)
@@ -149,6 +157,8 @@ Combine lists of BReps and surfaces in one operation. Returns a tuple of `(resul
 | `operation` | int | 0=AND, 1=OR, 2=XOR, 3=A-B, 4=B-A. **Keyword-only.** |
 
 ```python
+import usd_brep as sm
+
 breps, surfaces = sm.boolean_lists([box1], [], [box2], [], operation=1)  # OR/union
 ```
 
@@ -161,6 +171,8 @@ Express complex CSG operations as a postfix tree.
 | `postfix_tree` | list[int] | CSG tree in postfix notation. Operand entries are non-negative indices into `breps`; operator entries encode `BooleanOp` values. |
 
 ```python
+import usd_brep as sm
+
 result_breps = sm.evaluate_csg_tree([box, sphere, cylinder], postfix_ops)
 result = result_breps[0]
 ```

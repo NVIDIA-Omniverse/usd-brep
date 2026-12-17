@@ -31,30 +31,25 @@ Operations are grouped into submodule attributes — `primitives`, `curves`,
 
 ## OpenUSD
 
-The wheel bundles the OpenUSD runtime it was built against (25.11), so no
-separate install is needed and nothing is imported into the `pxr` namespace.
-Stages are exchanged as files rather than as Python objects, so no OpenUSD
-object ever crosses between this package and your own.
+The wheel runs on the OpenUSD 26.08 runtime of
+[usd-exchange](https://pypi.org/project/usd-exchange/), which `pip` installs with
+it, so `pxr` is available too. It bundles no OpenUSD of its own: the process loads
+one OpenUSD runtime, shared with `pxr`, usd-exchange and the tools built on it,
+whichever is imported first.
 
-It can share a process with a *different* OpenUSD version, which has its own
-versioned symbol namespace: `usd-core` 26.8 alongside this package is tested and
-works on Linux. Loading another build of **the same version** in one process is
-not supported -- the namespaces coincide, so the dynamic loader may bind either
-copy's symbols. `usd-core` 25.11 on PyPI is such a build: do not install it in
-the same environment, because importing both crashes.
+Do not install `usd-core` in the same environment. It installs into the same `pxr`
+package as usd-exchange, so whichever is installed second overwrites the other's files.
 
 ## Validation
 
 `pip install "usd-brep[validation]"` adds
-[usd-validation-nvidia](https://pypi.org/project/usd-validation-nvidia/), with PyPI
-`usd-core` as its OpenUSD, and registers the BrepArray schema rules (`BrepUsdSchemaValidator`)
+[usd-validation-nvidia](https://pypi.org/project/usd-validation-nvidia/), running on
+the same usd-exchange OpenUSD, and registers the BrepArray schema rules (`BrepUsdSchemaValidator`)
 with it, so they run with the standard rules:
 
 ```bash
 nvidia_usd_validate model.usda
 ```
-
-The `validation` extra is not available on Linux aarch64, where PyPI has no `usd-core`.
 
 The rules run in the validator's OpenUSD and do not import `usd_brep`. They use the
 omniSolid schema bundled in this wheel unless `OMNISOLID_PLUGIN_PATH` points to another
@@ -83,6 +78,10 @@ for result in usd_brep.usd.validate_geometry_file("model.usda"):
 
 `usd-brep-validate-geometry model.usda [--level N]` does the same from a shell. It prints a line
 per prim and exits 0 when every Brep is valid, 1 when any is invalid and 2 when the file cannot be checked.
+
+## Offline documentation
+
+Operation guides (`operations/INDEX.md`), error-code docs (`docs/errors.md`), and the agent skill (`skills/smlib-python-api-use/SKILL.md`) ship inside `Path(usd_brep.__file__).parent` (examples importing `_omni_solid` apply identically to `usd_brep`).
 
 ## License
 

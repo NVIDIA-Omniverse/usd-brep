@@ -4273,6 +4273,11 @@ SmStatus SmFace::ClassifyLoops
   if(!rFaceProps.HasProps(SM_PROPSTAGE_3,this))
     { SER(rFaceProps.SetProps_Stage3 (this, rFaceProps.m_lFaceIndx == SM_UNDEF_ULONG ? 0 : rFaceProps.m_lFaceIndx, SM_HO_ALL, SM_UNDEF_ULONG)); }
   rCrvClassification.ReSet() ;
+  if(rFaceProps.m_bNeedsCoincidentSeamRepair)
+    {
+      reClassifiable = SM_HNF_COINCIDENT_SEAM_EDGES;
+      return SM_SUCCESS;
+    }
 
   // locals
   ULONG ii, jj, j1 ;
@@ -15120,6 +15125,280 @@ SmBoolean SmFace::IsClosedSurfaceWithVertexLoops
 }
 
 /*******************************************************************//**
+PURPOSE: Determine the occupied periodic side of a seam boundary occurrence.
+
+NOTES: Walk connected defining curves once in each direction. If neither walk
+       finds an off-seam sample, use the directed tangent and surface normal
+       at the edge midpoint to determine the occupied side.
+***********************************************************************/
+static SmStatus sm_SeamEdgeuseSides
+ (const SmFace    &crFace,    // in : owning face
+  SmEdge         *pEdge,      // in : seam boundary edge
+  SmSurfParamType eDirection, // in : periodic parameter
+  double          dTolerance, // in : seam neighborhood tolerance
+  ULONG          &rlSides)    // out: minimum side=1, maximum side=2, ambiguous=3
+{
+  // clear output
+  rlSides = 0;
+  
+  // locals 
+  SmEdgeuse *pEdgeuse = pEdge->GetUpwardEdgeuseOfFace(&crFace); NER(pEdgeuse);
+  double     dParameter = pEdge->GetInterval().GetMid();
+  SmSeamSideType eForwardSide,eBackwardSide;
+
+  SER(pEdgeuse->FindSeamSides (dParameter,      // in : encounter parameter on this edge
+                               eDirection,      // in : periodic parameter being crossed
+                               dTolerance,      // in : 3D seam neighborhood
+                               TRUE,            // in : use stored directions, otherwise match connected endpoints
+                               eForwardSide,    // out: evidence toward the CCW edgeuse
+                               eBackwardSide)); // out: evidence toward the CW edgeuse
+  // Unknown connectivity cannot establish an occupied side for gluing.
+  if(   eForwardSide == SM_SEAM_SIDE_UNKNOWN || eBackwardSide == SM_SEAM_SIDE_UNKNOWN)
+    { rlSides = 3; return SM_SUCCESS; }
+
+  // set output
+  if(eForwardSide == SM_SEAM_SIDE_MIN || eBackwardSide == SM_SEAM_SIDE_MIN) { rlSides |= 1; }
+  if(eForwardSide == SM_SEAM_SIDE_MAX || eBackwardSide == SM_SEAM_SIDE_MAX) { rlSides |= 2; }
+  if(eForwardSide != SM_SEAM_SIDE_ON  || eBackwardSide != SM_SEAM_SIDE_ON)  { return SM_SUCCESS; }
+
+  // Arrive here when the edge is on the seam.
+  // Only an entire sampled seam loop permits the directed-tangent fallback.
+  SmSurface *pSurface = crFace.GetSurface();
+  SmExtent2d sDomain  = pSurface->GetNaturalUVDomain();
+  SmPoint3d  asEdge[2],sPoint;
+  SmVector3d sDu,sDv;
+  SmPoint2d  sUV;
+  SmBoolean  bSuccess,bMultiple;
+  double     dGap;
+  SER(pEdge->GetCurve()->Evaluate(dParameter,1,TRUE,asEdge));
+
+  // Drop the edge midpoint onto the surface.
+  SER(pSurface->DropPoint (asEdge[0],   // in : boundary sample
+                           sDomain,     // in : natural surface domain
+                           NULL,        // in : no preferred periodic image
+                           bSuccess,    // out: projection succeeded
+                           sUV,         // out: projected parameters
+                           dGap,        // out: distance to surface
+                           bMultiple)); // out: multiple projection locations
+  if(!bSuccess) { return SM_ERR; }
+
+  // Set DropPoint result to the minimum periodic boundary.
+  if(eDirection == SM_SP_U) { sUV.x = sDomain.GetUMin(); }
+  else                      { sUV.y = sDomain.GetVMin(); }
+  SER(pSurface->Evaluate1stDerivatives (sUV,    // in : sample at the minimum periodic boundary
+                                        TRUE,   // in : evaluate in the upper U interval
+                                        TRUE,   // in : evaluate in the upper V interval
+                                        sPoint, // out: surface point
+                                        sDu,    // out: U derivative
+                                        sDv));  // out: V derivative
+  if(pEdgeuse->GetOrientation() == SM_OT_OPPOSITE) { asEdge[1] = -asEdge[1]; }
+  SmVector3d sNormal = sDu * sDv;
+  SmVector3d sInward = eDirection == SM_SP_U ? sDu : sDv;
+  double dSide  = sNormal.TripleProduct(asEdge[1],sInward);
+  double dScale = sNormal.Length()*asEdge[1].Length()*sInward.Length();
+  if(dScale == 0.0 || smos_Fabs(dSide) <= SM_EFF_ZERO*dScale) { rlSides = 3; }
+  else { rlSides = dSide > 0.0 ? 1 : 2; }
+  return SM_SUCCESS;
+}
+
+/*******************************************************************//**
+PURPOSE: Find coincident boundaries occupying opposite periodic sides.
+
+NOTES: This query uses defining curves and topology, without creating or
+       trusting UV trims or running loop containment. Reuse Stage 2 closure
+       properties when available. The early degeneracy caller only needs
+       surface closure, so it must not start the full Stage 2 classification.
+
+       Deferral is broader than repair eligibility. Overlapping opposite-side
+       boundaries preserve the face even if their intervals or vertices need
+       further repair. Output pairs can be glued directly: they have shared
+       endpoints under the geometric curve correspondence and completed coincidence.
+       Stage 3 records the pairs; Fix_CoinEdges owns the mutation.
+
+METHOD: 1. For each closed surface direction, construct its natural seam curve.
+        2. Collect nondegenerate lamina edges within tolerance of the seam and
+           determine which periodic side each occurrence occupies.
+        3. Compare only opposite-side candidates. An overlap, or an unresolved
+           overlap check, is enough to defer destructive degeneracy repair.
+        4. Return a pair for gluing only after confirming seam coverage, shared
+           endpoint identity, and completed coincidence. Relative curve direction
+           comes from a coincidence range, not from the face's edgeuse directions.
+           This query changes neither topology nor derived trims.
+***********************************************************************/
+SmStatus SmFace::FindCoincidentSeamEdges
+ (const SmFaceProps &crFaceProps,      // in : face properties; reuse cached closure when available
+  SmTArray<SmEdge*> &rPairs,           // out: full-interval pairs eligible for seam gluing
+  SmBoolean        *pbNeedsSeamRepair) // out: opposite-side coincidence requires deferral; NULL to ignore
+ const
+{
+  // clear output
+  rPairs.ReSet();
+  if(pbNeedsSeamRepair) { *pbNeedsSeamRepair = FALSE; }
+
+  // locals 
+  SmSurface   *pSurface = GetSurface();
+  SmExtent2d   sDomain  = pSurface->GetNaturalUVDomain();
+  SmXSectTol3d sSurfaceTolerance = SmTol::GetXSectTol3d(this,this);
+
+  // Early degeneracy checks precede Stage 2. Reuse closure flags only when
+  // they describe this face and surface; otherwise evaluate closure directly
+  // below without advancing the face-property stage or classifying its loops.
+  SmBoolean bCachedClosure =    crFaceProps.m_pFace == this
+                            && crFaceProps.m_cpSurface == pSurface
+                            && crFaceProps.m_ePropStage >= SM_PROPSTAGE_2a
+                            && crFaceProps.m_bClosedU != UNSURE
+                            && crFaceProps.m_bClosedV != UNSURE;
+  SmTArray<SmEdge*> sEdges;
+  GetEdges(sEdges);
+
+  // Examine U and V independently: a sphere normally has one closed direction,
+  // while a torus has two. The minimum and maximum boundaries of a closed
+  // direction share a physical seam, so one 3D seam curve covers both sides.
+  for(ULONG lDirection=0; lDirection<2; ++lDirection)
+    {
+      SmCrvOnSurf    *pSeam      = NULL;
+      SmSurfParamType eDirection = lDirection == 0 ? SM_SP_U : SM_SP_V;
+      SmBoolean       bClosed    = bCachedClosure ? (eDirection == SM_SP_U ? crFaceProps.m_bClosedU : crFaceProps.m_bClosedV) 
+                                                   : pSurface->IsClosed(sDomain,eDirection,&sSurfaceTolerance.val);
+      if(!bClosed) { continue; }
+
+      // Preserve the closure decision above, including its cached tolerance.
+      SER(pSurface->CreateSeamCurve (*GetContext(), // in : context for seam construction
+                                      eDirection,    // in : constant periodic parameter
+                                      pSeam,         // out: natural surface seam
+                                      TRUE));        // in : surface already established as closed
+      SmObjDelete sCleanSeam(pSeam);
+      if(!pSeam) { continue; }
+
+      // Collect separate boundary edges that could be glued. A nonlamina edge
+      // is outside this repair's scope; degenerate pole curves cannot supply
+      // the directed seam-side evidence needed to distinguish the two sides.
+      SmTArray<SmEdge*> sOnSeam;
+      SmTArray<ULONG>   sOccupiedSides;
+      for(ULONG lEdge=0; lEdge<sEdges.GetSize(); ++lEdge)
+        {
+          SmEdge    *pEdge     = sEdges[lEdge];
+          SmExtent1d sInterval = pEdge->GetInterval();
+          if(!pEdge->IsLamina() || !pEdge->GetCurve()) { continue; }
+          if(pEdge->GetCurve()->IsDegenerate(pEdge->GetTolerance(),&sInterval)) { continue; }
+          
+          // Measure from the modeled edge interval to the complete seam.
+          // The edge may occupy only part of the seam, so reversing the two
+          // curves would incorrectly require the edge to cover the whole seam.
+          double    dTolerance = pEdge->GetTolerance().val;
+          double    dSeamGap,dSeamParameter;
+          SmPoint3d asEdge[2],asSeam[2];
+          SmBoolean bFound;
+
+          // Match traversal directions before the distance routine seeds its
+          // local searches. A reversed edge can otherwise start at the far
+          // end of the seam and report that endpoint distance as a gap.
+          SER(pEdge->GetCurve()->Evaluate(sInterval.GetMid(),1,TRUE,asEdge));
+          SER(pSeam->DropPoint (pSeam->GetNaturalInterval(), // in : complete seam interval
+                                asEdge[0],                   // in : edge midpoint
+                                NULL,                        // in : do not snap to seam endpoints
+                                dTolerance,                  // in : seam coincidence tolerance
+                                NULL,                        // in : global nearest-point search
+                                bFound,                      // out: midpoint projection succeeded
+                                dSeamParameter,              // out: corresponding seam parameter
+                                dSeamGap));                  // out: midpoint distance from seam
+          AERN_MSG(bFound,SM_ERR,_T("SmFace::FindCoincidentSeamEdges - edge midpoint could not be projected to the seam"));
+          if(dSeamGap > dTolerance) { continue; }
+
+          // Evaluate the seam at the corresponding parameter.
+          SER(pSeam->Evaluate(dSeamParameter,1,TRUE,asSeam));
+          SmBoolean bReverse = asEdge[1].Dot(asSeam[1]) < 0.;
+          SER_MSG(pSeam->CurveMaxDistanceBetween ( pSeam->GetNaturalInterval(),                        // in : complete receiving seam interval
+                                                  *pEdge->GetCurve(),                                  // in : boundary curve to measure against the seam
+                                                   bReverse ? sInterval.GetMax() : sInterval.GetMin(), // in : start matching increasing seam direction
+                                                   bReverse ? sInterval.GetMin() : sInterval.GetMax(), // in : end matching increasing seam direction
+                                                   0,                                                  // in : precise measurement mode
+                                                  &dTolerance,                                         // in : stop when the edge tolerance is exceeded
+                                                   dSeamGap),                                          // out: maximum edge-to-seam separation
+                                                  _T("SmFace::FindCoincidentSeamEdges - edge-to-seam distance measurement failed"));
+          if(dSeamGap > dTolerance) { continue; }
+
+          // Connected defining curves identify the occupied side. For a loop
+          // entirely on the seam, the helper uses its directed tangent and the
+          // surface normal at the edge midpoint.
+          // Side masks: 1 = minimum, 2 = maximum, 3 = ambiguous/both.
+          ULONG lSides = 0;
+          SER(sm_SeamEdgeuseSides(*this,pEdge,eDirection,pEdge->GetTolerance().val,lSides));
+          sOnSeam.Add(pEdge);
+          sOccupiedSides.Add(lSides);
+        }
+
+      // Coincidence alone also occurs on slivers. Require unambiguous evidence
+      // that the two occurrences bound opposite sides of the periodic domain.
+      for(ULONG lFirst=0; lFirst<sOnSeam.GetSize(); ++lFirst)
+        {
+          for(ULONG lSecond=lFirst+1; lSecond<sOnSeam.GetSize(); ++lSecond)
+            {
+              // Must have one Edge on each side of the seam
+              if(!(   (sOccupiedSides[lFirst] == 1 && sOccupiedSides[lSecond] == 2)
+                   || (sOccupiedSides[lFirst] == 2 && sOccupiedSides[lSecond] == 1)))
+                { continue; }
+              SmEdge *pFirst  = sOnSeam[lFirst];
+              SmEdge *pSecond = sOnSeam[lSecond];
+              double  dTolerance = SmTol::GetXSectTol3d(pFirst,pSecond).val;
+
+              // Seam membership does not prove that these intervals overlap:
+              // segmented boundaries may occupy disjoint portions of the seam.
+              SmBoolean       bAdditionalWork      = FALSE;
+              SmBoolean       bOverlap             = FALSE;
+              SmOrientType    eRelativeOrientation = SM_OT_UNKNOWN;
+              SmSolutionArray sSolutions;
+              SER(pFirst->GetCurve()->GlobalCoincidenceChecker (pFirst->GetInterval(),  // in : first modeled interval
+                                                                *pSecond->GetCurve(),   // in : second boundary curve
+                                                                pSecond->GetInterval(), // in : second modeled interval
+                                                                dTolerance,             // in : coincidence tolerance
+                                                                bAdditionalWork,        // out: solver has unresolved work
+                                                                sSolutions,             // out: coincident intervals
+                                                                FALSE));                // in : do not snap endpoints
+              for(ULONG lSolution=0; lSolution<sSolutions.GetSize(); ++lSolution)
+                {
+                  const SmSolution &crSolution = sSolutions[lSolution];
+                  if(crSolution.m_eSolutionType != SM_ST_RANGE_OF_VALUES) { continue; }
+                  // Use geometric correspondence, independent of how the face
+                  // traverses either edge. A coincident range has nonzero spans.
+                  double dFirstStep  = crSolution.m_vEnd[0]-crSolution.m_vStart[0];
+                  double dSecondStep = crSolution.m_vEnd[1]-crSolution.m_vStart[1];
+                  eRelativeOrientation = (dFirstStep > 0.0) == (dSecondStep > 0.0) ? SM_OT_SAME : SM_OT_OPPOSITE;
+                  bOverlap = TRUE;
+                  break;
+                }
+
+              // A conclusive absence of overlap rejects the pair. Otherwise,
+              // preserve the face even if further work is needed. An incomplete
+              // solver result alone must not authorize gluing the two edges.
+              if(!bOverlap && !bAdditionalWork) { continue; }
+              if(pbNeedsSeamRepair) { *pbNeedsSeamRepair = TRUE; }
+              if(!bOverlap || bAdditionalWork) { continue; }
+
+              // Match endpoint vertices using the curves' relative direction.
+              // Do not require the face's two edgeuses to traverse oppositely:
+              // gluing preserves their traversal relative to the surviving curve.
+              SmBoolean bReverse = eRelativeOrientation == SM_OT_OPPOSITE;
+              if(   pFirst->GetStartVertex() != (bReverse ? pSecond->GetEndVertex() : pSecond->GetStartVertex())
+                 || pFirst->GetEndVertex() != (bReverse ? pSecond->GetStartVertex() : pSecond->GetEndVertex()))
+                { continue; }
+
+              // Store adjacent entries [first, second] and keep each unordered
+              // pair only once in the combined U/V result for Fix_CoinEdges.
+              SmBoolean bFound = FALSE;
+              for(ULONG lPair=0; lPair+1<rPairs.GetSize(); lPair+=2)
+                {
+                  bFound |=    (rPairs[lPair] == pFirst && rPairs[lPair+1] == pSecond)
+                            || (rPairs[lPair] == pSecond && rPairs[lPair+1] == pFirst);
+                }
+              if(!bFound) { rPairs.Add(pFirst); rPairs.Add(pSecond); }
+            }
+        }
+    }
+  return SM_SUCCESS;
+}
+
+/*******************************************************************//**
 PURPOSE: Return TRUE when face is degenerate
 
 NOTES: A degenerate face is one in which every point on
@@ -18361,16 +18640,16 @@ static constexpr SmBoolean bUseJGU = FALSE ;
           // When ThisFace has a seam problem - Merge Intervals
           if(bHasSeamProblem)
             {
-              // Insert ConstVSeam Ivls into ThisFace
-              SplitAtSeam(sThisCrvClassU, 
-                          sThisCrvClassV,
-                          eThisCrossedSeam,
-                          eThisMissingSeam,
-                          eThisNearMissSeam,
-                          &sThisNewFaces2,
-                          &sThisNewEdges2, 
-                          &sThisNewVertices2,
-                          pOptFaceProps) ;
+              // Insert ConstVSeam Ivls into TgtFace
+              pTgtFace->SplitAtSeam(sThisCrvClassU,
+                                    sThisCrvClassV,
+                                    eThisCrossedSeam,
+                                    eThisMissingSeam,
+                                    eThisNearMissSeam,
+                                    &sThisNewFaces2,
+                                    &sThisNewEdges2,
+                                    &sThisNewVertices2,
+                                    pOptFaceProps) ;
 
               // when asked - accumulate output - don't add this Face twice
               if(pOptNewFaces) { pOptNewFaces->Append(sThisNewFaces2) ; }

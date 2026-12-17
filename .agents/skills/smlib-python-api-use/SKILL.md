@@ -52,6 +52,11 @@ Use $smlib-python-api-use to triage a RuntimeError from drop_curve_to_surface.
   a new `Brep`, and does not mutate existing handles. Pass `ascii=True` or
   `ascii=False` only when intentionally validating a known file format.
 - Keep exact BRep booleans (`boolean_union`, `boolean_difference`, `boolean_intersection`) distinct from polygon mesh booleans (`poly_boolean_*`).
+- Import USD with the default `heal=False` first. If Breps from `usd.import_breps` or
+  `usd.import_brep` are invalid or any operation on them fails or gives wrong results, or
+  `usd.tessellate_file` reports failed faces, try again with `heal=True` and compare. Healing cannot rescue an import that fails
+  outright.
+  See [when to retry with healing](../../operations/usd_import_export.md#the-heal-parameter).
 
 ## Debug Flow
 

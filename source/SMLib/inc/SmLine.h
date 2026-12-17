@@ -150,6 +150,12 @@ public:
   virtual SmStatus Copy                           (const SmContext & crContext,  // in :          
                                                    SmCurve        *& rpNewCurve) // out:          
                                                   const ;
+
+  // mirror copy that stays an SmLine: reflect the line and mirror the NURBS
+  virtual SmStatus CreateMirrorCurve              (const SmContext        & crContext,      // in : context for the new curve
+                                                   const SmAxis2Placement & crMirrorPlane,  // in : mirror plane
+                                                   SmCurve               *& rpMirrorCurve)  // out: new SmLine
+                                                  /*const*/ ;
                                             
   // create infinite line, Domain=[-SM_INFINITE_PARAMETER, SM_INFINITE_PARAMETER], Line(0) = LinePoint, Line(1)= LinePoint + LineVector                         
   static SmStatus CreateCanonical                 (const SmContext  & crContext,    // in : context for new object construction    

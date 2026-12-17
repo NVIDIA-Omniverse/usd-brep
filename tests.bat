@@ -84,7 +84,7 @@ set "PATH=%start_dir%\_build\windows-x86_64\release;%start_dir%\_build\target-de
 call "_build\target-deps\python\python.exe" -m unittest discover -s tools\brep_geometry_validator\tests -p "test_*.py"
 if not "%ERRORLEVEL%" == "0" set rtn=1
 
-ECHO Run heal_file Python tests
+ECHO Run USD Python tests
 cd "%start_dir%"
 set "OMNISOLID_PLUGIN_PATH=%start_dir%\_build\schema\omniSolid\resources"
 set "PYTHONPATH=%start_dir%\_build\target-deps\usd\release\lib\python;%start_dir%\_build\windows-x86_64\release"

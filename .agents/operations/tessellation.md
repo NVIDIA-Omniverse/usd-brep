@@ -4,11 +4,11 @@
 # Tessellation
 
 **Source:** `source/SM_API/inc/SmApiBrep.h` — `SmApiTessellate`
-**Python:** `_omni_solid.tessellate` → `PolyBrep` (wraps `SmApiTessellate`)
+**Python:** [`_omni_solid`](../docs/OVERVIEW.md#what-it-is)`.tessellate` → `PolyBrep` (wraps `SmApiTessellate`)
 
 ## Overview
 
-Tessellation converts exact BRep geometry (NURBS surfaces) into polygon meshes (`SmPolyBrep` / Python `PolyBrep`) for rendering, export, or polygon-based operations. The tessellation algorithm subdivides each face into triangles that approximate the underlying surface within specified tolerances.
+Tessellation converts exact [BRep](../docs/OVERVIEW.md#brep-boundary-representation) geometry ([NURBS](../docs/OVERVIEW.md#nurbs-geometry) surfaces) into polygon meshes (`SmPolyBrep` / Python `PolyBrep`) for rendering, export, or polygon-based operations. The tessellation algorithm subdivides each face into triangles that approximate the underlying surface within specified tolerances.
 
 The output is a **`PolyBrep`** — use it with **[polygon booleans](polygon_booleans.md)**, **[USD mesh I/O](usd_import_export.md)**, or the inspection helpers in **[polybrep](polybrep.md)**.
 
@@ -87,7 +87,7 @@ length `0`, and maximum aspect ratio `0`.
 ## Python usage
 
 ```python
-import _omni_solid as sm
+import usd_brep as sm
 
 brep = sm.create_sphere((0, 0, 0), 5.0)
 mesh = sm.tessellate(
@@ -106,6 +106,8 @@ builtins, so this is the only way to read them from Python. Splat it to override
 one control and keep the rest:
 
 ```python
+import usd_brep as sm
+
 mesh = sm.tessellate(brep, **{**sm.tessellation_defaults(), "chord_height_tolerance": 0.001})
 ```
 
@@ -155,6 +157,8 @@ C++ callers must set `bAllowPartial=TRUE` and supply `pFailures` or `pReport`; P
 must set `allow_partial=True` and either `return_failures=True` or `return_report=True`:
 
 ```python
+import usd_brep as sm
+
 mesh, failures = sm.tessellate(brep, allow_partial=True, return_failures=True)
 for failure in failures:
     print(failure["face_index"], failure["stage"], failure["status"])

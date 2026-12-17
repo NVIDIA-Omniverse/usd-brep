@@ -9,8 +9,6 @@ It needs the validation extra:
 pip install "usd-brep[validation]"
 ```
 
-The extra is not available on Linux aarch64, where PyPI has no `usd-core`.
-
 ## Command line
 
 The rules register with the standard asset validator, so they run with it:

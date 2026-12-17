@@ -86,9 +86,12 @@ def main():
     plugin = Path(env["PXR_PLUGINPATH_NAME"].split(os.pathsep)[1]) / "plugInfo.json"
     if IS_PACKAGE and not plugin.exists():
         sys.exit("This package has no hdUsdBrep plugin (its OpenUSD has no imaging), so it cannot run usdview.")
-    for required in [interpreter, plugin] + ([usdview] if usdview else []):
+    for required in [interpreter, plugin]:
         if not required.exists():
             sys.exit(f"{required} not found; build the release configuration first.")
+    if not (usdview.exists() if usdview else (ROOT / "usdpy/pxr/Usdviewq").is_dir()):
+        sys.exit("This usd-brep package or build does not include usdview: the OpenUSD packages it uses are"
+                 " built without it.")
     # -P: with -c, Python would search the current directory first, so a pxr/ there (say, in an asset's
     # folder) would run instead of the bundled one.
     command = [str(interpreter), "-P", "-c", USDVIEW_MAIN] if usdview is None else [str(interpreter), str(usdview)]

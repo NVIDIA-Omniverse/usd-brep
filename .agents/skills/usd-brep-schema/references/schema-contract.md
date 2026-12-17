@@ -48,7 +48,7 @@ Applied API inventory:
 | `BrepSurfaceSphereAPI` | single-apply | none | `BrepSurfaceSphereAPI` / `brep:surface:sphere:*` |
 | `BrepSurfaceTorusAPI` | single-apply | none | `BrepSurfaceTorusAPI` / `brep:surface:torus:*` |
 
-All APIs declare `apiSchemaCanOnlyApplyTo = ["OmniSolidBrepArray"]`, the registered internal type corresponding to authored type name `BrepArray`. An authored `apiSchemas` token does not by itself prove valid applicability, correct registration, complete data, or semantic consistency.
+All APIs declare `apiSchemaCanOnlyApplyTo = ["BrepArray"]`, the authored prim type name. An authored `apiSchemas` token does not by itself prove valid applicability, correct registration, complete data, or semantic consistency.
 
 ## Packed Topology Contract
 

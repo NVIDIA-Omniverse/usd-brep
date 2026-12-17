@@ -1766,6 +1766,7 @@ static constexpr SmBoolean bGWCAddEdgeThroughPoints = FALSE ;
                       // drop curve case: default - something is wrong - don't use this curve
                       else 
                         {
+                          delete pBSCResult ;
                           r3DCurves.RemoveLast();
                           SmObjsDelete<SmBSplineCurve*> sCleanUVCrvs( &sUVCurves );
                           continue;
@@ -1806,6 +1807,7 @@ static constexpr SmBoolean bGWCAddEdgeThroughPoints = FALSE ;
                         }
                       else // drop curve case: default - something is wrong - don't use this curve
                         {
+                          delete pBSCResult ;
                           r3DCurves.RemoveLast();
                           SM_ASSERT(rSurface1UVCurves.GetLast() != NULL) ; delete rSurface1UVCurves.GetLast() ; 
                           rSurface1UVCurves.RemoveLast();

@@ -195,6 +195,38 @@ SmStatus SmPlane::Copy
 } // end SmPlane::Copy
 
 /*******************************************************************//**
+PURPOSE: Mirror a Plane without changing its concrete type or NURBS parameters.
+
+NOTES: Both plane coordinates lie in X/Y, so the UV scale and domains are unchanged.
+***********************************************************************/
+SmStatus SmPlane::CreateMirrorSurface
+  (const SmContext        & crContext,       // in : context for the new surface
+   const SmAxis2Placement & crMirrorPlane,   // in : mirror plane
+   SmSurface             *& rpMirrorSurface) // out: new surface, same type as this
+  const
+{
+  rpMirrorSurface = NULL;
+  SmSurface *pCopy = NULL;
+  SER(Copy(crContext, pCopy));
+  NER(pCopy);
+  SmObjDelete sCleanup(pCopy);
+  SmPlane    *pMirror = (SmPlane *)pCopy;
+  SER(pMirror->MirrorNurb(crMirrorPlane));
+
+  // Reflect origin and X/Y; derived Z opposes reflected Z, unused by this planar geometry.
+  SmPoint3d  sOrigin;
+  SmVector3d sXAxis, sYAxis;
+  crMirrorPlane.MirrorPoint(m_vPosition.GetOriginRef(), sOrigin);
+  crMirrorPlane.MirrorVector(m_vPosition.GetXAxisRef(), sXAxis);
+  crMirrorPlane.MirrorVector(m_vPosition.GetYAxisRef(), sYAxis);
+  SER(pMirror->m_vPosition.SetCanonical(sOrigin, sXAxis, sYAxis));
+
+  sCleanup.Clear();
+  rpMirrorSurface = pMirror;
+  return SM_SUCCESS;
+} // end SmPlane::CreateMirrorSurface
+
+/*******************************************************************//**
 PURPOSE: Copy a plane.
 
 NOTES: 
@@ -1516,6 +1548,12 @@ SmStatus SmPlane::Evaluate
   SmBoolean )                  // in : bDoZeroSampling = for internal use only, always set to TRUE, default:[TRUE]
  const  
 {
+  // Match SmBSplineSurface: upper-half evaluation requires equal derivative orders.
+  if ( bOnlyUpperHalf && lHighestUDeriv != lHighestVDeriv )
+    {
+      SER(SM_ERR_INVALID_INPUT);
+    }
+
   SM_REF1(bNonZeroTangents) ; 
   // local
   SmPoint2d sUV = crUV;

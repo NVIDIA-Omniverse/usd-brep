@@ -245,6 +245,17 @@ static bool ExtractWireframe(SmBrep& brep, const std::string& name, int samplesP
 
 // Faces are stored pyvista-style ([n, i0..in-1] runs), so counting them means
 // walking the run lengths rather than dividing by a fixed stride.
+// Free each Brep on the worker that read it, once its mesh or edges are taken: deleting them in the
+// single-threaded output stage held up every worker
+static void DeleteBreps(std::vector<SmBrep*>& rBreps)
+{
+    for (SmBrep*& pBrep : rBreps)
+    {
+        delete pBrep;
+        pBrep = nullptr;
+    }
+}
+
 static size_t CountFaces(const MeshOutput& mesh)
 {
     size_t n = 0;
@@ -778,6 +789,7 @@ int main(int argc, char** argv)
                                           " Brep " + std::to_string(bi) + "\n";
                         }
                     }
+                    DeleteBreps(item->breps);
                     return item;
                 }
 
@@ -842,6 +854,7 @@ int main(int argc, char** argv)
                     }
                     item->polyBreps[bi] = pPolyBrep;
                 }
+                DeleteBreps(item->breps);
                 return item;
             })
         & tbb::make_filter<WorkItem*, void>(
@@ -906,7 +919,6 @@ int main(int argc, char** argv)
                         }
                         delete item->polyBreps[bi];
                     }
-                    if (sBreps[bi]) delete sBreps[bi];
                 }
                 delete item->context;
 

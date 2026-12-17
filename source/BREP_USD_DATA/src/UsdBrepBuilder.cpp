@@ -3,6 +3,8 @@
 
 #include "UsdBrepBuilder.h"
 
+#include "UsdBrepUtilities.h"
+
 namespace UsdBrepData
 {
 
@@ -135,24 +137,7 @@ bool UsdBrepBuilder::BeginBrep(double dXSectTol3d, const pxr::GfRange3d& rBrepEx
     rArrays.m_sBrepExtentArray.emplace_back(rBrepExtent3d.GetMax());
     rArrays.m_sBrepRegionCountArray.emplace_back(uiRegionCount);
 
-    pxr::GfVec3f sBrepMinF(
-        static_cast<float>(rBrepExtent3d.GetMin()[0]),
-        static_cast<float>(rBrepExtent3d.GetMin()[1]),
-        static_cast<float>(rBrepExtent3d.GetMin()[2])
-    );
-    pxr::GfVec3f sBrepMaxF(
-        static_cast<float>(rBrepExtent3d.GetMax()[0]),
-        static_cast<float>(rBrepExtent3d.GetMax()[1]),
-        static_cast<float>(rBrepExtent3d.GetMax()[2])
-    );
-    if (rArrays.m_sBrepArray_BBox.IsEmpty())
-    {
-        rArrays.m_sBrepArray_BBox = pxr::GfRange3f(sBrepMinF, sBrepMaxF);
-    }
-    else
-    {
-        rArrays.m_sBrepArray_BBox.UnionWith(pxr::GfRange3f(sBrepMinF, sBrepMaxF));
-    }
+    rArrays.m_sBrepArray_BBox.UnionWith(EnclosingFloatRange(rBrepExtent3d));
 
     return true;
 }

@@ -212,8 +212,8 @@ class SM_EXPORT SmHealData
   //  - ReSets Arrays m_sBadEdgeProps_DegenEdges
   //  - Removes stale ptrs from m_sTgtEdges and m_sTgtEdgeProps
 
-  // Step: SmHealData::Cache_CoinEdges() ** TODO **
-  // Step: SmHealData::Fix_CoinEdges() ** TODO **
+  // Step: SmHealData::Cache_CoinEdges()
+  // Step: SmHealData::Fix_CoinEdges()
   SmPairProbArray<SmEdgeProps> m_sBadEdgeProps_CoinEdges ;   // link: SmEdgeProps::&m_bBadCoincidentEdge
                                                              // before heal: contains all coincident edges
                                                              // after  heal: contains only merge survivors after Fix_CoinEdges()
@@ -458,8 +458,8 @@ class SM_EXPORT SmHealData
                                                          //      SM_HO_FIX_BADSHEETS,                      // Ran All Healer Steps thru SmHealData::Fix_BadSheets()          
                                                          //                                                                                                                  
                                                          //      SM_HO_CACHE_FACEPROPS_3,                  // Ran All Healer Steps thru SmHealData::Cache_FaceProps_Stage3() 
-                                                         //      SM_HO_CACHE_COIN_EDGES,        /* TODO */ // Ran All Healer Steps thru SmHealData::Cache_CoinEdges()
-                                                         //      SM_HO_FIX_COIN_EDGES,          /* TODO */ // Ran All Healer Steps thru SmHealData::Fix_CoinEdges()
+                                                         //      SM_HO_CACHE_COIN_EDGES,                   // Ran All Healer Steps thru SmHealData::Cache_CoinEdges()
+                                                         //      SM_HO_FIX_COIN_EDGES,                     // Ran All Healer Steps thru SmHealData::Fix_CoinEdges()
                                                          //      SM_HO_CACHE_FACEPROPS_4,                  // Ran All Healer Steps thru SmHealData::Cache_FaceProps_Stage4()
                                                          //                                                                                                                  
                                                          //      SM_HO_FIX_SPLITFACE_ATSEAMS,              // Ran All Healer Steps thru SmHealData::Fix_SplitFaceAtSeams()   
@@ -486,15 +486,15 @@ class SM_EXPORT SmHealData
   SmStatus Fix_TolSizes              (SmBrep * pBrep, SmHealerOpType eThisHealerOp) ;                                        // eThisHealerOp NotUsed: in :
                                                                                                                              
   SmStatus Cache_CoinVertices        (SmBrep * pBrep, SmBoolean * pbNewProbs, SmHealerOpType eThisHealerOp) ;                // eThisHealerOp NotUsed: in :
-  SmStatus Fix_CoinVertices(SmBrep * pBrep, SmHealerOpType eThisHealerOp) ;                                        // eThisHealerOp NotUsed: in :
+  SmStatus Fix_CoinVertices          (SmBrep * pBrep, SmHealerOpType eThisHealerOp) ;                                        // eThisHealerOp NotUsed: in :
                                                                                                                              
   SmStatus Cache_DegenFaces          (SmBrep * pBrep, SmBoolean * pbNewProbs, SmHealerOpType eThisHealerOp) ;                // eThisHealerOp NotUsed: in :
   SmStatus Fix_DegenFaces            (SmBrep * pBrep, SmHealerOpType eThisHealerOp) ;                                        // eThisHealerOp NotUsed: in :
                                                                                                                              
   SmStatus Fix_DegenEdges            (SmBrep * pBrep, SmHealerOpType eThisHealerOp) ;                                        // eThisHealerOp NotUsed: in :
                                                                                                                              
-  SmStatus Cache_CoinEdges/* TODO */ (SmBrep * pBrep, SmBoolean * pbNewProbs, SmHealerOpType eThisHealerOp) ;                // eThisHealerOp NotUsed: in :
-  SmStatus Fix_CoinEdges  /* TODO */ (SmBrep * pBrep, SmHealerOpType eThisHealerOp) ;                                        // eThisHealerOp NotUsed: in :
+  SmStatus Cache_CoinEdges           (SmBrep * pBrep, SmBoolean * pbNewProbs, SmHealerOpType eThisHealerOp);                 // eThisHealerOp NotUsed: in :
+  SmStatus Fix_CoinEdges             (SmBrep * pBrep, SmHealerOpType  eThisHealerOp);                                        // eThisHealerOp NotUsed: in :
                                                                                                                              
   SmStatus Cache_MissedEdgeXSects /* TODO */ (SmBrep * pBrep, SmBoolean * pbNewProbs, SmHealerOpType eThisHealerOp) ;        // eThisHealerOp NotUsed: in :
   SmStatus Fix_MissedEdgeXSects   /* TODO */ (SmBrep * pBrep, SmHealerOpType eThisHealerOp) ;                                

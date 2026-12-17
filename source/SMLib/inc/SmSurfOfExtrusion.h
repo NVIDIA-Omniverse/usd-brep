@@ -127,6 +127,13 @@ protected:
   SmSurfOfExtrusion() { }
                          
 public:
+  // Mirror geometry without changing its concrete type or NURBS parameterization.
+  virtual SmStatus CreateMirrorSurface
+    (const SmContext        & crContext,       // in : context for the new surface
+     const SmAxis2Placement & crMirrorPlane,   // in : mirror plane
+     SmSurface             *& rpMirrorSurface) // out: new surface, same type as this
+    const;
+
   // construct surface = curve extruded a specified distance along ExtrusionVec
   SmSurfOfExtrusion
   (

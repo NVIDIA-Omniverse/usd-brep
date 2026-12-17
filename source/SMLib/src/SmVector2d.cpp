@@ -332,8 +332,8 @@ SmStatus SmVector2d::Read
       return SM_ERR;
   }
   int nRet = 0;
-  // read into member memory
-  nRet = SM_FSCANF(pFile,_T("%s"),sBuff) ;
+  // skip the "SmVector2d:" label Write() puts first, without copying it into a buffer
+  nRet = SM_FSCANF(pFile,_T("%*s")) ;
   nRet = SM_FSCANF(pFile,_T("%lf"), &x) ;
   nRet = SM_FSCANF(pFile,_T("%lf"), &y) ;
   nRet = SM_FSCANF(pFile,_T("\n")) ;

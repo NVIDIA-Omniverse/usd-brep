@@ -43,7 +43,8 @@ SmTorus::SmTorus
   const SmContext  * cpContext)        // in : Set context if given, default:[NULL]
 : SmSurfOfRevolution(pOptCircleNurb,crOrigin,crXAxis,crYAxis,crAnalUVDomain,bSwapUV),
   m_dMajorRadius(dMajorRadius),
-  m_dMinorRadius(dMinorRadius)
+  m_dMinorRadius(dMinorRadius),
+  m_bInsideOut(bInsideOut)
 {
   // tori musthave positive radii
   SM_ASSERT(   dMajorRadius > SM_EFF_ZERO
@@ -110,7 +111,8 @@ SmTorus::SmTorus
  (const SmTorus & crSource)
 : SmSurfOfRevolution(crSource),   
   m_dMajorRadius(crSource.m_dMajorRadius),
-  m_dMinorRadius(crSource.m_dMinorRadius)
+  m_dMinorRadius(crSource.m_dMinorRadius),
+  m_bInsideOut(crSource.m_bInsideOut)
 {
 
 } // end SmTorus::SmTorus constructor
@@ -163,6 +165,60 @@ SmStatus SmTorus::Copy
     return SM_SUCCESS;
 
 } // end SmTorus::Copy
+
+/*******************************************************************//**
+PURPOSE: Mirror a Torus without changing its concrete type or NURBS parameters.
+
+NOTES: The reflected right-handed frame reverses Z. Re-express the generator circle
+    with the opposite analytic angle, retaining its exact NURBS parameterization.
+***********************************************************************/
+SmStatus SmTorus::CreateMirrorSurface
+  (const SmContext        & crContext,       // in : context for the new surface
+   const SmAxis2Placement & crMirrorPlane,   // in : mirror plane
+   SmSurface             *& rpMirrorSurface) // out: new surface, same type as this
+  const
+{
+  rpMirrorSurface = NULL;
+  // The SmCircle constructor would silently rebuild a generator without polar conversion
+  // (e.g. one degree-elevated through GetGenCurve), changing its degree and knots.
+  SmEllipse *pSrcCircle = SM_CAST_PTR(SmEllipse, m_pGenCurve);
+  AERN_MSG(pSrcCircle != NULL && pSrcCircle->HavePolarConversion(), SM_ERR_INVALID_INPUT,
+           _T("Mirroring a torus needs a generator circle that supports polar conversion"));
+  SmSurface *pCopy = NULL;
+  SER(Copy(crContext, pCopy));
+  NER(pCopy);
+  SmObjDelete sCleanup(pCopy);
+  SmTorus    *pMirror = (SmTorus *)pCopy;
+  SER(pMirror->MirrorRevolutionGeometry(crMirrorPlane));
+
+  // Z' = -Mirror(Z), so minor angle changes sign at unchanged NURBS UV.
+  SmExtent1d sV = m_vAnalUVDomain.GetVInterval();
+  SER(sV.SetMinMax(-sV.GetMax(), -sV.GetMin()));
+  SER(pMirror->m_vAnalUVDomain.SetVInterval(sV));
+  pMirror->m_bInsideOut = !m_bInsideOut;
+
+  SmBSplineCurve *pOldCircle = pMirror->m_pGenCurve;
+  SmPoint3d       sCenter    = pMirror->m_vPosition.GetOriginRef() + m_dMajorRadius * pMirror->m_vPosition.GetXAxisRef();
+  SmCircle *pCircle = new (crContext) SmCircle
+    (sCenter,                            // in : reflected generator center
+     pMirror->m_vPosition.GetXAxisRef(), // in : zero-angle direction
+     pMirror->m_vPosition.GetZAxis(),    // in : positive analytic angle direction
+     sV,                                 // in : reflected analytic angle interval
+     m_dMinorRadius,                     // in : unchanged generator radius
+     3,                                  // in : generator dimension
+     &crContext,                         // in : new object context
+     pOldCircle,                         // in : reflected NURBS, unchanged knots
+     pMirror->m_bInsideOut);             // in : reversed STEP/NURBS direction
+  NER(pCircle);
+  pOldCircle->Notify(SM_NO_COPY, pCircle, pMirror, pMirror);
+  delete pOldCircle;
+  pMirror->m_pGenCurve = pCircle;
+  pCircle->SetOwner(pMirror);
+  SER(pMirror->RebuildPolarConverter());
+  sCleanup.Clear();
+  rpMirrorSurface = pMirror;
+  return SM_SUCCESS;
+} // end SmTorus::CreateMirrorSurface
       
 /*******************************************************************//**
 PURPOSE: Method to create a canonical Torus object.
@@ -817,14 +873,14 @@ SmStatus SmTorus::CreateIsoParametricCurve
 
   // get the BSplineCurve          
   SmBSplineCurve *pIsoCurve ;
-  SmBSplineSurface::CreateIsoParametricCurve(crContext, 
+  SER(SmBSplineSurface::CreateIsoParametricCurve(crContext, 
                                              eSurfParam, 
                                              dIsoParameter, 
                                              0.0, 
                                              pIsoCurve, 
                                              pOptDomain,
                                              pOptMaxGap3d,     // out: opt achieved max gap, NULL to ignore, default:[NULL]
-                                             pOptUVIsoCurve) ; // out: opt 2d UVTrimCurve Line (diff parameterization), NULL to ignore, default:[NULL]
+                                             pOptUVIsoCurve)) ; // out: opt 2d UVTrimCurve Line (diff parameterization), NULL to ignore, default:[NULL]
 
   // low work - when curve is degenerate don't bother making a circle
   if(pIsoCurve->IsDegenerate()) { rpNewIsoCurve = pIsoCurve ;

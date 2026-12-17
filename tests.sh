@@ -1,8 +1,6 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-set -e
-
 if [ $# -eq 0 ]; then
     echo "Usage: tests.sh <platform>"
     echo "Platform can be: linux-x86_64, linux-aarch64, macos-universal"
@@ -14,10 +12,22 @@ echo "Running tests on $platform"
 
 # Always run from script directory so relative path to test is correct
 SCRIPT_DIR="$(dirname "${BASH_SOURCE}")"
-cd "$SCRIPT_DIR"
+cd "$SCRIPT_DIR" || exit 1
 
 echo "Setting script_dir to " "$SCRIPT_DIR"
 echo "Running tests from directory: " "${PWD}"
+
+# Run every suite, as tests.bat does, and report all failures at the end.
+failed_suites=()
+
+# Record a suite's exit status: nonzero adds it to the failures.
+record() {
+    local label="$1" status="$2"
+    if [ "$status" -ne 0 ]; then
+        echo "${label} failed with exit code ${status}"
+        failed_suites+=("$label")
+    fi
+}
 
 # Runtime library search path (Linux: LD_LIBRARY_PATH; macOS: DYLD_LIBRARY_PATH).
 runtime_lib_dirs() {
@@ -49,8 +59,8 @@ ensure_omnisolid_schema() {
     local src="${PWD}/source/schema/omniSolid/resources"
     local dst="${PWD}/_build/schema/omniSolid/resources"
     if [ ! -f "$dst/plugInfo.json" ] && [ -f "$src/plugInfo.json" ]; then
-        mkdir -p "$dst"
-        cp -f "$src/generatedSchema.usda" "$src/plugInfo.json" "$dst/"
+        mkdir -p "$dst" || return 1
+        cp -f "$src/generatedSchema.usda" "$src/plugInfo.json" "$dst/" || return 1
         echo "Copied omniSolid USD schema to $dst"
     fi
 }
@@ -68,28 +78,18 @@ ensure_binary_or_handle() {
             return 1
             ;;
         *)
-            echo "${label} failed: required binary missing (${path}), aborting"
-            exit 1
+            echo "${label} failed: required binary missing (${path})"
+            failed_suites+=("$label")
+            return 1
             ;;
     esac
 }
 
 ensure_binaries_or_handle() {
-    local label="$1"
+    local label="$1" path
     shift
     for path in "$@"; do
-        if [ ! -x "$path" ]; then
-            case "$platform" in
-                macos-*)
-                    echo "Skipping ${label} (binaries not built for ${platform})"
-                    return 1
-                    ;;
-                *)
-                    echo "${label} failed: required binary missing (${path}), aborting"
-                    exit 1
-                    ;;
-            esac
-        fi
+        ensure_binary_or_handle "$label" "$path" || return 1
     done
     return 0
 }
@@ -99,15 +99,12 @@ run_test_script() {
     echo "Running ${label}"
     if ensure_binary_or_handle "$label" "$binary"; then
         "$script" "$platform"
-        status=$?
-        if [ $status -ne 0 ]; then
-            echo "${label} failed with exit code $status, aborting"
-            exit $status
-        fi
+        record "$label" $?
     fi
 }
 
 ensure_omnisolid_schema
+record "omniSolid schema setup" $?
 apply_runtime_lib_path
 
 # Run test binaries one by one
@@ -125,19 +122,11 @@ run_test_script "usd_brep_utils_test" "${PWD}/_build/${platform}/release/usd_bre
 
 echo "Running prog_test"
 ./tests/prog_test/prog_test.sh "$platform"
-status=$?
-if [ $status -ne 0 ]; then
-    echo "prog_test failed with exit code $status, aborting"
-    exit $status
-fi
+record "prog_test" $?
 
 echo "Running SM_API_test"
 ./tests/SM_API_test/SM_API_test.sh "$platform"
-status=$?
-if [ $status -ne 0 ]; then
-    echo "SM_API_test failed with exit code $status, aborting"
-    exit $status
-fi
+record "SM_API_test" $?
 
 run_test_script "SM_API_USD_test" "${PWD}/_build/${platform}/release/SM_API_USD_test_app" \
     ./tests/SM_API_USD_test/SM_API_USD_test.sh
@@ -157,38 +146,31 @@ if ensure_binary_or_handle "brep_geometry_validator Python tests" "${PWD}/_build
     OMNISOLID_PLUGIN_PATH="${PWD}/_build/schema/omniSolid/resources" \
     PYTHONPATH="${PWD}/_build/target-deps/usd/release/lib/python${PYTHONPATH:+:$PYTHONPATH}" \
     "$(repo_python)" -m unittest discover -s tools/brep_geometry_validator/tests -p "test_*.py"
-    status=$?
-    if [ $status -ne 0 ]; then
-        echo "brep_geometry_validator Python tests failed with exit code $status, aborting"
-        exit $status
-    fi
-fi
-
-echo "Running heal_file Python tests"
-apply_runtime_lib_path
-OMNISOLID_PLUGIN_PATH="${PWD}/_build/schema/omniSolid/resources" \
-PYTHONPATH="${PWD}/_build/target-deps/usd/release/lib/python:${PWD}/_build/${platform}/release" \
-"$(repo_python)" -m unittest discover -s source/SmPyLib/tests_usd -p "test_*.py"
-status=$?
-if [ $status -ne 0 ]; then
-    echo "heal_file Python tests failed with exit code $status, aborting"
-    exit $status
+    record "brep_geometry_validator Python tests" $?
 fi
 
 smpylib_so=$(find "${PWD}/_build/${platform}/release" -maxdepth 1 -name '_omni_solid*' 2>/dev/null | head -1)
+usd_python="${PWD}/_build/target-deps/usd/release/lib/python"
+
+# The USD Python tests (tests_usd) need the Python bindings and OpenUSD, which a macOS python-only build omits
+if [ -n "$smpylib_so" ] && [ -d "${usd_python}/pxr" ]; then
+    echo "Running USD Python tests"
+    apply_runtime_lib_path
+    OMNISOLID_PLUGIN_PATH="${PWD}/_build/schema/omniSolid/resources" \
+    PYTHONPATH="${usd_python}:${PWD}/_build/${platform}/release" \
+    "$(repo_python)" -m unittest discover -s source/SmPyLib/tests_usd -p "test_*.py"
+    record "USD Python tests" $?
+else
+    echo "Skipping USD Python tests (_omni_solid or OpenUSD not built)"
+fi
+
 if [ -n "$smpylib_so" ]; then
     echo "Running SmPyLib (Python bindings) tests"
     apply_runtime_lib_path
-    set +e
     OMNISOLID_PLUGIN_PATH="${PWD}/_build/schema/omniSolid/resources" \
     PYTHONPATH="${PWD}/_build/${platform}/release" \
     "$(repo_python)" -m unittest discover -s source/SmPyLib/tests -p "test_*.py" -v
-    status=$?
-    set -e
-    if [ $status -ne 0 ]; then
-        echo "SmPyLib tests failed with exit code $status, aborting"
-        exit $status
-    fi
+    record "SmPyLib tests" $?
 else
     echo "Skipping SmPyLib tests (_omni_solid module not found in _build/${platform}/release)"
 fi
@@ -198,7 +180,8 @@ if compgen -G "${PWD}/_build/${platform}/release/_smlib_dev*.so" > /dev/null; th
     apply_runtime_lib_path
     OMNISOLID_PLUGIN_PATH="${PWD}/_build/schema/omniSolid/resources" \
     PYTHONPATH="${PWD}/_build/${platform}/release" \
-    "$(repo_python)" -m unittest discover -s source/SmPyDevLib/tests -p "test_*.py" -v || exit $?
+    "$(repo_python)" -m unittest discover -s source/SmPyDevLib/tests -p "test_*.py" -v
+    record "SmPyDevLib tests" $?
 else
     echo "Skipping SmPyDevLib tests (_smlib_dev module not built)"
 fi
@@ -214,14 +197,11 @@ if ensure_binary_or_handle "brep_usdschema_validator Python unittests" "${PWD}/_
     if [ ! -d "${pydeps}/usd_validation_nvidia" ]; then
         "$(repo_python)" -m pip install --quiet --disable-pip-version-check --target "${pydeps}" \
             "${validator_requirement}"
+        record "brep_usdschema_validator dependency install" $?
     fi
     PYTHONPATH="${pydeps}${PYTHONPATH:+:$PYTHONPATH}" \
     "$(repo_python)" -m unittest discover -s tools/brep_usdschema_validator_test -p "test_*.py"
-    status=$?
-    if [ $status -ne 0 ]; then
-        echo "brep_usdschema_validator Python unittests failed with exit code $status, aborting"
-        exit $status
-    fi
+    record "brep_usdschema_validator Python unittests" $?
 fi
 
 # OCCT occt_to_usd importer tests run everywhere (including CI) as a hard gate:
@@ -241,11 +221,7 @@ if ensure_binaries_or_handle "OCCT occt_to_usd importer tests" "$occt_to_usd" "$
     OMNISOLID_PLUGIN_PATH="${PWD}/_build/schema/omniSolid/resources" \
     PYTHONPATH="${PWD}/_build/${platform}/release${PYTHONPATH:+:$PYTHONPATH}" \
     "$(repo_python)" -m unittest discover -s tools/occt_to_usd_test -p "test_*.py"
-    status=$?
-    if [ $status -ne 0 ]; then
-        echo "OCCT occt_to_usd importer tests failed with exit code $status, aborting"
-        exit $status
-    fi
+    record "OCCT occt_to_usd importer tests" $?
 fi
 
 # OCCT usd_to_occt exporter tests: round-trip the committed corpus through the exporter
@@ -261,11 +237,12 @@ if ensure_binaries_or_handle "OCCT usd_to_occt exporter tests" "$usd_to_occt" "$
     OMNISOLID_PLUGIN_PATH="${PWD}/_build/schema/omniSolid/resources" \
     PYTHONPATH="${PWD}/_build/${platform}/release${PYTHONPATH:+:$PYTHONPATH}" \
     "$(repo_python)" -m unittest discover -s tools/usd_to_occt_test -p "test_*.py"
-    status=$?
-    if [ $status -ne 0 ]; then
-        echo "OCCT usd_to_occt exporter tests failed with exit code $status, aborting"
-        exit $status
-    fi
+    record "OCCT usd_to_occt exporter tests" $?
 fi
 
-exit $status
+if [ ${#failed_suites[@]} -ne 0 ]; then
+    echo "${#failed_suites[@]} test suite(s) failed:"
+    printf '  %s\n' "${failed_suites[@]}"
+    exit 1
+fi
+echo "All test suites passed"

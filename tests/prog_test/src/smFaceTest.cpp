@@ -1723,6 +1723,11 @@ static SmStatus my_test_seam_touch_incidence()
           for(ULONG lIndex=0; lIndex<sRaw.GetSize(); ++lIndex)
            { if(!(sRaw[lIndex] == sEncounters[lIndex])) { return SM_ERR; } }
         }
+        // Reusing the touch list with an empty classification must clear the earlier encounters.
+        SmCurveClassification sEmpty;
+        SER(sEmpty.GetLoopTouches(sTargets,&sProps,sEncounters));
+        AERN_MSG(sEncounters.GetSize() == 0, SM_ERR, _T("Empty classification retained previous loop touches"));
+
         if(lReversed & 2UL)
         {
           // Incidence must remain visible for a reversed outer boundary too.

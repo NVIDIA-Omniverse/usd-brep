@@ -264,6 +264,10 @@ SmFaceProps & SmFaceProps::operator= (const SmFaceProps &crOther)
       m_lClosedLoopCnt          = crOther.m_lClosedLoopCnt ; 
       m_lOuterLoopCnt           = crOther.m_lOuterLoopCnt ;
 
+      m_sCoincidentSeamEdges        = crOther.m_sCoincidentSeamEdges;
+      m_bNeedsCoincidentSeamRepair   = crOther.m_bNeedsCoincidentSeamRepair;
+      m_sCoincidentSeamStatus       = crOther.m_sCoincidentSeamStatus;
+
       m_bBadOuterLoopOrder      = crOther.m_bBadOuterLoopOrder ;
       m_lBadOrient_LoopCnt      = crOther.m_lBadOrient_LoopCnt ;               
       m_lBadNoArea_LoopCnt      = crOther.m_lBadNoArea_LoopCnt ;              
@@ -453,6 +457,12 @@ SmBoolean SmFaceProps::operator== (const SmFaceProps &crOther) const
       bRtn &= m_lClosedLoopCnt          == crOther.m_lClosedLoopCnt ; 
       bRtn &= m_lOuterLoopCnt           == crOther.m_lOuterLoopCnt ;
 
+      bRtn &= m_bNeedsCoincidentSeamRepair     == crOther.m_bNeedsCoincidentSeamRepair;
+      bRtn &= m_sCoincidentSeamStatus          == crOther.m_sCoincidentSeamStatus;
+      bRtn &= m_sCoincidentSeamEdges.GetSize() == crOther.m_sCoincidentSeamEdges.GetSize();
+      for(ii=0; ii<m_sCoincidentSeamEdges.GetSize() && ii<crOther.m_sCoincidentSeamEdges.GetSize(); ++ii)
+        { bRtn &= m_sCoincidentSeamEdges[ii] == crOther.m_sCoincidentSeamEdges[ii]; }
+
       bRtn &= m_bBadOuterLoopOrder      == crOther.m_bBadOuterLoopOrder ;
       bRtn &= m_lBadOrient_LoopCnt      == crOther.m_lBadOrient_LoopCnt ;               
       bRtn &= m_lBadNoArea_LoopCnt      == crOther.m_lBadNoArea_LoopCnt ;              
@@ -622,10 +632,13 @@ void SmFaceProps::ReSet
   m_eBeenThroughMoveSeam         = SM_TRY_NONE ;
   m_eBeenThroughSplitFacesAtSeam = SM_TRY_NONE ;
 
-  // Stage 3 owns the loop facts.
+  // Stage 3 owns the loop facts and seam-pair identities.
   if(eClearPropStage <= SM_PROPSTAGE_3)
     {
       m_sLoopProps.ReSet();
+      m_sCoincidentSeamEdges.ReSet();
+      m_bNeedsCoincidentSeamRepair = FALSE;
+      m_sCoincidentSeamStatus = SM_SUCCESS;
       m_lClosedLoopCnt = SM_UNDEF_ULONG;
       m_lBadClosed3d_LoopCnt = SM_UNDEF_ULONG;
       m_lBadClosedPtr_LoopCnt = SM_UNDEF_ULONG;
@@ -698,7 +711,9 @@ SmStatus SmFaceProps::SetProps
                                     //                            ::m_bArea_Loop
                                     //               m_lClosedLoopCnt
                                     //               m_lBadClosed3d_LoopCnt  m_lBadClosedPtr_LoopCnt
-                                    //               m_bBadLoopProblems)
+                                    //               m_bBadLoopProblems
+                                    //               m_sCoincidentSeamEdges  m_bNeedsCoincidentSeamRepair
+                                    //               m_sCoincidentSeamStatus)
                                     //        m_bDegen_Loop remains UNSURE; its calculation is not implemented.
                                     //      SM_PROPSTAGE_4 = SetProps_Stage4()
                                     //        (updates existing m_sLoopProps using SmFace::ClassifyLoops() results:
@@ -773,7 +788,7 @@ NOTES: 1. requires the existence of cpFace and cpFace->Surface
 
          a. SetProps_Gaps()   : calc GapSize dependent prop vals 
          b. SetProps_Stage2() : calc prop vals independent of Edgeuse data
-         c. SetProps_Stage3() : cache individual loop facts
+         c. SetProps_Stage3() : cache individual loop facts and seam candidates
          d. SetProps_Stage4() : classify loop containment and orientation
 
           Edgeuse UVTrimCurve creation is notoriously sensitive to Edge/Face database 
@@ -866,7 +881,7 @@ NOTES: 1. requires the existence of cpFace and cpFace->Surface
 
           a. SetProps_Gaps(): calc GapSize dependent prop vals
           b. SetProps_Stage2(): calc prop vals independent of Edgeuse data
-          c. SetProps_Stage3(): cache individual loop facts
+          c. SetProps_Stage3(): cache individual loop facts and seam candidates
           d. SetProps_Stage4(): classify loop containment and orientation
 
           Edgeuse UVTrimCurve creation is notoriously sensitive to Edge/Face database 
@@ -1148,11 +1163,15 @@ SmBoolean bDebugMe2 = FALSE ;
 } // end SmFaceProps::SetProps_Stage2
 
 /*******************************************************************//**
-PURPOSE: Cache individual loop properties.
+PURPOSE: Cache individual loop properties and coincident seam boundaries.
 
 NOTES: Requires Stage 2 and edge splitting at seams. Closure, winding, and
        coincidence can be recorded without a containment tree or UV trims.
-       Stage 4 computes containment from the completed loop facts.
+       Finding a supported seam repair is successful property collection.
+       A seam-query failure is recorded separately from the completed loop facts.
+       Discard incomplete candidate pairs and include the failure in loop problems;
+       containment can still attempt its own classification.
+       Stage 4 computes containment after Fix_CoinEdges has repaired the pairs.
 ***********************************************************************/
 SmStatus SmFaceProps::SetProps_Stage3
  (const SmFace  *cpFace,      // in : target face
@@ -1235,6 +1254,15 @@ SmStatus SmFaceProps::SetProps_Stage3
   // closed Loop count
   m_lClosedLoopCnt = sClosedLoops.GetSize() ;
 
+  m_sCoincidentSeamStatus = m_pFace->FindCoincidentSeamEdges
+    (*this,                          // in : cached surface and individual loop properties
+     m_sCoincidentSeamEdges,          // out: complete pairs eligible for gluing
+     &m_bNeedsCoincidentSeamRepair);  // out: includes unresolved or partial seam overlap
+  if(m_sCoincidentSeamStatus != SM_SUCCESS)
+    {
+      SE_MSG(m_sCoincidentSeamStatus,_T("SmFaceProps::SetProps_Stage3 - coincident seam detection failed; retaining loop facts without candidate pairs"));
+      m_sCoincidentSeamEdges.ReSet();
+    }
   m_ePropStage = SM_PROPSTAGE_3;
   sStage.Clear();
   m_bBadLoopProblems = HasProblems(4);
@@ -1242,7 +1270,7 @@ SmStatus SmFaceProps::SetProps_Stage3
 } // end SmFaceProps::SetProps_Stage3
 
 /*******************************************************************//**
-PURPOSE: Cache loop containment and orientation after individual loop property collection.
+PURPOSE: Cache loop containment and orientation after coincident-edge repair.
 
 RETURNS: SM_SUCCESS              = normal operation - properties set and problem lists updated
          SM_ERR_NOTYET_HEAL_FACE = Found a Face with a problem not yet supported - output in unknown state
@@ -1262,7 +1290,7 @@ NOTES: 1. requires all the vals set by the SetProps_Stage3() call.
 
           a. SetProps_Gaps()   : calc GapSize dependent prop vals
           b. SetProps_Stage2(): calc prop vals independent of Edgeuse data
-          c. SetProps_Stage3() : cache individual loop facts
+          c. SetProps_Stage3() : cache individual loop facts and seam candidates
           d. SetProps_Stage4() : classify loop containment and orientation
 
           Edgeuse UVTrimCurve creation is notoriously sensitive to Edge/Face database 
@@ -1867,6 +1895,8 @@ SmBoolean SmFaceProps::HasProblems
   // Stage 3 findings do not require containment or loop orientation.
   if(m_ePropStage >= SM_PROPSTAGE_3 && (lBitArray & 4))
     {
+      bProb |= m_bNeedsCoincidentSeamRepair;
+      bProb |= m_sCoincidentSeamStatus != SM_SUCCESS;
       bProb |= (m_lBadClosed3d_LoopCnt  > 0) ;
       bProb |= (m_lBadClosedPtr_LoopCnt > 0) ;
 
@@ -2384,7 +2414,7 @@ void SmFaceProps::Dump
                     : m_ePropStage >= SM_PROPSTAGE_2  ? _T("DONE") : _T("ToDo")) ; 
   smos_WriteBuffer(sBuff) ;
 
-  smos_sprintf(sBuff, _T("\n     SetProps_Stage3():[%s] - (individual loops)"),
+  smos_sprintf(sBuff, _T("\n     SetProps_Stage3():[%s] - (individual loops and seam pairs)"),
                       m_ePropStage == SM_PROPSTAGE_3a ? _T("AMID")
                     : m_ePropStage >= SM_PROPSTAGE_3 ? _T("DONE") : _T("ToDo"));
   smos_WriteBuffer(sBuff);
@@ -2417,6 +2447,7 @@ void SmFaceProps::Dump
                    m_eNotYetFaceType == SM_HNF_NO_PROBS ? _T("[NONE] - Okay") 
                  : m_eNotYetFaceType == SM_HNF_NO_CLASSIFY_ZERO_CROSSCNT ? _T("[TgtLoop NotCrvClassifiable Zero CrossCnt - Maybe DegenFace or CoincidentEdges] - Bad")
                  : m_eNotYetFaceType == SM_HNF_NO_CLASSIFY_ODD_CROSSCNT  ? _T("[TgtLoop NotCrvClassifiable Odd CrossCnt on OpenSurface Face - Maybe DegenFace or CoincidentEdges] - Bad")
+                 : m_eNotYetFaceType == SM_HNF_COINCIDENT_SEAM_EDGES ? _T("[Opposite seam boundaries require gluing] - Bad")
                  : m_eNotYetFaceType == SM_HNF_PROPERTY_CALC_FAILED     ? _T("[Face property calculation failed - dependent repairs skipped] - Bad")
                  : _T("[Undescribed Problem] - Bad")) ;
       smos_WriteBuffer(sBuff) ;
@@ -2448,9 +2479,9 @@ void SmFaceProps::Dump
   else { smos_WriteBuffer(_T("\n  Section 2: Data Not Yet Set by SetProps_Stage2()")) ; }
 
   // Stage 3 is useful independently of a completed containment tree.
-  if(m_ePropStage >= SM_PROPSTAGE_3) 
-     { 
-       smos_WriteBuffer(_T("\n  Section 3: Post SetProps_Stage3 Props and Probs, Individual loop properties")) ;
+  if(m_ePropStage >= SM_PROPSTAGE_3)
+     {
+       smos_WriteBuffer(_T("\n  Section 3: Post SetProps_Stage3 Props and Probs, Individual loop properties and seam pairs")) ;
        DumpProps_Stage3() ; // Per Loop data dumps done below
 
        // 4 = Post SetProps_Stage3() problems
@@ -2874,8 +2905,8 @@ PURPOSE: Report Stage 3 loop facts without requiring containment.
 void SmFaceProps::DumpProps_Stage3() const
 {
   TCHAR sBuff[SM_TBLOCK_SIZE];
-  smos_sprintf(sBuff,_T("\n   Individual loops: %lu, closed loops: %lu"),
-               m_sLoopProps.GetSize(),m_lClosedLoopCnt);
+  smos_sprintf(sBuff,_T("\n   Individual loops: %lu, closed loops: %lu, seam pairs: %lu"),
+               m_sLoopProps.GetSize(),m_lClosedLoopCnt,m_sCoincidentSeamEdges.GetSize()/2);
   smos_WriteBuffer(sBuff);
 }
 
@@ -2957,6 +2988,16 @@ void SmFaceProps::DumpProblems_Stage3() const
     }
   if(!bLoopProblems)
     { smos_WriteBuffer(_T("\n   Individual loop problems: [None]")); }
+
+  if(m_sCoincidentSeamStatus != SM_SUCCESS)
+    {
+      smos_sprintf(sBuff,_T("\n   Coincident seam detection failed: status [%ld]; candidate pairs unavailable"),m_sCoincidentSeamStatus);
+      smos_WriteBuffer(sBuff);
+    }
+  if(m_bNeedsCoincidentSeamRepair)
+    { smos_WriteBuffer(_T("\n   Coincident seam boundaries require repair")); }
+  else if(m_sCoincidentSeamStatus == SM_SUCCESS)
+    { smos_WriteBuffer(_T("\n   No coincident seam repair recorded")); }
 
 } // end SmFaceProps::DumpProblems_Stage3
 

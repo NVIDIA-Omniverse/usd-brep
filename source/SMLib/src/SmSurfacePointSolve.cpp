@@ -160,6 +160,7 @@ class SmSurfPtGlobalSolver : public SmSurfacePointSolver
                                    SmSurfaceEval & rNewGridPt,    // out, if return is True
                                    double        & rdNewFuncVal); // out, if return is True
   double    CalcFuncVal( const SmPoint2d & rUVGuess );
+  void      MoveGuessOffDegenerateEdge( SmPoint2d & rUVGuess );
   SmBoolean PushingBoundary(SmSurfaceEval    & sSurfEval,
                             double             dTol,
                             SmSurfParamType  * peWhichBound = NULL );
@@ -615,6 +616,64 @@ double SmSurfPtGlobalSolver::CalcFuncVal( const SmPoint2d & crUV )
   return dRetVal;
 
 } // end SmSurfPtGlobalSolver::CalcFuncVal
+
+/*******************************************************************//**
+PURPOSE: For a directed maximum, move a start point that lies on a
+     degenerate boundary of the domain (such as a sphere pole, where one
+     parameter does not move the point) slightly into the domain, and
+     choose the free parameter that is best there.
+
+NOTES: At such a point the derivative in the free parameter is zero, so
+     the local solve has no direction to follow and stops at the start
+     point, even when the true extreme point lies only a few degrees
+     away from the pole. The coarse grid searches cannot resolve that
+     distance either.
+***********************************************************************/
+void SmSurfPtGlobalSolver::MoveGuessOffDegenerateEdge( SmPoint2d & rUVGuess )
+{
+  if ( m_eSolverOp != SM_SO_3D_SIGNED_DIRECTED_MAXIMIZE )
+    { return; }
+
+  SmPoint3d  sPt;
+  SmVector3d sSu, sSv;
+  if ( m_pSrf->Evaluate1stDerivatives( rUVGuess, FALSE, FALSE, sPt, sSu, sSv ) != SM_SUCCESS )
+    { return; }
+
+  // Is one parameter without effect on the point?
+  const double dLenU = sSu.Length();
+  const double dLenV = sSv.Length();
+  const SmBoolean bDegenerateInU = dLenU < 1.0e-6 * dLenV;
+  if ( bDegenerateInU == ( dLenV < 1.0e-6 * dLenU ) )
+    { return; }  // regular point (or both derivatives vanish)
+
+  // Swap u and v if needed, so that x is the parameter at the edge and y the free one.
+  auto Swap = [bDegenerateInU]( const SmPoint2d & crUV )
+    { return bDegenerateInU ? SmPoint2d( crUV.y, crUV.x ) : crUV; };
+  const SmPoint2d sMin   = Swap( m_sDomain.GetMin() );
+  const SmPoint2d sMax   = Swap( m_sDomain.GetMax() );
+  const SmPoint2d sStart = Swap( rUVGuess );
+
+  const double dRange   = sMax.x - sMin.x;
+  const SmBoolean bAtMin = smos_Fabs( sStart.x - sMin.x ) < 1.0e-6 * dRange;
+  if ( ! bAtMin && smos_Fabs( sStart.x - sMax.x ) >= 1.0e-6 * dRange )
+    { return; }  // degenerate inside the domain: not handled here
+  const double dInsetX = bAtMin ? sMin.x + 0.01 * dRange : sMax.x - 0.01 * dRange;
+
+  // Start from the best of 16 values of the free parameter there.
+  const int iNumSamples = 16;
+  double dBestVal = SM_BIG_DOUBLE;
+  for ( int i = 0; i < iNumSamples; i++ )
+    {
+      const SmPoint2d sTryUV = Swap( SmPoint2d( dInsetX, sMin.y + ( i + 0.5 ) / iNumSamples * ( sMax.y - sMin.y ) ) );
+      const double dVal = CalcFuncVal( sTryUV );
+      if ( dVal < dBestVal )
+        {
+          dBestVal = dVal;
+          rUVGuess = sTryUV;
+        }
+    }
+
+} // end SmSurfPtGlobalSolver::MoveGuessOffDegenerateEdge
 
 /*******************************************************************//**
 PURPOSE: Find a first rough guess for global surface-point solving.
@@ -2970,6 +3029,7 @@ SmStatus SmSurfPtGlobalSolver::Solve( SmSolutionArray & rSolutions )
 
       // We have to check here for seams: start on the proper side.
       CheckGuessForSeams( sUVGuess );
+      MoveGuessOffDegenerateEdge( sUVGuess );
 
       // Do the local solve.
       SmPoint3d sPtForLocal = ( m_eSolverOp == SM_SO_3D_SIGNED_DIRECTED_MAXIMIZE )
@@ -2987,6 +3047,21 @@ SmStatus SmSurfPtGlobalSolver::Solve( SmSolutionArray & rSolutions )
 
       SmBoolean bTryAgain = FALSE;
       SmSurfaceEval sSurfEval( m_pSrf, sSol.m_vStart[0], sSol.m_vStart[1] );
+
+      // A directional solve can stall at an in-domain point. Keep that point
+      // for bounds unless the retry finds a higher one.
+      auto StalledInDomain = [&]( SmSurfaceEval & rEval )
+        { return sThisDomain.ContainsPoint2d( rEval.GetUV() ) && !IsLocalMax( rEval, m_dLooseTol ); };
+      SmSolution sFirstCandidate;
+      double dFirstDot = 0.0;
+      const SmBoolean bKeepFirstCandidate =
+          m_eSolverOp == SM_SO_3D_SIGNED_DIRECTED_MAXIMIZE
+          && eStat == SM_SUCCESS && !bFoundAnswer && StalledInDomain( sSurfEval );
+      if ( bKeepFirstCandidate )
+      {
+          sFirstCandidate = sSol;
+          dFirstDot = sSurfEval.Pos().Dot( m_sDirVec );
+      }
 
       switch ( m_eSolverOp )
       {
@@ -3083,6 +3158,18 @@ SmStatus SmSurfPtGlobalSolver::Solve( SmSolutionArray & rSolutions )
                   break;
 
           } // end switch, checking result of local solve.
+      }
+
+      if ( bKeepFirstCandidate )
+      {
+          // Use the retry's point if it is usable and higher: m_sDirVec is the
+          // search direction negated, so higher means a smaller dot product.
+          SmSurfaceEval sRetryEval( m_pSrf, sSol.m_vStart[0], sSol.m_vStart[1] );
+          const SmBoolean bRetryUsable = eStat == SM_SUCCESS && ( bFoundAnswer || StalledInDomain( sRetryEval ) );
+          if ( !bRetryUsable || sRetryEval.Pos().Dot( m_sDirVec ) > dFirstDot )
+              { sSol = sFirstCandidate; }
+          eStat = SM_SUCCESS;
+          bFoundAnswer = TRUE;
       }
 
       if ( eStat == SM_SUCCESS && bFoundAnswer )
@@ -5942,7 +6029,8 @@ SmBoolean bDebugMe = FALSE;
           || eSolverOperation == SM_SO_MAXIMIZE
           || eSolverOperation == SM_SO_3D_SIGNED_DIRECTED_MAXIMIZE )
       {
-          // always:      if ( eReason == SM_TR_OUT_OF_BOUNDS )
+          if ( eSolverOperation != SM_SO_3D_SIGNED_DIRECTED_MAXIMIZE
+               || eReason == SM_TR_OUT_OF_BOUNDS )
           {
               rbFoundSolution = TRUE;
           }

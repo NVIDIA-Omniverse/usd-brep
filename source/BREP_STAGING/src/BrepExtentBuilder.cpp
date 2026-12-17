@@ -6,6 +6,7 @@
 #include <pxr/base/gf/vec3d.h>
 #include <pxr/base/vt/array.h>
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdint>
@@ -39,6 +40,56 @@ void ExpandExtentWithRangeBox(pxr::GfVec3d& rExtentMin, pxr::GfVec3d& rExtentMax
     pxr::GfVec3d sRadius(dRadius, dRadius, dRadius);
     ExpandExtentWithPoint(rExtentMin, rExtentMax, bHasGeometry, rCenter + sRadius);
     ExpandExtentWithPoint(rExtentMin, rExtentMax, bHasGeometry, rCenter - sRadius);
+}
+
+// For an arc, each world coordinate is center + X*cos(t) + Y*sin(t).
+// Its bounds come from the two endpoints and any coordinate extrema within the sweep.
+void ExpandExtentWithConicArc(
+    pxr::GfVec3d& rExtentMin,
+    pxr::GfVec3d& rExtentMax,
+    bool& bHasGeometry,
+    const StagedCurveData& rCurve,
+    const pxr::GfRange1d* pInterval
+)
+{
+    const bool bCircle = rCurve.eCurveType == StagedCurveType::Circle;
+    const double dXRadius = bCircle ? rCurve.dRadius : rCurve.dXRadius;
+    const double dYRadius = bCircle ? rCurve.dRadius : rCurve.dYRadius;
+    pxr::GfVec3d sRef = rCurve.sRefDirection;
+    pxr::GfVec3d sSide = pxr::GfCross(rCurve.sAxis, sRef);
+    if (sRef.Normalize() < GF_MIN_VECTOR_LENGTH || sSide.Normalize() < GF_MIN_VECTOR_LENGTH)
+    {
+        // Without a curve plane, retain the conservative radius box.
+        ExpandExtentWithRangeBox(rExtentMin, rExtentMax, bHasGeometry, rCurve.sCenter, (std::max)(dXRadius, dYRadius));
+        return;
+    }
+
+    const pxr::GfVec3d sX = dXRadius * sRef;
+    const pxr::GfVec3d sY = dYRadius * sSide;
+    const double dPeriod = 2.0 * M_PI;
+    const bool bTrimmed = pInterval && !pInterval->IsEmpty() && pInterval->GetSize() < dPeriod;
+    const double dStart = bTrimmed ? pInterval->GetMin() : 0.0;
+    const double dEnd = bTrimmed ? pInterval->GetMax() : dPeriod;
+    const double dSweep = dEnd - dStart;
+
+    const double dCosStart = std::cos(dStart);
+    const double dSinStart = std::sin(dStart);
+    const pxr::GfVec3d sStart = dCosStart * sX + dSinStart * sY;
+    const pxr::GfVec3d sTangent = -dSinStart * sX + dCosStart * sY;
+    const pxr::GfVec3d sEnd = std::cos(dEnd) * sX + std::sin(dEnd) * sY;
+    pxr::GfVec3d sMin, sMax;
+    for (size_t i = 0; i < 3; ++i)
+    {
+        // Relative to the start, the maximum is at atan2(tangent, start) and the minimum is half a turn later.
+        const double dPhase = std::atan2(sTangent[i], sStart[i]);
+        const double dMaxAngle = dPhase < 0.0 ? dPhase + dPeriod : dPhase;
+        const double dMinAngle = dPhase + M_PI;
+        const double dAmplitude = std::hypot(sX[i], sY[i]);
+        sMin[i] = dMinAngle <= dSweep ? -dAmplitude : (std::min)(sStart[i], sEnd[i]);
+        sMax[i] = dMaxAngle <= dSweep ? dAmplitude : (std::max)(sStart[i], sEnd[i]);
+    }
+    ExpandExtentWithPoint(rExtentMin, rExtentMax, bHasGeometry, rCurve.sCenter + sMin);
+    ExpandExtentWithPoint(rExtentMin, rExtentMax, bHasGeometry, rCurve.sCenter + sMax);
 }
 
 // Tight AABB of a disk (a cylinder/cone cap): radius dRadius, centered at rCenter, normal rAxis.
@@ -102,17 +153,9 @@ void StagedBrepExtentBuilder::ExpandExtentWithStagedEdgeCurveSet(
             continue;
         }
 
-        if (pCurve->eCurveType == StagedCurveType::Circle)
+        if (pCurve->eCurveType == StagedCurveType::Circle || pCurve->eCurveType == StagedCurveType::Ellipse)
         {
-            ExpandExtentWithRangeBox(rExtentMin, rExtentMax, bHasGeometry, pCurve->sCenter, pCurve->dRadius);
-            continue;
-        }
-
-        if (pCurve->eCurveType == StagedCurveType::Ellipse)
-        {
-            double dMaxRadius = (std::max)(pCurve->dXRadius, pCurve->dYRadius);
-            ExpandExtentWithRangeBox(rExtentMin, rExtentMax, bHasGeometry, pCurve->sCenter, dMaxRadius);
-            continue;
+            ExpandExtentWithConicArc(rExtentMin, rExtentMax, bHasGeometry, *pCurve, pInterval);
         }
     }
 }

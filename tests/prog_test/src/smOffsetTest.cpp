@@ -132,6 +132,7 @@ USAGE NOTES --- Used by prog_test, calls my_offset_demo
 ***********************************************************************/
 PT_EXPORT SmStatus my_offset_regression()  
 {
+  SmStatus sResult = SM_SUCCESS;
   MYPRINTF(_T("\nEntered my_offset_regression 2")) ;
   TCHAR sBuff[SM_TBLOCK_SIZE] ;
 
@@ -144,7 +145,7 @@ PT_EXPORT SmStatus my_offset_regression()
       SM_SPRINTF(sBuff,_T("\nCalling my_offset_demo() iter:%ld"),i) ;
       // change lCount to jump to various test cases
       MYPRINTF(sBuff);
-      my_offset_demo(sContext,sBreps,lCount);
+      PT_RUN(sResult, my_offset_demo(sContext,sBreps,lCount));
 
 #ifdef SM_GFX_CODE
 SmBoolean bDebugMe = FALSE ;
@@ -164,7 +165,7 @@ SmBoolean bDebugMe = FALSE ;
       SM_SPRINTF(sBuff,_T("\nCalling my_shell_demo() iter:%ld"),i) ;
       // change lCount to jump to various test cases
       MYPRINTF(sBuff);
-      my_shell_demo(sContext, sBreps, lCount);
+      PT_RUN(sResult, my_shell_demo(sContext, sBreps, lCount));
 
 #ifdef SM_GFX_CODE
 SmBoolean bDebugMe = FALSE ;
@@ -178,7 +179,7 @@ SmBoolean bDebugMe = FALSE ;
 
   
 
-  return SM_SUCCESS;
+  return sResult;
 
 } // end my_offset_regression
 
@@ -520,7 +521,7 @@ SmStatus my_shell_demo
       SmTArray<ULONG> sShellFaces;
       sShellFaces.Add(1);
       MYPRINTF(_T("\nEntered ShellBrep 2"));
-      ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell.smb"), -2.54,TRUE,FALSE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell.smb"), -2.54,TRUE,FALSE,sShellFaces,rPartBreps));
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
       if(pOffset) { pOffset->ValidateCounts(11,24,16,0,0,24,2,2);  // See note above.
@@ -534,7 +535,7 @@ SmStatus my_shell_demo
       SmTArray<ULONG> sShellFaces;
       sShellFaces.Add(4);
       MYPRINTF(_T("\nEntered ShellBrep 3"));
-      ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell1.smb"),-4.58,TRUE,FALSE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell1.smb"),-4.58,TRUE,FALSE,sShellFaces,rPartBreps));
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
       if(pOffset) { pOffset->ValidateCounts(11,24,16,0,0,24,2,2);
@@ -548,7 +549,7 @@ SmStatus my_shell_demo
       SmTArray<ULONG> sShellFaces;
       sShellFaces.Add(1);
       MYPRINTF(_T("\nEntered ShellBrep 4"));
-      ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell2.smb"), -12.7,TRUE,FALSE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell2.smb"), -12.7,TRUE,FALSE,sShellFaces,rPartBreps));
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
       if(pOffset) { pOffset->ValidateCounts(11,24,16,0,0,24,2,2);  // See note above.
@@ -562,7 +563,7 @@ SmStatus my_shell_demo
       SmTArray<ULONG> sShellFaces;
       sShellFaces.Add(2);
       MYPRINTF(_T("\nEntered ShellBrep 5"));
-      ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell21.smb"),-12.7,TRUE,FALSE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell21.smb"),-12.7,TRUE,FALSE,sShellFaces,rPartBreps));
        
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
@@ -577,7 +578,7 @@ SmStatus my_shell_demo
       SmTArray<ULONG> sShellFaces;
       sShellFaces.Add(0);
       MYPRINTF(_T("\nEntered ShellBrep 6"));
-      ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell3.smb"), -5.08,TRUE,FALSE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell3.smb"), -5.08,TRUE,FALSE,sShellFaces,rPartBreps));
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
       if(pOffset) { pOffset->ValidateCounts(11,24,16,0,0,24,2,2);
@@ -591,7 +592,7 @@ SmStatus my_shell_demo
       SmTArray<ULONG> sShellFaces;
       sShellFaces.Add(2);
       MYPRINTF(_T("\nEntered ShellBrep 7a"));
-      ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell4.smb"), 5.08,TRUE,FALSE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell4.smb"), 5.08,TRUE,FALSE,sShellFaces,rPartBreps));
         
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
@@ -607,7 +608,7 @@ SmStatus my_shell_demo
       sShellFaces.Add(5);
 
       MYPRINTF(_T("\nEntered ShellBrep 7b"));
-      ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell5.smb"),-5.08,TRUE,FALSE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell5.smb"),-5.08,TRUE,FALSE,sShellFaces,rPartBreps));
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
       if(pOffset) { pOffset->ValidateCounts(11,24,16,0,0,24,2,2);
@@ -621,7 +622,7 @@ SmStatus my_shell_demo
       SmTArray<ULONG> sShellFaces;
       sShellFaces.Add(5);
       MYPRINTF(_T("\nEntered ShellBrep 8"));
-      ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell6.smb"), -2.54,TRUE,FALSE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell6.smb"), -2.54,TRUE,FALSE,sShellFaces,rPartBreps));
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
       if(pOffset) { pOffset->ValidateCounts(11,24,16,0,0,24,2,2);
@@ -635,7 +636,7 @@ SmStatus my_shell_demo
       SmTArray<ULONG> sShellFaces;
       sShellFaces.Add(5);
       MYPRINTF(_T("\nEntered ShellBrep 9"));
-      ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell10.smb"),-12.7,TRUE,FALSE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell10.smb"),-12.7,TRUE,FALSE,sShellFaces,rPartBreps));
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
       if(pOffset) { pOffset->ValidateCounts(11,24,16,0,0,24,2,2);
@@ -650,7 +651,7 @@ SmStatus my_shell_demo
       sShellFaces.Add(1);
 
       MYPRINTF(_T("\nEntered ShellBrep 10"));
-      ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell16.smb"),-12.7,TRUE,FALSE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell16.smb"),-12.7,TRUE,FALSE,sShellFaces,rPartBreps));
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
       if(pOffset) { pOffset->ValidateCounts(11,24,16,0,0,24,2,2);
@@ -665,7 +666,7 @@ SmStatus my_shell_demo
       sShellFaces.Add(1);
 
       MYPRINTF(_T("\nEntered ShellBrep 11a"));
-      ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell10.smb"), -12.7,TRUE,FALSE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Shell/problemShell10.smb"), -12.7,TRUE,FALSE,sShellFaces,rPartBreps));
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
       if(pOffset) { pOffset->ValidateCounts(11,24,16,0,0,24,2,2);
@@ -702,7 +703,7 @@ SmStatus my_shell_demo
       SmTArray<ULONG> sShellFaces;
       sShellFaces.Add(0);
       MYPRINTF(_T("\nEntered ShellBrep 13"));
-      ShellBrep(crContext,"../../TestFiles/pt_TestFiles/Shell/problemShell15.smb",-6.858,TRUE,FALSE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,"../../TestFiles/pt_TestFiles/Shell/problemShell15.smb",-6.858,TRUE,FALSE,sShellFaces,rPartBreps));
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
       if(pOffset) { pOffset->ValidateCounts(10,28,22,0,0,28,2,2);
@@ -716,7 +717,7 @@ SmStatus my_shell_demo
       SmTArray<ULONG> sShellFaces;
       sShellFaces.Add(4);
       MYPRINTF(_T("\nEntered ShellBrep 14"));
-      ShellBrep(crContext,"../../TestFiles/pt_TestFiles/Shell/problemShell18.smb",-6.35,TRUE,FALSE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,"../../TestFiles/pt_TestFiles/Shell/problemShell18.smb",-6.35,TRUE,FALSE,sShellFaces,rPartBreps));
       SmBrep *pOffset = rPartBreps.GetLast();
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       if(pOffset) { pOffset->ValidateCounts(11,24,16,0,0,24,2,2);
@@ -730,7 +731,7 @@ SmStatus my_shell_demo
       SmTArray<ULONG> sFaces;
       sFaces.Add(5);
       MYPRINTF(_T("\nEntered ShellBrep 15"));
-      ShellBrep(crContext,"../../TestFiles/pt_TestFiles/Shell/ShellBrep_983.smb",1.0,TRUE,FALSE,sFaces,rPartBreps);
+      SER(ShellBrep(crContext,"../../TestFiles/pt_TestFiles/Shell/ShellBrep_983.smb",1.0,TRUE,FALSE,sFaces,rPartBreps));
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
       SER(SmOffsetExecutive::ReplaceImplicitOffsets(pOffset,pOffset->GetTolerance()));
@@ -774,6 +775,7 @@ PT_EXPORT SmStatus my_offset_demo
   SmTArray<SmBrep*> & rPartBreps,
   ULONG             & lCount) 
 {
+  SmStatus sResult = SM_SUCCESS;
   MYPRINTF(_T("  In my_offset_demo()")) ;
 
   lCount ++; 
@@ -784,7 +786,7 @@ PT_EXPORT SmStatus my_offset_demo
       SmTArray<ULONG> sShellFaces;
       sShellFaces.Add(1);
       MYPRINTF(_T("\nEntered ShellBrep 12"));
-      ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Solids/OffsetBoxCylOnCorner_edited.smb"),-2.54,FALSE,TRUE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Solids/OffsetBoxCylOnCorner_edited.smb"),-2.54,FALSE,TRUE,sShellFaces,rPartBreps));
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
       // (From Nov 2012 through Aug 2016 this changed to 43 edges and 29 vertices,
@@ -798,7 +800,7 @@ PT_EXPORT SmStatus my_offset_demo
       SmTArray<ULONG> sShellFaces;
       sShellFaces.Add(5);
       MYPRINTF(_T("\nEntered ShellBrep 13"));
-      ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Solids/OffsetBoxWithBoss.smb"),-2.54,FALSE,TRUE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Solids/OffsetBoxWithBoss.smb"),-2.54,FALSE,TRUE,sShellFaces,rPartBreps));
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
       if(pOffset) { pOffset->ValidateCounts(16,32,21,0,0,32,2,2);
@@ -811,7 +813,7 @@ PT_EXPORT SmStatus my_offset_demo
       SmTArray<ULONG> sShellFaces;
       sShellFaces.Add(0);
       MYPRINTF(_T("\nEntered ShellBrep 14"));
-      ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Solids/OffsetBoxSphOnCorner.smb"),-2.54,FALSE,TRUE,sShellFaces,rPartBreps);
+      SER(ShellBrep(crContext,_T("../../TestFiles/pt_TestFiles/Solids/OffsetBoxSphOnCorner.smb"),-2.54,FALSE,TRUE,sShellFaces,rPartBreps));
       if(rPartBreps.GetSize() < 1) return(SM_ERR);
       SmBrep *pOffset = rPartBreps.GetLast();
        if(pOffset)pOffset->ValidateCounts(26,72,49,0,0,72,2,2);
@@ -1033,13 +1035,13 @@ PT_EXPORT SmStatus my_offset_demo
   else if (lCount == 18) 
     {
       DELETE_ALL_PARTS2(rPartBreps);
-      airfoil_offset(crContext,rPartBreps);
+      PT_RUN(sResult, airfoil_offset(crContext,rPartBreps));
       lCount = 0;
     }
 
   DELETE_ALL_PARTS2(rPartBreps);
 
-  return SM_SUCCESS;
+  return sResult;
 
 } // end my_offset_demo
 

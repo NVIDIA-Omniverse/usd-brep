@@ -102,6 +102,8 @@ NL_FLAG N_CrvApproxSpiral( NL_REAL height, NL_REAL rad0, NL_REAL rad1, NL_REAL N
     NL_FLAG error;
     NL_BOOLEAN doFit, inTol;
 
+    N_InitNurbs( &SL ); /* initialize the local stacks before any NL_ERROR exit frees them */
+
     /* check for input errors */
 
     if( height < NL_MTOL )
@@ -145,7 +147,6 @@ NL_FLAG N_CrvApproxSpiral( NL_REAL height, NL_REAL rad0, NL_REAL rad1, NL_REAL N
     }
 
     inTol = NL_FALSE;
-    N_InitNurbs( &SL ); /* initialize the local stacks */
 
     do
     {

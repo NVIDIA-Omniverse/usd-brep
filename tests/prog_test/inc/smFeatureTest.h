@@ -16,6 +16,7 @@
 #include <SmFeatureExecutive.h>
 
 PT_EXPORT SmStatus my_test_feature();
+PT_EXPORT SmStatus my_test_defeature_extend_surface();
 
 
 #endif // SM_FEATURE_TEST_H

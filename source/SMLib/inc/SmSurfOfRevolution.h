@@ -111,10 +111,21 @@ protected:
   // copy constructor
   SmSurfOfRevolution(const SmSurfOfRevolution & crSurfOfRevolution) ;
 
+  // Reflect NURBS, generator and frame. Derived classes then update STEP data
+  // along the reversed Z axis before rebuilding the polar converter.
+  SmStatus MirrorRevolutionGeometry(const SmAxis2Placement & crMirrorPlane); // in : mirror plane
+
   // maintenance
   SmStatus RebuildPolarConverter() ;
 
 public:
+  // Mirror geometry without changing its concrete type or NURBS parameterization.
+  virtual SmStatus CreateMirrorSurface
+    (const SmContext        & crContext,       // in : context for the new surface
+     const SmAxis2Placement & crMirrorPlane,   // in : mirror plane
+     SmSurface             *& rpMirrorSurface) // out: new surface, same type as this
+    const;
+
   // destructor
   virtual ~SmSurfOfRevolution() ;
 
@@ -122,6 +133,7 @@ public:
   virtual SmBoolean operator==(const SmSurface &crOther) const;
 
   // set surf analytic domain and genCurve analytic interval, range:[-360 to 360, maxLength = 360, new GenCurve range]
+  // Reversed U or V intervals return SM_ERR_INVALID_INPUT without changing the surface.
   virtual SmStatus AdjustSTEPUVDomain(const SmExtent2d & crNewSTEPUVDomain) ;
 
   virtual SmBoolean AreSTEPAndNURBCurrent() const ;

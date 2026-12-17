@@ -1,0 +1,20 @@
+<project toolsVersion="5.6">
+  <!-- OpenUSD 25.11, selected with usd_ver in repo.toml (26.08 is the default). Like 26.08, it is
+       a conan-built py312.imaging build: openusd, plus the libraries it was built against as
+       separate packages. Windows links OpenSubdiv statically. Only OpenUSD's usdAbc plugin needs
+       Alembic and Imath, so the release packages leave out all three. These packages are built
+       without usdview. -->
+  <dependency name="usd-${config}" linkPath="../_build/target-deps/usd/${config}">
+    <package name="openusd" version="0.25.11-20-${platform_target_abi}-dynamic-${config}-py312.imaging" />
+  </dependency>
+  <dependency name="materialx-${config}" linkPath="../_build/target-deps/materialx/${config}">
+    <package name="materialx" version="1.39.3-16-${platform_target_abi}-${config}-py312" />
+  </dependency>
+  <dependency name="onetbb-${config}" linkPath="../_build/target-deps/onetbb/${config}">
+    <package name="onetbb" version="2021.13.0-5-${platform_target_abi}-${config}-gcc" platforms="manylinux_2_35_x86_64 manylinux_2_35_aarch64" />
+    <package name="onetbb" version="2021.13.0-5-${platform_target_abi}-${config}" platforms="windows_v143_x86_64" />
+  </dependency>
+  <dependency name="opensubdiv-${config}" linkPath="../_build/target-deps/opensubdiv/${config}">
+    <package name="opensubdiv" version="3.6.1-3-${platform_target_abi}-dynamic-${config}" platforms="manylinux_2_35_x86_64 manylinux_2_35_aarch64" />
+  </dependency>
+</project>

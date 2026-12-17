@@ -264,19 +264,19 @@ public:
 
     SmStatus FindTangentEdgeString
     (
-      double                   dAngleTolDeg,
-      SmTArray<SmEdge*>      & rEdgeString,      ///< [in] : String of                                                        <br>
-                                                 ///< [in] : connected edges ordered relative to the curve orientation        <br>
-                                                 ///< [in] : of the first edges's curve.  Edges which connect to the          <br>
-                                                 ///< [in] : this->GetInterval()->GetMin() end of the edge will be            <br>
-                                                 ///< [in] : before this in the list.  Those which connect near the           <br>
-                                                 ///< [in] : high parameter end of the edge's curve will be after this        <br>
-                                                 ///< [in] : edge in the list.                                                <br>
-      SmTArray<SmOrientType> & rEdgeOrients      ///< [in] : The orientation                                                  <br>
-                                                 ///< [in] : of this edge will be SM_OT_SAME.  The other edges orientations   <br>
-                                                 ///< [in] : will be how their curve aligns in the string relative to the     <br>
-                                                 ///< [in] : edge.  The result should be that we can take the curves from     <br>
-                                                 ///< [in] : the edges and produce a composite directly or with little work.  <br>
+      double                   dAngleTolDeg,     ///< [in] : Angle tolerance, in degrees, for edges to count as tangent       <br>
+      SmTArray<SmEdge*>      & rEdgeString,      ///< [out]: String of                                                        <br>
+                                                 ///<      : connected edges ordered relative to the curve orientation        <br>
+                                                 ///<      : of the first edges's curve.  Edges which connect to the          <br>
+                                                 ///<      : this->GetInterval()->GetMin() end of the edge will be            <br>
+                                                 ///<      : before this in the list.  Those which connect near the           <br>
+                                                 ///<      : high parameter end of the edge's curve will be after this        <br>
+                                                 ///<      : edge in the list.                                                <br>
+      SmTArray<SmOrientType> & rEdgeOrients      ///< [out]: The orientation                                                  <br>
+                                                 ///<      : of this edge will be SM_OT_SAME.  The other edges orientations   <br>
+                                                 ///<      : will be how their curve aligns in the string relative to the     <br>
+                                                 ///<      : edge.  The result should be that we can take the curves from     <br>
+                                                 ///<      : the edges and produce a composite directly or with little work.  <br>
     );
 
     SmStatus InsertManifoldEdgeEnd(SmVertexuse * pVertexUse, SmBoolean bIsStartVertex);

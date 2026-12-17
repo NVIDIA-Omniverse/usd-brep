@@ -149,6 +149,25 @@ inline void fill_points_array(const std::vector<py::tuple>& pts, SmTArray<SmPoin
 bool smpy_scale_requires_brep_nurbs_conversion(const SmVector3d& scale);
 void smpy_preflight_brep_nurbs_conversion(SmBrep* brep, const char* api_call);
 
+// Copies a surface or curve a Brep owns before a consuming call takes it.
+// The copies are freed unless released.
+struct SmPyStandaloneCopies
+{
+    template <typename T>
+    T* operator()(T* geometry)
+    {
+        if (geometry == nullptr || geometry->GetOwner() == nullptr)
+            return geometry;
+        T* copy = nullptr;
+        CHECK_STATUS(geometry->Copy(*geometry->GetContext(), copy));
+        copies.emplace_back(copy);
+        return copy;
+    }
+    void release() { for (auto& copy : copies) copy.release(); }
+
+    std::vector<std::unique_ptr<SmObject>> copies;
+};
+
 SmBrep* smpy_read_brep_from_file(const std::string& filename, py::object ascii,
                                  bool rebuild_uv_trim_curves);
 py::tuple smpy_read_part_from_file(const std::string& filename, bool ascii);

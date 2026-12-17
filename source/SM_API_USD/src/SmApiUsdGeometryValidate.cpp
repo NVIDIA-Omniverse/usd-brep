@@ -15,9 +15,19 @@
 #include "UsdBrepSuppressPixarWarningsPop.h"
 
 #include "SmuConvert.h"
+#include "UsdBrepUtilities.h"
 #include "SmAssertArray.h"
 #include "SmBrep.h"
 #include "SmContext.h"
+#include "SmCurve.h"
+#include "SmEdge.h"
+#include "SmEdgeuse.h"
+#include "SmFaceuse.h"
+#include "SmLoop.h"
+#include "SmLoopuse.h"
+#include "SmSurface.h"
+#include "SmVertex.h"
+#include "SmVertexuse.h"
 
 #include <algorithm>
 #include <chrono>
@@ -35,6 +45,85 @@ double SecondsSince(std::chrono::steady_clock::time_point sStart)
 {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - sStart).count();
 }
+
+// The index of each face, edge and vertex of a Brep. Import creates them in BrepArray order, which these lists keep.
+struct ElementIndices
+{
+    std::map<const SmObject*, std::size_t> m_sIndex;
+
+    explicit ElementIndices(const SmBrep& crBrep)
+    {
+        SmTArray<SmFace*> sFaces;
+        SmTArray<SmEdge*> sEdges;
+        SmTArray<SmVertex*> sVertices;
+        crBrep.GetFaces(sFaces);
+        crBrep.GetEdges(sEdges);
+        crBrep.GetVertices(sVertices);
+        Add(sFaces);
+        Add(sEdges);
+        Add(sVertices);
+    }
+
+    template <class T> void Add(const SmTArray<T*>& crElements)
+    {
+        for (ULONG ii = 0; ii < crElements.GetSize(); ++ii)
+            m_sIndex.emplace(crElements[ii], ii);
+    }
+
+    // "face 3 edge 12" for the face, edge and vertex the object of a failed check belongs to. Null-checked
+    // throughout, because the topology can be broken.
+    std::string Locate(const SmObject* pObj) const
+    {
+        // A surface or curve belongs to the face, edge or edgeuse that owns it, perhaps through another surface.
+        for (int ii = 0; ii < 2 && pObj != nullptr; ++ii)
+        {
+            if (pObj->IsKindOf(SmSurface_TYPE))
+                pObj = static_cast<const SmSurface*>(pObj)->GetOwner();
+            else if (pObj->IsKindOf(SmCurve_TYPE))
+                pObj = static_cast<const SmCurve*>(pObj)->GetOwner();
+        }
+        const SmObject* pFace = nullptr;
+        const SmObject* pEdge = nullptr;
+        const SmObject* pVertex = nullptr;
+        const SmLoopuse* pLoopuse = nullptr;
+        if (pObj == nullptr)
+            return "";
+        if (pObj->IsKindOf(SmFace_TYPE))
+            pFace = pObj;
+        else if (pObj->IsKindOf(SmFaceuse_TYPE))
+            pFace = static_cast<const SmFaceuse*>(pObj)->GetFace();
+        else if (pObj->IsKindOf(SmLoop_TYPE))
+            pLoopuse = static_cast<const SmLoop*>(pObj)->GetLoopuse();
+        else if (pObj->IsKindOf(SmLoopuse_TYPE))
+            pLoopuse = static_cast<const SmLoopuse*>(pObj);
+        else if (pObj->IsKindOf(SmEdgeuse_TYPE))
+        {
+            const SmEdgeuse* pEdgeuse = static_cast<const SmEdgeuse*>(pObj);
+            pEdge = pEdgeuse->GetEdge();
+            pLoopuse = pEdgeuse->GetLoopuse();
+        }
+        else if (pObj->IsKindOf(SmEdge_TYPE))
+            pEdge = pObj;
+        else if (pObj->IsKindOf(SmVertexuse_TYPE))
+            pVertex = static_cast<const SmVertexuse*>(pObj)->GetVertex();
+        else if (pObj->IsKindOf(SmVertex_TYPE))
+            pVertex = pObj;
+        if (pLoopuse != nullptr && pLoopuse->GetFaceuse() != nullptr)
+            pFace = pLoopuse->GetFaceuse()->GetFace();
+
+        std::string sWhere;
+        auto add = [&](const char* pKind, const SmObject* pElement)
+        {
+            const auto sFound = m_sIndex.find(pElement);
+            if (sFound != m_sIndex.end())
+                sWhere += (sWhere.empty() ? "" : " ") + std::string(pKind) + " " + std::to_string(sFound->second);
+        };
+        add("face", pFace);
+        add("edge", pEdge);
+        add("vertex", pVertex);
+        return sWhere;
+    }
+};
 
 SmStatus Validate(const UsdPrim& crBrepArray, int iLevel, SmApiUsdGeometryResult& rResult)
 {
@@ -66,6 +155,7 @@ SmStatus Validate(const UsdPrim& crBrepArray, int iLevel, SmApiUsdGeometryResult
         if (!vBreps[lBrep]->AssertValid(&sAList, static_cast<SmAssertTestLevel>(iLevel)))
         {
             ++rResult.m_lInvalidBreps;
+            const ElementIndices sIndices(*vBreps[lBrep]);
             for (ULONG jj = 0; jj < sAList.GetSize(); ++jj)
             {
                 const SmAssertReport* pRep = sAList[jj];
@@ -77,7 +167,8 @@ SmStatus Validate(const UsdPrim& crBrepArray, int iLevel, SmApiUsdGeometryResult
                 pRep->FormatLogMessage(sMsg, SM_TBLOCK_SIZE);
                 rResult.m_sFailures.push_back(
                     { lBrep, smos_FromTChar(pRep->m_sOwnerTypeString ? pRep->m_sOwnerTypeString : _T("?")),
-                      smos_FromTChar(pRep->m_pName ? pRep->m_pName : _T("?")), smos_FromTChar(sMsg) });
+                      smos_FromTChar(pRep->m_pName ? pRep->m_pName : _T("?")), smos_FromTChar(sMsg),
+                      sIndices.Locate(pRep->GetOwnerObject()) });
             }
         }
     }
@@ -129,11 +220,6 @@ SmStatus SmApiUsdFindGeometryPrims(const UsdStagePtr& crStage, std::vector<std::
     std::map<SdfPath, UsdPrim> sPendingPrototypes;
     std::set<SdfPath> sVisitedPrototypes;
 
-    auto isBrep = [](const UsdPrim& sPrim)
-    {
-        return sPrim.HasAttribute(TfToken("brep:regionCount")) || sPrim.GetTypeName() == "BrepArray";
-    };
-
     // Seed a sorted work queue with active authored instances.
     for (const UsdPrim& sPrim : crStage->Traverse())
     {
@@ -146,7 +232,7 @@ SmStatus SmApiUsdFindGeometryPrims(const UsdStagePtr& crStage, std::vector<std::
         {
             sPendingPrototypes.emplace(sPrim.GetPath(), sPrim.GetPrototype());
         }
-        if (isBrep(sPrim))
+        if (UsdBrepData::IsBrepArrayPrim(sPrim))
         {
             sBreps.emplace(sPrim.GetPath(), sPrim);
         }
@@ -178,7 +264,7 @@ SmStatus SmApiUsdFindGeometryPrims(const UsdStagePtr& crStage, std::vector<std::
             {
                 sPendingPrototypes.emplace(sStablePath, sPrim.GetPrototype());
             }
-            if (isBrep(sPrim))
+            if (UsdBrepData::IsBrepArrayPrim(sPrim))
             {
                 sBreps.emplace(sStablePath, sPrim);
             }
@@ -239,8 +325,9 @@ SmStatus SmApiUsdValidateGeometryFile(const char* pInputFile, int iLevel, std::v
         rPrim.m_sMessage = ascii(sResult.m_sMessage);
         for (const SmApiUsdGeometryFailure& rFailure : sResult.m_sFailures)
         {
+            const std::string sWhere = rFailure.m_sWhere.empty() ? "" : rFailure.m_sWhere + " ";
             rPrim.m_sFailures.push_back(ascii(rFailure.m_sCheck + ": Brep " + std::to_string(rFailure.m_lBrep) + " " +
-                                              rFailure.m_sOwner + ": " + rFailure.m_sDetail));
+                                              sWhere + rFailure.m_sOwner + ": " + rFailure.m_sDetail));
         }
     }
     return rResults.empty() ? fail(SM_ERR_INVALID_INPUT, std::string("no BrepArray prims found in ") + pInputFile)

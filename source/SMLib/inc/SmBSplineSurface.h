@@ -35,6 +35,9 @@ class SM_EXPORT SmBSplineSurface : public SmSurface
     friend class SmTree;
 
 protected:
+    // Reflect only the NURBS; derived mirror implementations update their analytic data.
+    SmStatus MirrorNurb(const SmAxis2Placement & crMirrorPlane); // in : mirror plane
+
     gw_SURFACE*           m_pNurb;                 // ptr to Bspline data of type gw_SURFACE
     SmBoolean             m_bNurbIsBorrowed;       // borrowed Nurb pointers are on the stack and
                                                    // can't do global operations

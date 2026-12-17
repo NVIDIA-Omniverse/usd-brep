@@ -1977,24 +1977,40 @@ SmStatus SmBSplineSurface::CreateMirrorSurface
   SmSurface *& rpMirrorSurface            // out:
 ) const
 {
-    NL_STACKS SC;
-    NL_RMATRIX rma;
-    SmStackHandler sStackKp(&SC);
-    N_InitRealMatrix(&rma);
-    N_SetRealMatrix(&rma,3,3,full,3,&SC);
-    gw_REAL  **RM = rma.RM;
-
-    crMirrorPlane.GetMirrorMatrix(RM);
-
-    SmBSplineSurface *pBSS = new (crContext) SmBSplineSurface(*this);
-    NER(pBSS);
-
-    N_SrfTransform(pBSS->GetOrCreateGwNurbPointer(),&rma);
-
-    rpMirrorSurface = pBSS;
+    rpMirrorSurface = NULL;
+    SmBSplineSurface *pMirror = new (crContext) SmBSplineSurface(*this);
+    NER(pMirror);
+    SmObjDelete sCleanup(pMirror);
+    SER(pMirror->MirrorNurb(crMirrorPlane));
+    sCleanup.Clear();
+    rpMirrorSurface = pMirror;
     return SM_SUCCESS;
 
 } // end SmBSplineSurface::CreateMirrorSurface
+
+/*******************************************************************//**
+PURPOSE: Reflect the NURBS control points without rebuilding analytic data.
+
+NOTES: Used on independent copies while their analytic definitions are updated.
+    SetFromGwNurb would invoke analytic recognition and lose the source's known
+    parameter mappings. Knots and weights are unchanged by this reflection.
+***********************************************************************/
+SmStatus SmBSplineSurface::MirrorNurb
+  (const SmAxis2Placement & crMirrorPlane) // in : mirror plane
+{
+  gw_SURFACE *pNurb = GetOrCreateGwNurbPointer();
+  NER(pNurb);
+  NL_STACKS      sStack;
+  NL_RMATRIX     sMatrix;
+  SmStackHandler sStackCleanup(&sStack);
+  N_InitRealMatrix(&sMatrix);
+  N_SetRealMatrix(&sMatrix, 3, 3, NL_MT_FULL, 3, &sStack);
+  crMirrorPlane.GetMirrorMatrix(sMatrix.RM);
+  Notify(SM_NO_PRE_EDIT, this, SM_NO_GET_OWNER(this), NULL);
+  N_SrfTransform(pNurb, &sMatrix);
+  Notify(SM_NO_POST_EDIT, this, SM_NO_GET_OWNER(this), NULL);
+  return SM_SUCCESS;
+} // end SmBSplineSurface::MirrorNurb
 
 /*******************************************************************//**
 PURPOSE: Create a spherical surface from 3 arcs.

@@ -121,31 +121,39 @@ static constexpr int siWhichTol = 3;
       //  3:  1/2 of Min of two Brep's tols.
       // Remember, these are only for debugging convenience...
 
-      // Get the minimum Edge length.
-      SmEdge *pE1 = NULL, *pE2 = NULL; // unused
-      double dEdge1Size = 0.0, dEdge2Size = 0.0;
-      pBrep->GetMinEdgeBBoxSize(dEdge1Size, pE1);
-      pOtherBrep->GetMinEdgeBBoxSize(dEdge2Size, pE2);
-      double dEdgeSize = smos_Min(dEdge1Size, dEdge2Size);
+      // Get the minimum Edge length and the Brep tols. Stitch passes no other Brep:
+      // it glues a face of pBrep to the rest of pBrep, within this tolerance.
+      SmEdge *pE = NULL; // unused
+      double dEdgeSize = 0.0;
+      pBrep->GetMinEdgeBBoxSize(dEdgeSize, pE);
+      double dTol1 = pBrep->GetTolerance();
+      double dTol2 = dTol1;
+      if ( pOtherBrep != NULL )
+        {
+          double dOtherEdgeSize = 0.0;
+          pOtherBrep->GetMinEdgeBBoxSize(dOtherEdgeSize, pE);
+          dEdgeSize = smos_Min(dEdgeSize, dOtherEdgeSize);
+          dTol2 = pOtherBrep->GetTolerance();
+        }
 
       // Get the Brep tol value to use.
       double dBrepTol;
       switch ( siWhichTol )
       {
         case 0:
-          dBrepTol = 4.0 * smos_Max( pBrep->GetTolerance(), pOtherBrep->GetTolerance() );
+          dBrepTol = 4.0 * smos_Max( dTol1, dTol2 );
           break;
 
         case 1:
-          dBrepTol = 4.0 * ( pBrep->GetTolerance() + pOtherBrep->GetTolerance() );
+          dBrepTol = 4.0 * ( dTol1 + dTol2 );
           break;
 
         case 2:
-          dBrepTol =       ( pBrep->GetTolerance() + pOtherBrep->GetTolerance() );
+          dBrepTol =       ( dTol1 + dTol2 );
           break;
 
         default:
-          dBrepTol = 0.5 * smos_Min( pBrep->GetTolerance(), pOtherBrep->GetTolerance() );
+          dBrepTol = 0.5 * smos_Min( dTol1, dTol2 );
           break;
       }
 

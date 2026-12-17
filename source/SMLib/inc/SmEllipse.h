@@ -292,7 +292,12 @@ public:
   // equality operator
   virtual SmBoolean operator==(const SmCurve &crOther) const;
 
-  // Select a different section of the curve
+  // Select a different section of the curve. Endpoints inside the old angular
+  // domain retain their NURBS parameters. Outside endpoints are extrapolated
+  // using the old domain's endpoint-to-endpoint scale, with reversed traversal
+  // respected. Rebuilding the arc can change the interior parameter mapping.
+  // The span must exceed SM_EFF_ZERO_SQRT degrees before and after orientation
+  // conversion; smaller spans are rejected before the curve is changed.
   virtual SmStatus AdjustSTEPInterval(const SmExtent1d & crNewSTEPInterval);
 
   virtual SmStatus ConvertTo2D();
@@ -309,6 +314,12 @@ public:
   virtual SmStatus Copy                   (const SmContext & crContext,   // in :     
                                            SmCurve        *& rpNewCurve)  // out:     
                                           const ;
+
+  // mirror copy that stays an ellipse (or circle): reflect the frame, mirror the NURBS
+  virtual SmStatus CreateMirrorCurve      (const SmContext        & crContext,      // in : context for the new curve
+                                           const SmAxis2Placement & crMirrorPlane,  // in : mirror plane
+                                           SmCurve               *& rpMirrorCurve)  // out: new curve, same type as this
+                                          /*const*/ ;
 
   // create a step parameterized curve                          
   static SmStatus CreateCanonical(const SmContext        & crContext,            // in : new object context                                                            
@@ -350,6 +361,7 @@ public:
   double                   GetXRadius()           const { return m_dRadiusAtXAxis; }
   double                   GetYRadius()           const { return m_dRadiusAtYAxis; }
   virtual SmBoolean        GetInsideOut()         const { return m_bInsideOut ; }
+  SmBoolean                HavePolarConversion()  const { return m_vPolarConverter.IsPolarConversionPossible() ; }
 
   SmStatus                 GetCanonical(SmAxis2Placement & rOrigin,                       // out: ellipse center point                                                         
                                                                                           //    : XAxis = unitVector to ellipse  0 degree endPoint                             

@@ -155,6 +155,55 @@ SmStatus SmSphere::Copy
 } // end SmSphere::Copy
 
 /*******************************************************************//**
+PURPOSE: Mirror a Sphere without changing its concrete type or NURBS parameters.
+
+NOTES: The reflected right-handed frame reverses Z. Re-express the generator circle
+    with the opposite analytic angle, retaining its exact NURBS parameterization.
+***********************************************************************/
+SmStatus SmSphere::CreateMirrorSurface
+  (const SmContext        & crContext,       // in : context for the new surface
+   const SmAxis2Placement & crMirrorPlane,   // in : mirror plane
+   SmSurface             *& rpMirrorSurface) // out: new surface, same type as this
+  const
+{
+  rpMirrorSurface = NULL;
+  SmSurface *pCopy = NULL;
+  SER(Copy(crContext, pCopy));
+  NER(pCopy);
+  SmObjDelete sCleanup(pCopy);
+  SmSphere   *pMirror = (SmSphere *)pCopy;
+  SER(pMirror->MirrorRevolutionGeometry(crMirrorPlane));
+
+  // Z' = -Mirror(Z), so latitude changes sign at unchanged NURBS UV.
+  SmExtent1d sV = m_vAnalUVDomain.GetVInterval();
+  SER(sV.SetMinMax(-sV.GetMax(), -sV.GetMin()));
+  SER(pMirror->m_vAnalUVDomain.SetVInterval(sV));
+  pMirror->m_bInsideOut = !m_bInsideOut;
+
+  SmBSplineCurve *pOldCircle = pMirror->m_pGenCurve;
+  SmPoint3d       sCenter    = pMirror->m_vPosition.GetOriginRef();
+  SmCircle *pCircle = new (crContext) SmCircle
+    (sCenter,                            // in : reflected generator center
+     pMirror->m_vPosition.GetXAxisRef(), // in : zero-angle direction
+     pMirror->m_vPosition.GetZAxis(),    // in : positive analytic angle direction
+     sV,                                 // in : reflected analytic angle interval
+     m_dRadius,                          // in : unchanged generator radius
+     3,                                  // in : generator dimension
+     &crContext,                         // in : new object context
+     pOldCircle,                         // in : reflected NURBS, unchanged knots
+     pMirror->m_bInsideOut);             // in : reversed STEP/NURBS direction
+  NER(pCircle);
+  pOldCircle->Notify(SM_NO_COPY, pCircle, pMirror, pMirror);
+  delete pOldCircle;
+  pMirror->m_pGenCurve = pCircle;
+  pCircle->SetOwner(pMirror);
+  SER(pMirror->RebuildPolarConverter());
+  sCleanup.Clear();
+  rpMirrorSurface = pMirror;
+  return SM_SUCCESS;
+} // end SmSphere::CreateMirrorSurface
+
+/*******************************************************************//**
 PURPOSE: Method to create a canonical Closed Sphere object.
 
 NOTES:
@@ -454,14 +503,14 @@ SmStatus SmSphere::CreateIsoParametricCurve
 
   // get the BSplineCurve
   SmBSplineCurve *pIsoCurve ;
-  SmBSplineSurface::CreateIsoParametricCurve(crContext,
+  SER(SmBSplineSurface::CreateIsoParametricCurve(crContext,
                                              eSurfParam,
                                              dIsoParameter,
                                              0.0,
                                              pIsoCurve,
                                              pOptDomain,
                                              pOptMaxGap3d,      // out: opt achieved max gap, NULL to ignore, default:[NULL]
-                                             pOptUVIsoCurve) ;  // out: opt 2d UVTrimCurve Line (diff parameterization), NULL to ignore, default:[NULL]
+                                             pOptUVIsoCurve)) ;  // out: opt 2d UVTrimCurve Line (diff parameterization), NULL to ignore, default:[NULL]
 
   // low work - when curve is degenerate don't bother making a circle
   if(pIsoCurve->IsDegenerate()) { rpNewIsoCurve = pIsoCurve ;

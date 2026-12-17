@@ -33,6 +33,12 @@ $env:PATH = "$UsdRoot\bin;$env:PATH"
 # Add USD libraries to PATH
 $env:PATH = "$UsdRoot\lib;$env:PATH"
 
+# OpenUSD dependencies
+foreach ($dep in @("onetbb", "materialx")) {
+    $depBin = Join-Path $UsdRoot "..\..\$dep\release\bin"
+    if (Test-Path $depBin) { $env:PATH = "$((Resolve-Path $depBin).Path);$env:PATH" }
+}
+
 Write-Host "Environment variables set successfully!" -ForegroundColor Green
 Write-Host ""
 Write-Host "USD_ROOT: $UsdRoot" -ForegroundColor Yellow

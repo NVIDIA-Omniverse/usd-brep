@@ -67,6 +67,12 @@ stale healer state, crashes, and incomplete repairs in `SmHealData` or import he
 - Preserve the distinction between implemented fixes, disabled dispatch, and successful stubs.
   Consult the design reference's incomplete-repair inventory. Keep `Fix_BadLoops` disabled until
   broken-loop classification and repair are validated; helper tests alone do not justify enabling it.
+- Python USD import defaults to `heal=False`: healing every imported Brep made some results
+  worse. When unhealed Breps are invalid, or any operation on them fails or gives wrong
+  results, suggest retrying with
+  `heal=True` and comparing; do not propose making healing the default. The healer runs after
+  `MakeTopologyFromData` builds the topology and its status is ignored, so it cannot rescue an
+  import that fails.
 - USD import currently leaves CAD provenance empty, so `heal=True` also heals SMLib-authored USD.
   Provenance semantics and source-based skipping remain undecided; do not infer them from the
   dormant `m_sCADSource` branch.

@@ -46,13 +46,13 @@ enum SmHealNotYetFaceType
 {
     SM_HNF_NO_PROBS,                   // Face has no NotYet Supported Face problems
     SM_HNF_NO_CLASSIFY_ZERO_CROSSCNT,  // SmFace::ClassifyLoops() couldn't classify FaceLoops.
-                                       //   ClassifyCrv built to cross a TgtLoop 
+                                       //   ClassifyCrv built to cross a TgtLoop
                                        //   found No Loop Bndrys to Cross.
                                        //    - saw this on a DegenFace that had Edge bndrys
                                        //   that were crossed, but those Edges had no
                                        //   Edgeuse connecting Edge to Face inside.
     SM_HNF_NO_CLASSIFY_ODD_CROSSCNT,   // SmFace::ClassifyLoops() couldn't classify FaceLoops.
-                                       //   ClassifyCrv built to cross a TgtLoop 
+                                       //   ClassifyCrv built to cross a TgtLoop
                                        //   found Odd number of Loop Bndrys to Cross on
                                        //   a Face with a NonClosed Surface.  On a Closed Surface
                                        //   an odd number of crossings is a NoArea_Loop (okay).
@@ -63,7 +63,8 @@ enum SmHealNotYetFaceType
                                        //      values of the two XSects were the same.
     SM_HNF_NO_LOOP_TREE_ROOT,          // SmFace::ClassifyLoops() couldn't build an SmLooptreeItem
                                        //   for the Face.
-    SM_HNF_PROPERTY_CALC_FAILED       // Face property calculation failed; retain diagnostics and skip dependent repairs.
+    SM_HNF_PROPERTY_CALC_FAILED,       // Face property calculation failed; retain diagnostics and skip dependent repairs.
+    SM_HNF_COINCIDENT_SEAM_EDGES       // Containment unavailable: opposite seam boundaries still require repair.
 }; // end enum SmHealNotYetFaceType
 
 /*******************************************************************//**
@@ -81,7 +82,7 @@ enum SmPropStageType
     SM_PROPSTAGE_2a,    // 3 = during SmFaceProps::SetProps_Stage2() call   
     SM_PROPSTAGE_2,     // 4 = after  SmFaceProps::SetProps_Stage2() call  (was SetProps_BeforeEdgeSplit())
     SM_PROPSTAGE_3a,    // 5 = during individual loop property collection
-    SM_PROPSTAGE_3,     // 6 = individual loop properties complete
+    SM_PROPSTAGE_3,     // 6 = individual loop properties and seam candidates complete
     SM_PROPSTAGE_4a,    // 7 = during SmFaceProps::SetProps_Stage4() call
     SM_PROPSTAGE_4      // 8 = after  SmFaceProps::SetProps_Stage4() call  (Was SetProps_AfterEdgeSplit())
 }; // end SmPropStageType
@@ -97,7 +98,7 @@ NOTES: 1. Initial use: To pass information around the Heal Methods
           the value assignments are divided among four completed stages:
             1. SetProps_Gaps: gaps and tolerances
             2. SetProps_Stage2: surface, poles, and seam classifications
-            3. SetProps_Stage3: individual loop facts
+            3. SetProps_Stage3: individual loop facts and coincident seam candidates
             4. SetProps_Stage4: loop containment, orientation, and related problems
           The member values document where they get set.
 ***********************************************************************/
@@ -261,8 +262,11 @@ public:
                                                              //         SM_TRY_NOFIX,    // obj run through Fix_SplitFaceAtSeams fix function - some Seam probs not fixed
                                                              //
 
-    // Stage 3: individual loop facts and closure discrepancies.
-    SmTArray<SmLoopProps> m_sLoopProps;                              // basic facts set by SmLoopProps::SetProps
+    // Stage 3: individual loop facts, closure discrepancies, and borrowed seam edges.
+    SmTArray<SmLoopProps>  m_sLoopProps;                           // basic facts set by SmLoopProps::SetProps
+    SmTArray<SmEdge*>      m_sCoincidentSeamEdges;                 // complete pairs eligible for gluing
+    SmBoolean             m_bNeedsCoincidentSeamRepair = FALSE;      // includes partial or unresolved overlap
+    SmStatus              m_sCoincidentSeamStatus = SM_SUCCESS;      // seam-query result; valid after Stage 3, separate from loop facts
     ULONG                 m_lClosedLoopCnt        = SM_UNDEF_ULONG;  // number of closed loops eligible for classification
     ULONG                 m_lBadClosed3d_LoopCnt  = SM_UNDEF_ULONG;  // link: SmHealData::m_sBadFaceProps_Closed3dLoop; closed pointers, open geometry
     ULONG                 m_lBadClosedPtr_LoopCnt = SM_UNDEF_ULONG;  // link: SmHealData::m_sBadFaceProps_ClosedPtrLoop; closed geometry, open pointers
@@ -352,7 +356,9 @@ public:
                                                                     //                            ::m_bArea_Loop
                                                                     //               m_lClosedLoopCnt
                                                                     //               m_lBadClosed3d_LoopCnt  m_lBadClosedPtr_LoopCnt
-                                                                    //               m_bBadLoopProblems)
+                                                                    //               m_bBadLoopProblems
+                                                                    //               m_sCoincidentSeamEdges  m_bNeedsCoincidentSeamRepair
+                                                                    //               m_sCoincidentSeamStatus)
                                                                     //        m_bDegen_Loop remains UNSURE; its calculation is not implemented.
                                                                     //      SM_PROPSTAGE_4 = SetProps_Stage4()
                                                                     //        (updates existing m_sLoopProps using SmFace::ClassifyLoops() results:
@@ -412,12 +418,18 @@ public:
     //                            ::m_bArea_Loop
     //               m_lClosedLoopCnt
     //               m_lBadClosed3d_LoopCnt m_lBadClosedPtr_LoopCnt
-    //               m_bBadLoopProblems)
+    //               m_bBadLoopProblems
+    //               m_sCoincidentSeamEdges, m_bNeedsCoincidentSeamRepair
+    //               m_sCoincidentSeamStatus)
     //        Uses the Stage 2 seam-touch lists to calculate crossings,
     //        winding, and area/no-area status independently for each loop.
     //        m_lClosedLoopCnt counts loops eligible for containment classification.
+    //        A seam-query failure retains completed loop facts and records its status;
+    //        candidate pairs are discarded and the failure counts as a loop problem.
     //        Does not build containment or determine outer/inner loop roles.
     //        m_bDegen_Loop remains UNSURE; its calculation is not implemented.
+    //        Also records coincident seam candidates and unresolved overlap for
+    //        Cache_CoinEdges/Fix_CoinEdges to process before Stage 4.
 
     //      SM_PROPSTAGE_4 = loop containment, orientation, and aggregate problems
     SmStatus SetProps_Stage4 (const SmFace  *cpFace,                       // in : target face

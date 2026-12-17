@@ -630,6 +630,7 @@ def _run_in_process_test_smoke(window, app) -> None:
         "booleans",
         "offset",
         "fillets",
+        "defeature",
         "local-ops",
         "sweeps",
         "primitives",

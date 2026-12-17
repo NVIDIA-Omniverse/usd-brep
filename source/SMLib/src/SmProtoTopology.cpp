@@ -1553,31 +1553,33 @@ static int iDebugMe2=0;
 
   if(eType2 == SM_PC_FACE )
   {
-      // m_pXSectCurve3d went into Brep1.  Make a copy for the other Brep.
-      SmCurve *pCopyCurve = NULL;
-      eStat = m_pXSectCurve3d->Copy( *m_cpContext, pCopyCurve) ;
-
       SmTopology *pBrepTopo = GetSrcTopo(2);
       pOldF2 = SM_CAST_PTR( SmFace, pBrepTopo) ; NER( pOldF2) ;
 
       double dThisTol = smos_Max( (double)pOldF2->GetTolerance(), this->m_dTol) ;
 
+      // m_pXSectCurve3d went into Brep1.  Make a copy for the other Brep.
+      SmCurve *pCopyCurve = NULL;
+      eStat = m_pXSectCurve3d->Copy( *m_cpContext, pCopyCurve) ;
+
       SmBSplineCurve *pTempUV = SM_CAST_PTR( SmBSplineCurve, m_pXSectUVCurve2) ;
-      eStat = pBrep2->MakeEdgeInFace( pOldF2, pStartVtx2, pEndVtx2,
-                  pCopyCurve, pTempUV, m_pXSectInterval, SM_OT_SAME, dThisTol,
-                  pNewE2, pNewL2, pNewF2) ;
+      if(eStat == SM_SUCCESS ) // a failed copy is handled like a failed MakeEdgeInFace() below
+        eStat = pBrep2->MakeEdgeInFace( pOldF2, pStartVtx2, pEndVtx2,
+                    pCopyCurve, pTempUV, m_pXSectInterval, SM_OT_SAME, dThisTol,
+                    pNewE2, pNewL2, pNewF2) ;
 
       if(eStat != SM_SUCCESS )
       {
-          // We have already created an Edge in Brep1.  When this routine returns Error,
-          // the caller will call Destruct() on this EdgeDefinition, which will delete
-          // our three curves.  But m_pXSectCurve3d and m_pXSectUVCurve1 (if not null) have been
-          // implanted into Brep1, so we can't delete them.  So just null them out here.
-          // Note, we'll just leave the Edge in Brep1.
-          m_pXSectCurve3d = m_pXSectUVCurve1 = NULL;
-
-          // We also have to delete the copy, which would have gone into Brep2.
-          delete pCopyCurve; pCopyCurve = NULL;
+          // When this routine returns Error, the caller will call Destruct() on this EdgeDefinition,
+          // which will delete our three curves. Forget those an Edge took instead: Brep1's new Edge
+          // (none when Brep1 reused an existing Edge), or Brep2's, as MakeEdgeInFace() can fail after
+          // implanting curves. Likewise delete the copy only if Brep2 did not take it.
+          // Note, we'll just leave the Edges in the Breps.
+          if(m_pXSectCurve3d  != NULL && m_pXSectCurve3d ->GetOwner() != NULL ) { m_pXSectCurve3d  = NULL; }
+          if(m_pXSectUVCurve1 != NULL && m_pXSectUVCurve1->GetOwner() != NULL ) { m_pXSectUVCurve1 = NULL; }
+          if(m_pXSectUVCurve2 != NULL && m_pXSectUVCurve2->GetOwner() != NULL ) { m_pXSectUVCurve2 = NULL; }
+          if(pCopyCurve != NULL && pCopyCurve->GetOwner() == NULL ) { delete pCopyCurve; }
+          pCopyCurve = NULL;
 
           SER( eStat) ;
       }
@@ -6219,7 +6221,9 @@ SmStatus SmProtoTopologyManager::GlueCoincidentBrepVertices()
                           if(pEDToDelete != NULL )
                           {
                               // Don't delete IntCurve3d, which is a Brep1 object. If we reach here, it's being used as an Edge->Curve [B673]
-                              pEDToDelete->SetXSectCurve3d( NULL) ;
+                              // Unless Brep1's source is an existing Edge: then Brep1 never took it, so Destruct() deletes it.
+                              if(pEDToDelete->GetSrcTopo_TYPE( 1) == SM_PC_FACE )
+                                { pEDToDelete->SetXSectCurve3d( NULL) ; }
 
                               // Clear out the UV Curves to prevent a crash. May leaks curves, though...
                               pEDToDelete->SetXSectCurveUV( 1, NULL) ; // In use in Brep1
@@ -7037,7 +7041,9 @@ SmBoolean bDebugMe3=FALSE;
      && sSols.GetSize() > 0)
     {
       // the ProtoVertex is a redundant critical point coincident with an existing ProtoEdge - remove it
-      RemoveProtoVertex(pPV) ; // does not delete pPV
+      // it has no ProtoEdges, so nothing else points to it
+      if(RemoveProtoVertex(pPV) == SM_SUCCESS)
+        { delete pPV ; }
 
       // all done
       return TRUE ;

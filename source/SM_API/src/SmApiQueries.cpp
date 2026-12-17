@@ -9,9 +9,13 @@
 #include <SmVertex.h>
 #include <SmEdge.h>
 #include <SmEdgeuse.h>
+#include <SmVertexuse.h>
 #include <SmFace.h>
+#include <SmLoop.h>
 #include <SmLoopuse.h>
 #include <SmRegion.h>
+#include <SmShell.h>
+#include <SmFaceuse.h>
 #include <SmAttribute.h>
 #include <SmCurve.h>
 #include <SmSurface.h>
@@ -74,24 +78,28 @@ SmApiStatus SmApiGetClosestPoint
 // edge between its crossings of pTarget's boundary. SM_PC_REGION covers BOTH the
 // solid interior and the exterior/void, so "inside" is SM_PC_REGION with a
 // non-void region; boundary hits count as neither (a shared boundary is not
-// containment).
+// containment), and are counted in rOnBoundary.
 static void sm_CountContainedSamples
 (
     const SmBrep* pSample,
     const SmBrep* pTarget,
     SmZoneTol3d   sZoneTol,
     int&          rInside,
-    int&          rOutside
+    int&          rOutside,
+    int&          rOnBoundary
 )
 {
     rInside = 0;
     rOutside = 0;
+    rOnBoundary = 0;
 
     SmTArray<SmPoint3d> sPts;
-    SmTArray<SmVertex*> sVerts;  pSample->GetVertices( sVerts );
+    SmTArray<SmVertex*> sVerts;
+    pSample->GetVertices( sVerts );
     for( ULONG ii = 0; ii < sVerts.GetSize(); ++ii )
         sPts.Add( sVerts[ii]->GetPoint() );
-    SmTArray<SmFace*> sFaces;  pSample->GetFaces( sFaces );
+    SmTArray<SmFace*> sFaces;
+    pSample->GetFaces( sFaces );
     for( ULONG ii = 0; ii < sFaces.GetSize(); ++ii )
     {
         SmPoint3d sFacePt;
@@ -101,7 +109,8 @@ static void sm_CountContainedSamples
 
     // One point on each piece of each edge between its crossings of pTarget's
     // boundary: each piece is wholly inside or outside pTarget.
-    SmTArray<SmEdge*> sEdges;  pSample->GetEdges( sEdges );
+    SmTArray<SmEdge*> sEdges;
+    pSample->GetEdges( sEdges );
     for( ULONG ii = 0; ii < sEdges.GetSize(); ++ii )
     {
         const SmCurve* pCurve = sEdges[ii]->GetCurve();
@@ -145,19 +154,54 @@ static void sm_CountContainedSamples
             else                                   ++rOutside;
         }
         else if( sPC.GetPointClass() == SM_PC_UNKNOWN ) ++rOutside;
+        else                                            ++rOnBoundary;
     }
 }
 
-// TRUE if crPt is strictly inside pTarget's solid material.
-static SmBoolean sm_PointInSolid( const SmBrep* pTarget, const SmPoint3d& crPt, SmZoneTol3d sZoneTol )
+// Count pSample's face sets inside pTarget's solid material (rInside) and not
+// (rOutside), from one face point each; valid only when the boundaries do not
+// meet. Fails if a shell has no face point or its point cannot be classified.
+static SmStatus sm_CountShellsInSolid
+(
+    const SmBrep* pSample,
+    const SmBrep* pTarget,
+    SmZoneTol3d   sZoneTol,
+    int&          rInside,
+    int&          rOutside
+)
 {
-    SmPointClassification sPC;
-    if( pTarget->Point3DClassify( crPt, sZoneTol, FALSE, sPC ) != SM_SUCCESS )
-        return FALSE;
-    if( sPC.GetPointClass() != SM_PC_REGION )
-        return FALSE;
-    SmRegion* pReg = (SmRegion*)sPC.GetObject();
-    return ( pReg != NULL && !pReg->IsVoid() ) ? TRUE : FALSE;
+    rInside = 0;
+    rOutside = 0;
+    SmTArray<SmShell*> sShells;
+    pSample->GetShells( sShells );
+    SmTArray<SmShell*> sSeen;
+    for( ULONG ii = 0; ii < sShells.GetSize(); ++ii )
+    {
+        // A shell sharing faces with one already seen bounds the same face set; test each set once.
+        SmTArray<SmShell*> sMates;
+        sShells[ii]->GetMatedShells( sMates );
+        SmBoolean bCovered = FALSE;
+        for( ULONG jj = 0; jj < sMates.GetSize() && !bCovered; ++jj )
+            bCovered = sSeen.IsIn( sMates[jj] );
+        sSeen.Add( sShells[ii] );
+        if( bCovered )
+            continue;
+        SmTArray<SmFaceuse*> sFaceuses;
+        sShells[ii]->GetFaceuses( sFaceuses );
+        SmPoint3d sPt;
+        ULONG kk = 0;
+        while( kk < sFaceuses.GetSize() && sFaceuses[kk]->GetFace()->CalculateAnInternalPoint( sPt ) != SM_SUCCESS )
+            ++kk;
+        if( kk == sFaceuses.GetSize() )
+            return SM_ERR;
+        SmPointClassification sPC;
+        SmStatus status = pTarget->Point3DClassify( sPt, sZoneTol, FALSE, sPC );
+        if( status != SM_SUCCESS )
+            return status;
+        SmRegion* pReg = ( sPC.GetPointClass() == SM_PC_REGION ) ? (SmRegion*)sPC.GetObject() : NULL;
+        ++( ( pReg != NULL && !pReg->IsVoid() ) ? rInside : rOutside );
+    }
+    return ( rInside + rOutside > 0 ) ? SM_SUCCESS : SM_ERR;
 }
 
 
@@ -175,13 +219,17 @@ NOTES ---   Combines the boundary-to-boundary minimum distance (BrepBrepSolve,
     "Contains" means inside the other Brep's solid material.  A Brep lying
     inside a void/cavity region of another is SEPARATE, not contained.
 
-    SEPARATE/A_CONTAINS_B/B_CONTAINS_A is exact: disjoint boundaries mean every
-    point of one Brep shares one classification against the other, so the
-    BrepBrepSolve closest-approach point pair is a sufficient witness.
+    SEPARATE/A_CONTAINS_B/B_CONTAINS_A is exact: when the boundaries do not
+    meet, each shell (connected boundary) lies wholly inside or outside the
+    other Brep, so one point per shell decides. A shell inside the other Brep
+    with a shell outside it (one of two lumps in a box) is INTERPENETRATING,
+    with rdDistance = 0.
 
     TOUCHING vs INTERPENETRATING samples vertices, face points and edge pieces,
     so an overlap that no edge crosses and no sample lands in may under-report
-    as TOUCHING.
+    as TOUCHING. Coincident Breps (a duplicate in place) are INTERPENETRATING:
+    every sample of each lies on the other's boundary, which contact between
+    faces cannot give, since the samples off the shared faces lie outside.
 ***********************************************************************/
 SmApiStatus SmApiBrepRelationship
 (
@@ -207,36 +255,30 @@ SmApiStatus SmApiBrepRelationship
     const double dTol = pBrepA->GetTolerance() + pBrepB->GetTolerance();
     SmZoneTol3d sZoneTol = SmTol::GetZoneTol3d( (const SmContext*)NULL );
 
-    // 2) decide.  rdDistance is the raw surface gap in every arrangement; the
-    // relationship label says what it means (an external gap when SEPARATE, the
-    // wall clearance when one contains the other, 0 when the boundaries meet).
+    // 2) decide.  rdDistance is the raw surface gap; the relationship label says
+    // what it means (an external gap when SEPARATE, the wall clearance when one
+    // contains the other, 0 when the interiors overlap).
     if( dSurfaceDist > dTol )
     {
-        // Disjoint boundaries -> separate or containment.  Classification is
-        // exact via the closest-approach points already computed above (see
-        // docstring), not sampling.
+        // Disjoint boundaries: one point per shell decides (see docstring).
         rdDistance = dSurfaceDist;
 
-        SmPoint3d sPtOnA, sPtOnB;
-        if( sSolutions[0].GetPoint( 0, sPtOnA ) == SM_SUCCESS &&
-            sSolutions[0].GetPoint( 1, sPtOnB ) == SM_SUCCESS )
+        int nBin = 0, nBout = 0, nAin = 0, nAout = 0;
+        if( sm_CountShellsInSolid( pBrepB, pBrepA, sZoneTol, nBin, nBout ) != SM_SUCCESS ||   // B's shells vs A
+            sm_CountShellsInSolid( pBrepA, pBrepB, sZoneTol, nAin, nAout ) != SM_SUCCESS )     // A's shells vs B
         {
-            SmBoolean bBinA = sm_PointInSolid( pBrepA, sPtOnB, sZoneTol );  // B's point vs A
-            SmBoolean bAinB = sm_PointInSolid( pBrepB, sPtOnA, sZoneTol );  // A's point vs B
-
-            if( bBinA )       { rRelationship = 3; }  // A contains B
-            else if( bAinB )  { rRelationship = 4; }  // B contains A
-            else              { rRelationship = 0; }  // separate
+            // Fallback: a shell without a classified face point, use sampling instead.
+            int nBon = 0, nAon = 0;
+            sm_CountContainedSamples( pBrepB, pBrepA, sZoneTol, nBin, nBout, nBon );  // B's points vs A
+            sm_CountContainedSamples( pBrepA, pBrepB, sZoneTol, nAin, nAout, nAon );  // A's points vs B
         }
+        if( nBin == 0 && nAin == 0 )        { rRelationship = 0; }  // separate
+        else if( nBout == 0 && nAin == 0 )  { rRelationship = 3; }  // A contains B
+        else if( nAout == 0 && nBin == 0 )  { rRelationship = 4; }  // B contains A
         else
         {
-            // Fallback: point extraction failed, use sampling instead.
-            int nBin = 0, nBout = 0, nAin = 0, nAout = 0;
-            sm_CountContainedSamples( pBrepB, pBrepA, sZoneTol, nBin, nBout );  // B's points vs A
-            sm_CountContainedSamples( pBrepA, pBrepB, sZoneTol, nAin, nAout );  // A's points vs B
-            if( nBin > 0 && nBout == 0 )       { rRelationship = 3; }  // A contains B
-            else if( nAin > 0 && nAout == 0 )  { rRelationship = 4; }  // B contains A
-            else                               { rRelationship = 0; }  // separate
+            rRelationship = 2;  // interpenetrating
+            rdDistance = 0.0;
         }
     }
     else
@@ -245,10 +287,12 @@ SmApiStatus SmApiBrepRelationship
         // by sampling (heuristic -- see docstring).
         rdDistance = 0.0;
 
-        int nBin = 0, nBout = 0, nAin = 0, nAout = 0;
-        sm_CountContainedSamples( pBrepB, pBrepA, sZoneTol, nBin, nBout );  // B's points vs A
-        sm_CountContainedSamples( pBrepA, pBrepB, sZoneTol, nAin, nAout );  // A's points vs B
+        int nBin = 0, nBout = 0, nAin = 0, nAout = 0, nBon = 0, nAon = 0;
+        sm_CountContainedSamples( pBrepB, pBrepA, sZoneTol, nBin, nBout, nBon );  // B's points vs A
+        sm_CountContainedSamples( pBrepA, pBrepB, sZoneTol, nAin, nAout, nAon );  // A's points vs B
         if( nBin > 0 || nAin > 0 )         { rRelationship = 2; }  // interpenetrating
+        // Every sample of each on the other's boundary: coincident, a duplicate in place.
+        else if( nBout == 0 && nAout == 0 && nBon > 0 && nAon > 0 ) { rRelationship = 2; }
         else                               { rRelationship = 1; }  // touching
     }
     return SM_SUCCESS;
@@ -325,6 +369,30 @@ SmApiStatus SmApiGetFaces
 } // End SmApiGetFaces
 
 /*******************************************************************//**
+PURPOSE --- Get all vertices from a brep
+
+NOTES ---   Returns SM_ERR if the brep has no vertices.
+
+***********************************************************************/
+SmApiStatus SmApiGetVertices
+(
+    SmBrep* pBrep,                          ///< [in ]: Brep to query
+    SmTArray<SmVertex*>& rVertices          ///< [out]: Vertices of brep
+)
+{
+    if( !pBrep )
+        return SM_ERR_INVALID_INPUT;
+
+    pBrep->GetVertices( rVertices );
+
+    if( rVertices.GetSize() == 0 )
+        return SM_ERR;
+
+    return SM_SUCCESS;
+
+} // End SmApiGetVertices
+
+/*******************************************************************//**
 PURPOSE --- Get a face's ordered boundary-edge occurrences, grouped by loop.
 
 NOTES ---   Uses the upward faceuse so the first loop is the outer loop.  Each
@@ -394,6 +462,122 @@ SmApiStatus SmApiFaceGetBoundaryLoops
     return SM_SUCCESS;
 
 } // End SmApiFaceGetBoundaryLoops
+
+/*******************************************************************//**
+PURPOSE --- Adjacency queries: thin wrappers over the SmFace, SmEdge and
+    SmVertex accessors. An empty result is not an error.
+***********************************************************************/
+SmApiStatus SmApiFaceGetEdges
+(
+    const SmFace* pFace,
+    SmTArray<SmEdge*>& rEdges
+)
+{
+    rEdges.ReSet();
+    if( pFace == NULL )
+        return SM_ERR_INVALID_INPUT;
+    pFace->GetEdges( rEdges );
+    return SM_SUCCESS;
+} // End SmApiFaceGetEdges
+
+SmApiStatus SmApiFaceGetVertices
+(
+    const SmFace* pFace,
+    SmTArray<SmVertex*>& rVertices
+)
+{
+    rVertices.ReSet();
+    if( pFace == NULL )
+        return SM_ERR_INVALID_INPUT;
+    pFace->GetVertices( rVertices );
+    return SM_SUCCESS;
+} // End SmApiFaceGetVertices
+
+SmApiStatus SmApiEdgeGetFaces
+(
+    const SmEdge* pEdge,
+    SmTArray<SmFace*>& rFaces
+)
+{
+    rFaces.ReSet();
+    if( pEdge == NULL )
+        return SM_ERR_INVALID_INPUT;
+    pEdge->GetFaces( rFaces );
+    return SM_SUCCESS;
+} // End SmApiEdgeGetFaces
+
+SmApiStatus SmApiEdgeGetVertices
+(
+    const SmEdge* pEdge,
+    SmVertex*& rpStartVertex,
+    SmVertex*& rpEndVertex
+)
+{
+    rpStartVertex = NULL;
+    rpEndVertex = NULL;
+    if( pEdge == NULL )
+        return SM_ERR_INVALID_INPUT;
+    pEdge->GetVertices( rpStartVertex, rpEndVertex );
+    return SM_SUCCESS;
+} // End SmApiEdgeGetVertices
+
+SmApiStatus SmApiVertexGetEdges
+(
+    const SmVertex* pVertex,
+    SmTArray<SmEdge*>& rEdges
+)
+{
+    rEdges.ReSet();
+    if( pVertex == NULL )
+        return SM_ERR_INVALID_INPUT;
+    pVertex->GetEdges( rEdges );
+    return SM_SUCCESS;
+} // End SmApiVertexGetEdges
+
+SmApiStatus SmApiVertexGetFaces
+(
+    const SmVertex* pVertex,
+    SmTArray<SmFace*>& rFaces
+)
+{
+    rFaces.ReSet();
+    if( pVertex == NULL )
+        return SM_ERR_INVALID_INPUT;
+    pVertex->GetFaces( rFaces );
+    return SM_SUCCESS;
+} // End SmApiVertexGetFaces
+
+SmApiStatus SmApiEdgeGetLoopEdges
+(
+    const SmEdge* pEdge,
+    const SmFace* pFace,
+    SmTArray<SmEdge*>& rEdges
+)
+{
+    rEdges.ReSet();
+    if( pEdge == NULL || pFace == NULL )
+        return SM_ERR_INVALID_INPUT;
+    SmLoop* pLoop = pEdge->GetLoopOfFace( pFace );
+    if( pLoop == NULL )
+        return SM_ERR_INVALID_INPUT;
+    pLoop->GetEdges( rEdges );
+    return SM_SUCCESS;
+} // End SmApiEdgeGetLoopEdges
+
+SmApiStatus SmApiEdgeGetTangentEdgeString
+(
+    SmEdge* pEdge,
+    double dAngleTolDeg,
+    SmTArray<SmEdge*>& rEdges,
+    SmTArray<SmOrientType>& rOrientations
+)
+{
+    rEdges.ReSet();
+    rOrientations.ReSet();
+    if( pEdge == NULL || !SM_IS_VALID_DOUBLE( dAngleTolDeg ) || dAngleTolDeg < 0.0 )
+        return SM_ERR_INVALID_INPUT;
+    return pEdge->FindTangentEdgeString( dAngleTolDeg, rEdges, rOrientations );
+} // End SmApiEdgeGetTangentEdgeString
 
 /*******************************************************************//**
 PURPOSE --- Find the edge in a brep closest to a given 3D point
@@ -816,12 +1000,13 @@ static SmApiStatus sm_BrepComputePropertiesAbout
     double &                       rdArea,
     double &                       rdVolume,
     double &                       rdMass,
-    SmTArray<SmVector3d> &         rMoments
+    SmTArray<SmVector3d> &         rMoments,
+    ULONG                          lPropertyFlags = SM_PPF_ALL
 )
 {
     rMoments.SetSize(8);
     return pBrep->ComputePreciseProperties( dRelativeAccuracy, crOrigin, crBehavior,
-                                            rdArea, rdVolume, rdMass, rMoments );
+                                            rdArea, rdVolume, rdMass, rMoments, lPropertyFlags );
 }
 
 /*******************************************************************//**
@@ -832,7 +1017,7 @@ USAGE NOTES --- Accuracy values tighter than
     1e-8 are not recommended because roundoff can prevent convergence.
     Non-finite values are rejected.  The Brep should be a closed manifold
     solid. Integration uses the bounding-box midpoint and the mass-properties
-    core.
+    core, integrating the volume only.
 ***********************************************************************/
 SmApiStatus SmApiBrepComputeVolume
 (
@@ -855,7 +1040,7 @@ SmApiStatus SmApiBrepComputeVolume
     SmTArray<SmVector3d> sMoments;
     SER( sm_BrepComputePropertiesAbout( pBrep, dRelativeAccuracy, sBehavior,
                                         sBBox.GetMid(),
-                                        dArea, rdVolume, dMass, sMoments ) );
+                                        dArea, rdVolume, dMass, sMoments, SM_PPF_VOLUME ) );
 
     return SM_SUCCESS;
 
@@ -1250,12 +1435,16 @@ USAGE NOTES --- Trim-aware, unlike SmApiSurfaceClosestPoint's
     SmSurface::DropPoint: scopes an SmShape to just this face and runs
     SmTopologySolver::ShapePointSolve (same machinery as
     SmApiGetClosestPoint, restricted to one face).
+    The solver reports a boundary point on an edge or vertex; its UV then
+    comes from that edge's or vertex's use on this face, without building
+    UV trim curves.
 ***********************************************************************/
 SmApiStatus SmApiFaceClosestPoint
 (
     SmFace*           pFace,
     const SmPoint3d & crPoint,
     SmPoint3d &       rClosestPoint,
+    SmPoint2d &       rUV,
     double &          rdDistance
 )
 {
@@ -1290,7 +1479,32 @@ SmApiStatus SmApiFaceClosestPoint
 
     SmSolution& rSol = sSolutions[0];
     rdDistance = rSol.m_vStart.m_dSolutionValue;
-    SER( rSol.GetPoint( 0, rClosestPoint ) );
+    SmPoint3d sParam;
+    SER( rSol.GetPoint( 0, rClosestPoint, &sParam ) );
+
+    SmObject* pObject = rSol.m_apObjects[0];
+    if( pObject == pFace )
+        { rUV.Set( sParam.x, sParam.y ); }
+    else if( pObject != NULL && pObject->IsKindOf( SmEdge_TYPE ) )
+        {
+            SmTArray<SmEdgeuse*> sEdgeuses;
+            SER( ((SmEdge*)pObject)->GetEdgeuses( sEdgeuses, NULL, pFace ) );
+            if( sEdgeuses.GetSize() == 0 )
+                { return SM_ERR; }
+            SmPoint3d  sPoint;
+            SmVector3d sBinormal;
+            SER( sEdgeuses[0]->EvaluateBinormal( sParam.x, TRUE, sPoint, sBinormal, NULL, NULL, &rUV ) );
+        }
+    else if( pObject != NULL && pObject->IsKindOf( SmVertex_TYPE ) )
+        {
+            SmTArray<SmVertexuse*> sVertexuses;
+            ((SmVertex*)pObject)->GetVertexusesOfFace( pFace, sVertexuses );
+            if( sVertexuses.GetSize() == 0 )
+                { return SM_ERR; }
+            SER( sVertexuses[0]->ComputeUVPoint( rUV, FALSE ) );
+        }
+    else
+        { return SM_ERR; }
 
     return SM_SUCCESS;
 
@@ -1498,9 +1712,15 @@ SmApiStatus SmApiEdgeClassifyParameter
         SmVertex* pStart = pEdge->GetStartVertex();
         SmVertex* pEnd   = pEdge->GetEndVertex();
         if( pStart && sEvalPt.DistanceBetween( pStart->GetPoint() ) < SmTol::GetZoneTol3d( pStart ) )
-            { rClassification = (int)SM_PC_VERTEX; return SM_SUCCESS; }
+        {
+            rClassification = (int)SM_PC_VERTEX;
+            return SM_SUCCESS;
+        }
         if( pEnd && sEvalPt.DistanceBetween( pEnd->GetPoint() ) < SmTol::GetZoneTol3d( pEnd ) )
-            { rClassification = (int)SM_PC_VERTEX; return SM_SUCCESS; }
+        {
+            rClassification = (int)SM_PC_VERTEX;
+            return SM_SUCCESS;
+        }
     }
 
     SmExtent1d sInterval = pEdge->GetInterval();

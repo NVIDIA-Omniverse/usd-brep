@@ -2024,6 +2024,7 @@ protected:
                                                 //   SmPolyVertex::m_pOriginalVertex 
                                                 // pointers are valid and this value is TRUE.
                                                 // After tessellation the back pointers are stale and this value is FALSE.
+  SmTArray<SmFace*>     m_vOriginalFaces;       // Source Brep face pointer labels in Brep::GetFaces() order (opaque labels only when !m_bOKBackPtrs).
 
 public:
   // constructor:    SmPolyBrep *pPolyBrep = new (crContext) SmPolyBrep(args...) ;
@@ -2313,6 +2314,7 @@ public:
   SmPolyVertex * GetFirstPolyVertex() const;
   SmZoneTol3d    GetTolerance      () const { return m_sZoneTol3d; }
   SmBoolean      GetOKBackPtrs     () const { return m_bOKBackPtrs; }
+  const SmTArray<SmFace*>& GetOriginalFaces() const { return m_vOriginalFaces; }
   void           GetAuxDataList    (SmTArray<SmPolyVertAuxData*> & rAuxDataList)           const;
   void           GetPolyRegions    (SmTArray<SmPolyRegion*>      & rPolyRegions)           const;
   void           GetPolyShells     (SmTArray<SmPolyShell*>       & rPolyShells)            const;
@@ -2608,6 +2610,12 @@ public:
   void SetOwnsContext (SmBoolean bOwnsContext)  { m_bOwnsContext  = bOwnsContext; }
 
   void SetOKBackPtrs  (SmBoolean bOKBackPtrs)   { m_bOKBackPtrs   = bOKBackPtrs; }
+
+  void SetOriginalFaces(const SmTArray<SmFace*>& crFaces)
+  {
+    m_vOriginalFaces.ReSet();
+    m_vOriginalFaces.Append(crFaces);
+  }
 
   SmStatus Stitch
   (

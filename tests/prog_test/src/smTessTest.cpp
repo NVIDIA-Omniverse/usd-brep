@@ -21,6 +21,7 @@
 #include <SmPolyMerge.h>
 #include <SmPolyDecimate.h>
 #include <SmPrimitiveCreation.h>
+#include <SmMerge.h>
 #include <SmTess.h>
 #include <SmGraphicsOutput.h>
 
@@ -2357,6 +2358,74 @@ static SmStatus my_test_cone_face_normal_table
 
 } // end my_test_cone_face_normal_table
 
+// Sums the signed volume of the polygons the tessellator outputs.
+class SmPolygonVolume : public SmPolygonOutputCallback
+{
+  public:
+    double m_dVolume = 0.0;
+    virtual SmStatus OutputPolygon(ULONG, ULONG lNumPoints, SmPoint3d * aPoints, SmVector3d *, SmPoint2d *,
+                                   SmSurface *, SmFace *, SmGfxArraySet * = NULL)
+    {
+      for (ULONG ii = 1; ii + 1 < lNumPoints; ii++)
+        m_dVolume += aPoints[0].Dot(aPoints[ii] * aPoints[ii + 1]) / 6.0;
+      return SM_SUCCESS;
+    }
+};
+
+/*****************************************************
+PURPOSE --- Tessellate a mirrored box with an internal void. The mirror leaves the void
+            faces' upward faceuses in the void, and they must still face away from the solid.
+*****************************************************/
+static SmStatus my_test_tess_mirrored_void_winding()
+{
+  SmContext sContext;
+  SmBrep * pBrep = new (sContext) SmBrep();
+  SmObjDelete sCleanBrep(pBrep);
+  SmBrep * pVoid = new (sContext) SmBrep(); // deleted by the boolean
+  SmAxis2Placement sCorner;
+  SER(SmPrimitiveCreation(pBrep->GetInfiniteRegion()).CreateBox(10.0, 10.0, 10.0, sCorner));
+  sCorner.Translate(SmVector3d(3, 3, 3));
+  SER(SmPrimitiveCreation(pVoid->GetInfiniteRegion()).CreateBox(4.0, 4.0, 4.0, sCorner));
+  SmBrep * pResult = NULL;
+  SER(SmMerge(sContext, pBrep, pVoid, pBrep->GetTolerance(), 0.1).NonManifoldBoolean(SM_BO_DIFFERENCE, pResult));
+  const SmVector3d sMirrorInX(-1.0, 1.0, 1.0);
+  SER(pBrep->Transform(SmAxis2Placement(), &sMirrorInX));
+
+  // 1000 - 64 from both output routes; a void wound the wrong way gives 1064
+  SmPolyBrep * pPolyBrep = NULL; // SmTess::OutputToPolyBrep
+  SmBoolean bFailedFaces = FALSE;
+  ULONG lNumLamina = 0;
+  SER(pBrep->ConvertToPolyBrep(pPolyBrep, bFailedFaces, lNumLamina));
+  SmObjDelete sCleanPolyBrep(pPolyBrep);
+  double dArea = 0.0, dVolume = 0.0;
+  SmPoint3d sBarycenter;
+  SmVector3d aMoments[2];
+  SER(pPolyBrep->ComputeProperties(SmPoint3d(0, 0, 0), dArea, dVolume, sBarycenter, aMoments));
+  SER_MSG(smos_Fabs(dVolume - 936.0) < 1.0e-6 ? SM_SUCCESS : SM_ERR, _T("Mirrored void wound the wrong way in a PolyBrep"));
+
+  SmCurveTessDriver sCrvTess(0, 0.6, 40.0); // SmTess::OutputFacePolygons
+  SmSurfaceTessDriver sSrfTess(0.6, 40.0, 4.0, 0.0, 0.001, 4.0);
+  SmTess sTess(sContext, sCrvTess, sSrfTess);
+  SER(sTess.DoTessellation(new (sContext) SmBrep(*pBrep), bFailedFaces)); // SmTess deletes the copy
+  SmPolygonVolume sPolygons;
+  SER(sTess.OutputPolygons(sPolygons));
+  SER_MSG(smos_Fabs(sPolygons.m_dVolume - 936.0) < 1.0e-6 ? SM_SUCCESS : SM_ERR, _T("Mirrored void wound the wrong way in output polygons"));
+
+  return SM_SUCCESS;
+
+} // end my_test_tess_mirrored_void_winding
+
+// Treat failed faces as a test failure in release builds as well.
+static SmStatus my_test_tess_angle_tolerance(SmBrep* pBrep,
+                                             double dChordTolerance,
+                                             double dMaxEdgeLength,
+                                             double dMaxAspect)
+{
+  SmBoolean bFailed = FALSE;
+  SER(my_test_one_tess(pBrep, dChordTolerance, 30.0, dMaxEdgeLength, dMaxAspect, bFailed));
+  return bFailed ? SM_ERR : SM_SUCCESS;
+}
+
 /*****************************************************
 PURPOSE ---
 
@@ -2364,6 +2433,7 @@ USAGE NOTES ---
 *****************************************************/
 PT_EXPORT SmStatus my_test_tess()
 {
+  SmStatus sResult = SM_SUCCESS;
   MYPRINTF(_T("\nEntered: my_test_tess")) ;
 
   if (TRUE)
@@ -2373,6 +2443,8 @@ PT_EXPORT SmStatus my_test_tess()
       SER(my_test_cone_face_normal_table(0.0, 360.0));
       SER(my_test_cone_face_normal_table(30.0, 180.0));
     }
+
+  PT_RUN(sResult, my_test_tess_mirrored_void_winding());
 
   if (TRUE) 
     {
@@ -2597,9 +2669,8 @@ PT_EXPORT SmStatus my_test_tess()
 
       SmBrep* pBrep1 = new(sContext) SmBrep();
       MYPRINTF(_T("\nReading test file ../../TestFiles/pt_TestFiles/Solids/nurb_fillet.smb"));
-      pBrep1->ReadFromFile( sContext, _T("../../TestFiles/pt_TestFiles/Solids/nurb_fillet.smb"), SM_ASCII );
       SmObjDelete sClean1(pBrep1);
-      SmBoolean bFailed;
+      SER(pBrep1->ReadFromFile(sContext, _T("../../TestFiles/pt_TestFiles/Solids/nurb_fillet.smb"), SM_ASCII));
 #ifdef SM_GFX_CODE
       if(smGet_DoGraphics())
         {
@@ -2611,14 +2682,7 @@ PT_EXPORT SmStatus my_test_tess()
         }
 #endif // SM_GFX_CODE
 
-      my_test_one_tess(pBrep1,
-                       0.0,
-                       30.0,
-                       0.0,
-                       0.0,
-                       bFailed);
-
-      SM_ASSERT(bFailed==FALSE);
+      PT_RUN(sResult, my_test_tess_angle_tolerance(pBrep1, 0.0, 0.0, 0.0));
     }
   
   if (TRUE) 
@@ -2627,16 +2691,9 @@ PT_EXPORT SmStatus my_test_tess()
       SmContext sContext;
       SmBrep* pBrep1 = new(sContext) SmBrep();
       MYPRINTF(_T("\nReading test file ../../TestFiles/pt_TestFiles/Solids/nurb_fillet.smb"));
-      pBrep1->ReadFromFile( sContext, _T("../../TestFiles/pt_TestFiles/Solids/nurb_fillet.smb"), SM_ASCII );
       SmObjDelete sClean1(pBrep1);
-      SmBoolean bFailed;
-      my_test_one_tess(pBrep1,
-                       0.2,
-                       30.0,
-                       0.0,
-                       0.0,
-                       bFailed);
-      SM_ASSERT(bFailed==FALSE);
+      SER(pBrep1->ReadFromFile(sContext, _T("../../TestFiles/pt_TestFiles/Solids/nurb_fillet.smb"), SM_ASCII));
+      PT_RUN(sResult, my_test_tess_angle_tolerance(pBrep1, 0.2, 0.0, 0.0));
     }
   
   if (TRUE) 
@@ -2645,16 +2702,9 @@ PT_EXPORT SmStatus my_test_tess()
       SmContext sContext;
       SmBrep* pBrep1 = new(sContext) SmBrep();
       MYPRINTF(_T("\nReading test file ../../TestFiles/pt_TestFiles/Solids/nurb_fillet.smb"));
-      pBrep1->ReadFromFile( sContext, _T("../../TestFiles/pt_TestFiles/Solids/nurb_fillet.smb"), SM_ASCII );
       SmObjDelete sClean1(pBrep1);
-      SmBoolean bFailed;
-      my_test_one_tess(pBrep1,
-                       0.0,
-                       30.0,
-                       3.0,
-                       0.0,
-                       bFailed);
-      SM_ASSERT(bFailed==FALSE);
+      SER(pBrep1->ReadFromFile(sContext, _T("../../TestFiles/pt_TestFiles/Solids/nurb_fillet.smb"), SM_ASCII));
+      PT_RUN(sResult, my_test_tess_angle_tolerance(pBrep1, 0.0, 3.0, 0.0));
     }
   
   if (TRUE) 
@@ -2663,16 +2713,9 @@ PT_EXPORT SmStatus my_test_tess()
       SmContext sContext;
       SmBrep* pBrep1 = new(sContext) SmBrep();
       MYPRINTF(_T("\nReading test file ../../TestFiles/pt_TestFiles/Solids/nurb_fillet.smb"));
-      pBrep1->ReadFromFile( sContext, _T("../../TestFiles/pt_TestFiles/Solids/nurb_fillet.smb"), SM_ASCII );
       SmObjDelete sClean1(pBrep1);
-      SmBoolean bFailed;
-      my_test_one_tess(pBrep1,
-                       0.0,
-                       30.0,
-                       0.0,
-                       3.0,
-                       bFailed);
-      SM_ASSERT(bFailed==FALSE);
+      SER(pBrep1->ReadFromFile(sContext, _T("../../TestFiles/pt_TestFiles/Solids/nurb_fillet.smb"), SM_ASCII));
+      PT_RUN(sResult, my_test_tess_angle_tolerance(pBrep1, 0.0, 0.0, 3.0));
     }
   
   if (TRUE) 
@@ -2942,7 +2985,7 @@ PT_EXPORT SmStatus my_test_tess()
       SER(my_poly_boolean_regression());
     }
 
- return SM_SUCCESS;
+ return sResult;
 
 } // end my_test_tess
 

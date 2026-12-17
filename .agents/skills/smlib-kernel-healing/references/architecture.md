@@ -48,7 +48,7 @@ properties. Geometry notifications in `ChgList` remain diagnostic and do not req
 | `_omni_solid.heal_brep` → `SmApiHealBrep` → `SmBrep::HealBrep` | Mutates the BRep; Python returns the same handle. The API requests `SM_HO_ALL` without per-stage control. |
 | `SmBrep::HealBrep` | Creates a temporary `SmHealData`. Currently discards the nested status and returns `SM_SUCCESS`; it is not proof all repairs succeeded. |
 | `SmHealData::HealBrep` | Resets the session, gathers/copies optional target arrays, calls `LoadTargets`, then returns `HealTgts`'s status. Retain this object to inspect caches and problem lists. |
-| `SmHealData::LoadTargets` / `HealTgts` | Internal controls for explicit target sets and stage-level diagnosis. `LoadTargets` expects fresh/reset state. `HealTgts` runs from the beginning; it is not a resume API. |
+| `SmHealData::LoadTargets` / `HealTgts` | Internal controls for explicit target sets and stage-level diagnosis. `LoadTargets` expects a new or just-cleared `SmHealData`. `HealTgts` runs from the beginning; it is not a resume API. |
 | `SmBrep::MakeTopologyFromData` | Calls healing when enabled and the stored healer version is older than `SM_HEALER_VERSION`, or when `bAlwaysHeal` forces it. Enabled import healing is not unconditional execution. |
 
 The USD path is `SmPyUsd.cpp` → `SmApiUsdImportBrep(s)` →
@@ -77,7 +77,8 @@ or a transaction with rollback.
 ## Stages and Stop Semantics
 
 The order comes from `SmHealData::HealTgts` and `SmHealerOpType` in `SmHealProbArray.h`.
-Diagnostic stage numbers use the operation enum values, matching completion tracking.
+Enum values follow operation completion order. Update them with every dispatch reorder;
+stop-stage and target-refresh checks compare them. Diagnostic stage numbers use these values.
 
 | Order in the sequence | Current work and dependencies |
 |---|---|
@@ -85,16 +86,16 @@ Diagnostic stage numbers use the operation enum values, matching completion trac
 | `Fix_TolSizes` | Adjust stored tolerances from measured gaps, in face → edge → vertex order. This is distinct from geometrically closing gaps. |
 | `Cache_CoinVertices`, `Fix_CoinVertices` | Find coincident vertex pairs and combine them. |
 | `Cache_DegenFaces`, `Fix_DegenFaces`, `Fix_DegenEdges` | Classify and remove/squeeze degenerate faces before edges; new topology needs earlier properties rebuilt. |
-| `Cache_MissedEdgeXSects`, `Fix_MissedEdgeXSects` | Unfinished stages. Detection is TODO; fix helpers can return error if their problem arrays are populated directly. |
+| `Cache_MissedEdgeXSects`, `Fix_MissedEdgeXSects` | Unfinished stages. Detection is TODO; the fix can return error if its problem array is populated directly. |
 | `Fix_UncontainedEdges`, `Fix_BadGaps` | The former adjusts a cached edge interval/flag without applying an edge geometry repair; the latter is a no-op. Neither establishes general gap repair. |
 | `Cache_FaceProps_Stage2` (`SM_HO_CACHE_FACEPROPS_2`) | Cache surface, periodicity, poles, and seam classifications. Record an interior boundary/pole crossing per affected face in `m_sBadFaceProps_CrossedPole`. |
 | `Fix_MoveSeam` | Try moving a periodic seam away from face boundaries, or improve its location when it must remain inside the face. |
 | `Fix_SplitEdgesAtSeam` | Consume cached pole crossings, refreshing properties after each split to find remaining crossings, then split seam crossings. Endpoint rejections are reported and skipped for the rest of this invocation, leaving their problem flags set while other candidates and seams are processed. Other split errors and refresh errors stop the stage. |
 | `Fix_BadSheets` | Repair sheet/region organization. |
-| `Cache_FaceProps_Stage3` (`SM_HO_CACHE_FACEPROPS_3`) | Cache individual loop facts and closed-loop count without containment. |
-| `Cache_CoinEdges`, `Fix_CoinEdges` | Run after individual loop facts and before containment. Both remain unimplemented in this foundation. |
-| `Cache_FaceProps_Stage4` (`SM_HO_CACHE_FACEPROPS_4`) | Build containment/orientation information and aggregate missing-pole/loop problem lists. |
-| `Fix_SplitFaceAtSeams` | Insert seam boundaries/split faces using classifications. |
+| `Cache_FaceProps_Stage3` (`SM_HO_CACHE_FACEPROPS_3`) | Cache individual loop closure, crossings/winding, and coincident seam candidates without a containment tree. Finding repairable seam pairs completes this stage successfully. |
+| `Cache_CoinEdges`, `Fix_CoinEdges` | Consume opposite-side seam pairs from current Stage 3 properties, glue, invalidate derived trims, and refresh the earlier properties. General coincidence repair remains unsupported. |
+| `Cache_FaceProps_Stage4` (`SM_HO_CACHE_FACEPROPS_4`) | Build loop containment/orientation, missing-pole information, and aggregate loop-problem lists after coincident-edge repair. |
+| `Fix_SplitFaceAtSeams` | Insert seam boundaries/split faces using Stage 4 classifications. |
 | `Fix_BadLoops` | Has callable implementation, but its call in `HealTgts` is commented out. Ordinary `SM_HO_ALL` does not execute it. |
 | `Make_UVTrimCurves` | Creates curves only when `bMakeUVTrimCurves` is true; default false, including the ordinary API call. |
 | `Fix_InfiniteRegion` | Repair obvious infinite/void/solid region classifications; not a general region classifier. |
@@ -142,8 +143,8 @@ These functions have bodies, but their names and successful returns do not imply
 
 | Function | Implementation status and consequence |
 |---|---|
-| `Cache_CoinEdges` | Detection is unwritten; leaves `pbNewProbs` false and does not populate the coincident-edge problem list. |
-| `Fix_CoinEdges` | Repair is unwritten; returns `SM_ERR` for a nonempty problem list and success otherwise. |
+| `Cache_CoinEdges` | Transfers full-interval seam pairs found during Stage 3 property collection. General coincidence discovery remains unwritten. |
+| `Fix_CoinEdges` | Checks snapshot pairs against refreshed Stage 3 findings and glues eligible pairs with shared endpoints using their relative curve orientation. Partial overlaps and unmatched endpoints remain unsupported. |
 | `Cache_MissedEdgeXSects` | Detection is unwritten; leaves `pbNewProbs` false and does not populate the missed-intersection problem list. |
 | `Fix_MissedEdgeXSects` | Repair is unwritten; returns `SM_ERR` for a nonempty problem list and success otherwise. |
 | `Fix_BadGaps` | No-op returning success; does not edit geometry to close gaps. |
@@ -155,6 +156,76 @@ Keep the real TODO/STUB annotations for these incomplete functions. Keep `Fix_Ba
 missing-pole helper test establishes that particular path, not the correctness of general broken-loop
 classification or the safety of enabling the stage. `Fix_TolSizes` changes tolerances and is not a
 substitute for the missing geometric gap repair.
+
+### Preserve opposite seam boundaries during early degeneracy
+
+`Cache_DegenFaces` and `Fix_DegenFaces` retain their early positions. When the
+3D coincidence predicate reports degeneracy, `FindCoincidentSeamEdges` checks
+whether overlapping seam boundaries occupy opposite periodic sides. Such faces
+remain active with degeneracy `UNSURE`; this does not declare them nondegenerate.
+The shared query uses defining geometry and connectivity, not UV trims or full
+loop containment. It reuses cached closure when available; an early call computes
+only the needed surface closure instead of starting Stage 2 classification.
+
+Connected side evidence comes from `SmEdgeuse::FindSeamSides`, shared with touch
+classification and gap measurement. The seam-pair consumer uses stored directions;
+unknown evidence cannot authorize glue, and only `ON` in both directions permits
+its directed-tangent fallback. Sampled `ON` evidence does not replace measuring
+the modeled edge interval against the natural seam. `CurveMaxDistanceBetween`
+runs on the seam with the edge curve as its other operand, using precise mode and
+the edge tolerance as the early-exit threshold. A midpoint projection and tangent
+comparison establish matching traversal directions for its local search guesses. This accepts partial seam coverage
+and rejects excursions between the side-query samples. It uses the kernel's
+numerical distance estimate rather than assembling coincidence intervals or
+bounding uncovered intervals by a single tolerance sphere. Early gap measurement
+instead matches endpoints and retains its own ambiguity/deferral policy and
+caller-selected 3D tolerance.
+
+For each opposite-side pair, reuse the ranges returned by
+`GlobalCoincidenceChecker`: partial overlap preserves the face, while gluing
+requires a nonempty coincidence range, `bAdditionalWork == FALSE`, and shared
+endpoint vertices under the geometric curve correspondence. Derive relative
+curve orientation from the parameter directions in a coincidence range when
+matching endpoints, not from the face's edgeuse orientations. Only the pair is
+cached. `Fix_CoinEdges` compares curve tangents at corresponding points to choose
+the direction for gap measurement and `GlueEdgesGeneral`, preserving each
+edgeuse's traversal. Project one curve's midpoint onto the other before comparing
+tangents; equal parameter fractions need not identify corresponding points.
+There is no additional requirement that the two face edgeuses traverse oppositely.
+
+The completion flag alone covers only one curve; matching endpoint vertices
+establish the ordinary whole-edge pair without reconstructing interval coverage.
+This assumes curve endpoints agree with their vertices and the curves do not
+retrace or make extra excursions. The existing surface-closure gate compares
+equal transverse parameters, so this repair does not discover a Mobius seam
+whose identification reverses that parameter.
+
+Stage 3 uses the same query and records seam-pair candidates and the broader
+`m_bNeedsCoincidentSeamRepair` finding. It completes successfully without a loop
+tree and does not label repairable pairs as unsupported. `Fix_CoinEdges` consumes
+the pairs, invalidates derived trims, and refreshes the earlier property stages.
+Stage 4 then builds containment and orientation. An unresolved seam finding at
+that point remains an unsupported classification; partial overlaps have no
+whole-edge repair. Each glue stops tracking and calls `UpdateTargetLists`, which
+rebuilds affected targets through Stage 3 and `Cache_CoinEdges`. Before using the
+next snapshot pair, reacquire its face properties and check membership in the
+current `m_sCoincidentSeamEdges`; do not repeat `FindCoincidentSeamEdges` in the fix.
+Failed or incomplete property queries cannot authorize glue. Disproved pairs are
+removed only after a successful, conclusive overlap check; preserve unresolved
+findings and their history when measurement fails.
+
+A failed pair measurement or glue does not stop other eligible pairs. Always
+refresh after an attempted topology edit, even if that edit reports failure.
+A non-successful `UpdateTargetLists` must stop this healing pass: replacement
+properties may be only partially initialized, and affected topology can include
+neighboring faces, edges, and vertices. Skipping only the original face does not
+isolate that failure. Per-face Stage 3/4 calculation failures already handled by
+the cache stages remain compatible with successful refresh and best-effort healing.
+
+Deferral is broader than direct gluing: partial overlap and incompatible endpoint
+topology are not justification for squeezing. General folded nonperiodic patches
+remain outside this seam-specific fix. Keep that limitation separate from the
+sphere/torus seam-repair acceptance tests.
 
 ## Properties, Problems, and Ownership
 
@@ -187,8 +258,18 @@ curve/edge pointers, natural/trimmed intervals, approximate length, gaps, and de
 - **Gaps:** face identity and gap/tolerance state.
 - **Stage 2:** borrowed `m_cpSurface`, natural domain, closure, poles/flat corners, owned seam
   classifications (`m_pCrvClassU/V`), and missing/crossed/near-miss seam flags.
-- **Stage 3:** individual loop properties, closed-loop count, and closure-discrepancy counts.
-- **Stage 4:** owned loop tree, orientation/containment, missing poles, and aggregate loop defects.
+- **Stage 3:** individual loop properties (closure, crossings, winding), closed-loop count, closure-discrepancy counts,
+  borrowed seam-pair identities, and the broader seam-repair finding.
+- **Stage 4:** owned containment tree, loop orientations, missing poles, and aggregate loop defects.
+
+`HasProps(Stage3)` does not promise containment. Consumers of the loop tree or
+orientation/nesting counts must require Stage 4. A failed Stage 4 calculation
+returns to the completed Stage 3 marker; a later request retries classification.
+`HasProblems` uses mask bits 1/2/4/8 for the four stages, with 15 selecting all.
+Bit 4 includes individual-loop closure discrepancies, seam crossings, no-area
+findings, and the coincident-seam repair flag. `DumpProblems_Stage3` reports
+these before containment; `DumpProblems_Stage4` reports containment and aggregate
+problems. Both explicitly report stages whose data has not yet been evaluated.
 
 `HasProps` checks stage/face identity, not versions of all surface, edge, or loop dependencies.
 A live property may contain stale topology pointers inside a classification after an adjacent
@@ -196,7 +277,10 @@ edge is deleted. `Fix_SplitEdgesAtSeam` explicitly checks for this with
 `HasDeadTopologyPointObject`.
 
 `SmFaceProps::ReSet(stage)` clears that stage and later stages, deleting owned classifications
-or loop trees as appropriate. The split-edge attempt state survives a Stage 3 reset; its pole/seam
+or loop trees as appropriate. Resetting Stage 4 retains Stage 3 loop facts and seam
+candidates while clearing containment and orientation. Resetting Stage 3 clears both
+stages. A reset never promotes an incomplete cache to a completed stage.
+The split-edge attempt state survives a Stage 3 or Stage 4 reset; its pole/seam
 classifications belong to Stage 2. Other attempt members currently reset unconditionally. Saved
 nested pointers and attempt bookkeeping can become invalid without replacing the property itself.
 Resetting fields alone does not rebuild all `SmHealData` problem/attempt collections.
@@ -398,26 +482,6 @@ Paths are repository-relative. Search these symbols before expanding scope.
 | Seam geometry and loop edits | `source/SMLib/src/SmFace.cpp`: `HasSeamProblem`, `MoveSeam`; `SmBrep.cpp`: `ReplaceSurface`; `SmLoop.cpp`: `FlipLoopOrientation`; `SmPeriodicExtent1d.cpp`: `SetMinMax` |
 | Owner traversal | `source/SMLib/src/SmCurve.cpp`: `GetEdge`; `SmSurface.cpp`: `GetFace`; `SmTrackTopologyChanges.cpp`: `Execute` |
 | Regression examples | `tests/prog_test/src/smTopoTest.cpp` |
-
-### Separate individual loop facts from containment
-
-Face properties have four completed stages. Stage 3 caches individual loop
-closure, seam crossings/winding, the closed-loop count, and closure-discrepancy
-counts. Stage 4 builds
-containment and orientation and aggregates loop problems. The healer runs coincident-edge cache/fix between these stages, preparing for
-repairs that consume loop facts. Those cache/fix bodies remain unimplemented.
-Early degenerate-face handling stays in its original position. Operation enum
-values and stage diagnostics follow the new execution order.
-
-Consumers of containment require Stage 4. A failed Stage 4 request retains
-completed Stage 3 facts and retries on the next request. Resetting Stage 4 clears
-its tree and derived classifications but retains loop facts; resetting Stage 3
-clears both. Problem-mask bit 8 selects containment problems; the default mask
-15 selects all stages. Bit 4 reports individual-loop closure discrepancies,
-seam crossings, and no-area findings without requiring containment.
-`DumpProblems_Stage3` reports those findings per loop; `DumpProblems_Stage4`
-reports containment and aggregate problems. Each reports incomplete data as
-not yet evaluated instead of interpreting uninitialized counters.
 
 ### Closure findings before containment
 

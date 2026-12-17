@@ -3,7 +3,9 @@
 
 import contextlib
 import io
+import itertools
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -40,6 +42,21 @@ class TestValidateGeometryFile(unittest.TestCase):
         (result,) = sm.usd.validate_geometry_file(str(self.files / "Test_BA_235_Invalid_edge_range_order.usda"), level=0)
         self.assertFalse(result.ok)
         self.assertTrue(result.failures)
+
+    def test_failure_names_the_face_and_edge(self):
+        # In the cube file's second Brep, reverse the U range of face 3 (face 9 in the file) and shorten edge 5
+        # (edge 17), so its end misses its vertex. The numbers below are positions in each flat range array.
+        text = (self.files / "CubeBrepArray.usda").read_text()
+        for attribute, changes in (("face:range = [", {36: "1", 38: "0"}), ("edge:range = [", {35: "0.5"})):
+            start = text.index(attribute) + len(attribute)
+            end = text.index("]", start)
+            number = itertools.count()
+            edited = re.sub(r"[-\d.e]+", lambda m: changes.get(next(number), m.group()), text[start:end])
+            text = text[:start] + edited + text[end:]
+        (self.work / "edited.usda").write_text(text)
+        (result,) = sm.usd.validate_geometry_file(str(self.work / "edited.usda"), level=0)
+        for prefix in ("UV Domain: Brep 1 face 3 SmFace: ", "Valid: Brep 1 edge 5 SmEdge: "):
+            self.assertTrue(any(f.startswith(prefix) for f in result.failures), result.failures)
 
     def test_instances_are_validated_once(self):
         stage = Usd.Stage.CreateNew(str(self.work / "instances.usda"))

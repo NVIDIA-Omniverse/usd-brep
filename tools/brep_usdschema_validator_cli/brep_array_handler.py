@@ -9,18 +9,19 @@ from pathlib import Path
 # Ensure the core library (tools/brep_usdschema_validator) is importable when running from this folder.
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 
-from brep_usdschema_validator import BrepUsdSchemaValidator
-
 try:
     from pxr import Usd, Plug
+    from brep_usdschema_validator import BrepUsdSchemaValidator
+    from brep_usdschema_validator.validate import brep_array_prim_paths
 except ImportError as e:
     print(
-        "ERROR: Failed to import required `pxr` modules (`Usd`, `Plug`). "
+        "ERROR: Failed to import `pxr` or `brep_usdschema_validator` and its dependencies. "
         "Ensure USD is installed and setup_env has been run. "
         "See `Environment Setup` https://openusd.org/release/tut_usd_tutorials.html"
     )
     print(f"Details: {e}")
-    raise SystemExit("Fix the environment variables and retry.") from e
+    print("Fix the environment variables and retry.")
+    sys.exit(2)  # the file could not be validated
 
 
 def register_omnisolid_plugins() -> None:
@@ -63,12 +64,9 @@ def validate_brep_arrays(file_path: str):
         raise RuntimeError(f"Failed to initialize BrepUsdSchemaValidator: {e}") from e
 
     brep_arrays_found = 0
-    prim_range = Usd.PrimRange.Stage(stage, predicate=Usd.PrimAllPrimsPredicate)
-
-    for prim in prim_range:
-        if prim.GetTypeName() != "BrepArray":
-            continue
-
+    unchecked = 0
+    for path in brep_array_prim_paths(stage):
+        prim = stage.GetPrimAtPath(path)
         brep_arrays_found += 1
         print(f"Validating BrepArray at prim path: {prim.GetPath()}")
         try:
@@ -79,6 +77,7 @@ def validate_brep_arrays(file_path: str):
             print(f"Error validating prim {prim.GetPath()}: {e}")
             print("Full traceback:")
             traceback.print_exc()
+            unchecked += 1
             continue
         except Exception as e:
             import traceback
@@ -86,6 +85,7 @@ def validate_brep_arrays(file_path: str):
             print(f"Unexpected error validating prim {prim.GetPath()}: {type(e).__name__}: {e}")
             print("Full traceback:")
             traceback.print_exc()
+            unchecked += 1
             continue
         print("Validation complete.")
 
@@ -94,7 +94,7 @@ def validate_brep_arrays(file_path: str):
         print("No BrepArray prims found in the USD file.")
 
     issues = checker.GetIssues()
-    if not issues:
+    if not issues and not unchecked:
         print("Validation passed: No issues found.")
 
     for issue in issues:
@@ -103,6 +103,11 @@ def validate_brep_arrays(file_path: str):
             print(f"  Suggestion: {issue.suggestion.message}")
         if issue.requirement:
             print(f"  Requirement: {issue.requirement.code}")
+
+    if unchecked:
+        raise RuntimeError(f"{unchecked} BrepArray prim(s) could not be validated")
+    # The same severities fail validation in validate_usd.py.
+    return not any(issue.severity.name in ("FAILURE", "ERROR", "WARNING") for issue in issues)
 
 def main():
     # Parse command-line arguments
@@ -128,10 +133,11 @@ def main():
     usd_file_path = args.usd_file_path
 
     try:
-        validate_brep_arrays(usd_file_path)
-    except RuntimeError as e:
+        return 0 if validate_brep_arrays(usd_file_path) else 1
+    except Exception as e:  # any error means the file could not be validated, not that it failed
         print(f"Error: {e}")
+        return 2
 
-# Ensure the script runs when executed directly
+# Exit 0 if the file passes, 1 if it fails validation, 2 if it cannot be validated, as validate_usd.py does.
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

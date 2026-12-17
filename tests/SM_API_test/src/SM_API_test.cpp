@@ -302,6 +302,20 @@ SmStatus run_sm_api(SmBoolean bDoGraphics)
       smos_WriteBuffer(_T("\n\n******************** End TestSmTaperExtrude NOT successful ************\n"));
   }
 
+  MYPRINTF(_T("\n\n******************** Start TestSmTaperExtrudeSinglePolyline ************\n"));
+
+  stat = TestSmTaperExtrudeSinglePolyline();
+  iCnt++;
+
+  if (stat == SM_SUCCESS) {
+      nSuccessFul++;
+      smos_WriteBuffer(_T("\n\n******************** End TestSmTaperExtrudeSinglePolyline Successful ************\n"));
+  }
+  else {
+      nFailed++;
+      smos_WriteBuffer(_T("\n\n******************** End TestSmTaperExtrudeSinglePolyline NOT successful ************\n"));
+  }
+
   MYPRINTF(_T("\n\n******************** Start TestSmNonManifoldSweep ************\n"));
 
   stat = TestSmNonManifoldSweep();

@@ -35,13 +35,13 @@ class SmCurve;
 SMAPI_EXPORT SmApiStatus SmApiCreateLineSegment(
     const SmPoint3d& crStartPt,           ///< [in ]: Start Point                                               <br>
     const SmPoint3d& crEndPt,             ///< [in ]: End Point                                                 <br>
-    SmLine*&  rpResult                   ///< [out]: Resulting SmLine                                          <br>
+    SmLine*&  rpResult                    ///< [out]: Resulting SmLine                                          <br>
 );                                       
                                          
 SMAPI_EXPORT SmApiStatus SmApiCreateLine(                                        
     const SmPoint3d& crStartPt,                 ///< [in ]: Start Point                                                <br>
     const SmVector3d& crDirection,              ///< [in ]: Direction vector                                           <br>
-    SmLine*&  rpResult                   ///< [out]: Resulting SmLine                                           <br>
+    SmLine*&  rpResult                          ///< [out]: Resulting SmLine                                           <br>
 );                                      
                                         
 /// Center coordinates and radius must be valid doubles in [-1e18, 1e18]
@@ -54,7 +54,7 @@ SMAPI_EXPORT SmApiStatus SmApiCreateLine(
 SMAPI_EXPORT SmApiStatus SmApiCreateCircle(                                       
     const SmPoint3d& crCenterPt,          ///< [in ]: Start Point                                                 <br>
     double dRadius,                       ///< [in ]: Radius                                                      <br>
-    SmBSplineCurve*&  rpResult           ///< [out]: Resulting SmBSplineCurve                                    <br>
+    SmBSplineCurve*&  rpResult            ///< [out]: Resulting SmBSplineCurve                                    <br>
 );
 
 /// Center coordinates and radius must be valid doubles in [-1e18, 1e18]
@@ -67,22 +67,22 @@ SMAPI_EXPORT SmApiStatus SmApiCreateCircle(
 SMAPI_EXPORT SmApiStatus SmApiCreateCircle( 
     const SmPoint3d& crCenterPt,          ///< [in ]: Start Point                                                 <br>
     double dRadius,                       ///< [in ]: Radius                                                      <br>
-    SmCircle*&  rpResult                 ///< [out]: Resulting SmCircle                                          <br>
+    SmCircle*&  rpResult                  ///< [out]: Resulting SmCircle                                          <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCreateEllipse( 
-    const SmPoint3d& crOrigin,                   ///< [in ]: Origin of the ellipse                                         <br>
+    const SmPoint3d& crOrigin,             ///< [in ]: Origin of the ellipse                                         <br>
     double dRadius1,                       ///< [in ]: Dist from origin to ellipse circumference in XAxis direction  <br>
     double dRadius2,                       ///< [in ]: Dist from origin to ellipse circumference in YAxis direction  <br>
-    SmEllipse*&  rpResult                 ///< [out]: Resulting SmEllipse                                           <br>
+    SmEllipse*&  rpResult                  ///< [out]: Resulting SmEllipse                                           <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCreateArc( 
-    const SmPoint3d& crCenterPt,                 ///< [in ]: Start Point                                               <br>
+    const SmPoint3d& crCenterPt,           ///< [in ]: Start Point                                               <br>
     double dRadius,                        ///< [in ]: Radius                                                    <br>
     double dStartAngleDeg,                 ///< [in ]: Start Angle in Degrees                                    <br>
     double dEndAngleDeg,                   ///< [in ]: End Angle in Degrees                                      <br>
-    SmBSplineCurve*& rpResult             ///< [out]: Resulting SmBSplineCurve                                  <br>
+    SmBSplineCurve*& rpResult              ///< [out]: Resulting SmBSplineCurve                                  <br>
 );
 
 /// Every input is validated against a finite domain before the fitter runs; any
@@ -95,54 +95,54 @@ SMAPI_EXPORT SmApiStatus SmApiCreateArc(
 /// SM_ERR_NOT_WITHIN_TOLERANCE) and such paths may be rejected by SmApiCreatePipeSweep.
 /// Prefer dNumTurns >= 1 for a reliable sweep path.
 SMAPI_EXPORT SmApiStatus SmApiCreateHelix( 
-    const SmPoint3d& crOrigin,                   ///< [in ]: Base point (finite); helix runs along +Z over [Z, Z+dHeight] <br>
-    double dHeight,                        ///< [in ]: Axial length along +Z. Range [1e-7, 1e18]                 <br>
-    double dRadiusStart,                   ///< [in ]: Radius at the base. Range [1e-7, 1e18] (zero rejected)    <br>
+    const SmPoint3d& crOrigin,             ///< [in ]: Base point (finite); helix runs along +Z over [Z, Z+dHeight] <br>
+    double dHeight,                        ///< [in ]: Axial length along +Z. Range [1e-7, 1e18]                    <br>
+    double dRadiusStart,                   ///< [in ]: Radius at the base. Range [1e-7, 1e18] (zero rejected)       <br>
     double dRadiusEnd,                     ///< [in ]: Radius at the top; != start gives a cone. Range [1e-7, 1e18] <br>
     double dNumTurns,                      ///< [in ]: 360-degree turns over the height (fractions OK). Range [1e-7, 124.25] <br>
-    SmBoolean bRightHanded,                ///< [in ]: TRUE = right handed, FALSE = left handed                  <br>
+    SmBoolean bRightHanded,                ///< [in ]: TRUE = right handed, FALSE = left handed                     <br>
     double dTolerance,                     ///< [in ]: Max deviation of the B-spline fit from the true helix. Range [1e-6, 1e18] <br>
-    SmBSplineCurve*& rpResult             ///< [out]: Resulting SmBSplineCurve; set to NULL and only valid when  <br>
-                                          ///<      : the returned SmApiStatus is SM_SUCCESS                    <br>
+    SmBSplineCurve*& rpResult              ///< [out]: Resulting SmBSplineCurve; set to NULL and only valid when    <br>
+                                           ///<      : the returned SmApiStatus is SM_SUCCESS                       <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCreateRectangle( 
-    const SmPoint3d& crCenterPt,                 ///< [in ]: Center Point                                               <br>
+    const SmPoint3d& crCenterPt,           ///< [in ]: Center Point                                                           <br>
     double dLength,                        ///< [in ]: Length along X axis                                                    <br>
-    double dWidth,                         ///< [in ]: Width along Y axis                                    <br>
-    SmTArray<SmBSplineCurve*>& rpResult   ///< [out]: Resulting SmBSplineCurve                                  <br>
+    double dWidth,                         ///< [in ]: Width along Y axis                                                     <br>
+    SmTArray<SmBSplineCurve*>& rpResult    ///< [out]: Resulting SmBSplineCurve                                               <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCreateRegularPolygon( 
-    const SmPoint3d& crCenterPt,                 ///< [in ]: Center Point                                               <br>
+    const SmPoint3d& crCenterPt,           ///< [in ]: Center Point                                                                       <br>
     ULONG nSides,                          ///< [in ]:
     double dRadius,                        ///< [in ]: Radius of circumscribed  circle                                                    <br>
-    SmTArray<SmBSplineCurve*>& rpResult   ///< [out]: Resulting SmBSplineCurve                                  <br>
+    SmTArray<SmBSplineCurve*>& rpResult    ///< [out]: Resulting SmBSplineCurve                                                           <br>
 );
 
 /// Requires at least 4 points (cubic); fewer returns SM_ERR_INVALID_INPUT.
 SMAPI_EXPORT SmApiStatus SmApiCreateCurve( 
     const SmTArray<SmPoint3d>& crPoints,         ///< [in ]: Points                                                     <br>
-    SmBSplineCurve*&  rpResult            ///< [out]: Resulting SmBSplineCurve                                   <br>
+    SmBSplineCurve*&  rpResult                   ///< [out]: Resulting SmBSplineCurve                                   <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCreateCanonicalCurve(
-    const SmTArray<SmPoint3d>& crPoints,    ///< [in ]: Points                                                       <br>
-    const SmTArray<double>& crKnots,        ///< [in ]: Knots                                                        <br>
+    const SmTArray<SmPoint3d>& crPoints,         ///< [in ]: Points                                                       <br>
+    const SmTArray<double>& crKnots,             ///< [in ]: Knots                                                        <br>
     const SmTArray<ULONG>& crKnotMultiplicities, ///< [in ]: Knots multiplicities of the end knots must be lDegree+1 and  <br>
-                                            ///<      : and internal multiplicities must be lDegree or less.         <br>
-    const SmTArray<double>* crWeights,      ///< [in ]: Weights - optional                                           <br>
-    ULONG lDegree,                          ///< [in ]: Degree                                                       <br>
-    SmBSplineCurveForm eBSplineCurveForm,   ///< [in ]: SM_CF_POLYLINE_FORM,  SM_CF_PARABOLIC_ARC,                   <br>
-                                            ///<      : SM_CF_CIRCULAR_ARC,   SM_CF_HYPERBOLIC_ARC,                  <br>
-                                            ///<      : SM_CF_ELLIPTIC_ARC,   SM_CF_UNSPECIFIED,                     <br>
-                                            ///<      : SM_CF_HELICAL_ARC                                            <br>
-    SmBSplineCurve*&  rpResult             ///< [out]: Resulting SmBSplineCurve                                     <br>
+                                                 ///<      : and internal multiplicities must be lDegree or less.         <br>
+    const SmTArray<double>* crWeights,           ///< [in ]: Weights - optional                                           <br>
+    ULONG lDegree,                               ///< [in ]: Degree                                                       <br>
+    SmBSplineCurveForm eBSplineCurveForm,        ///< [in ]: SM_CF_POLYLINE_FORM,  SM_CF_PARABOLIC_ARC,                   <br>
+                                                 ///<      : SM_CF_CIRCULAR_ARC,   SM_CF_HYPERBOLIC_ARC,                  <br>
+                                                 ///<      : SM_CF_ELLIPTIC_ARC,   SM_CF_UNSPECIFIED,                     <br>
+                                                 ///<      : SM_CF_HELICAL_ARC                                            <br>
+    SmBSplineCurve*&  rpResult                   ///< [out]: Resulting SmBSplineCurve                                     <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCreateCurveApproxPoints( 
     const SmTArray<SmPoint3d>& crPoints,          ///< [in ]: Points                                                       <br>
-    SmCurve*&  rpResult                    ///< [out]: Resulting SmCurve                                            <br>
+    SmCurve*&  rpResult                           ///< [out]: Resulting SmCurve                                            <br>
 );
 
 /// Requires at least 4 finite points (degree-3 fit). Fewer points or any
@@ -154,22 +154,22 @@ SMAPI_EXPORT SmApiStatus SmApiCreateCurveApproxPoints(
 /// ignores spacing and tolerates duplicates. rpResult is only valid on
 /// SM_SUCCESS.
 SMAPI_EXPORT SmApiStatus SmApiCreateCurveInterpPoints( 
-    const SmTArray<SmPoint3d>& crPoints,          ///< [in ]: Points: >= 4, all finite; distinct if distance-based        <br>
-    SmCurve*&  rpResult,                    ///< [out]: Resulting SmCurve                                           <br>
-    SmCurveParameterizationType eParameterization = SM_CP_UNIFORM  ///< [in ]: Knot parameterization of the fit    <br>
+    const SmTArray<SmPoint3d>& crPoints,                           ///< [in ]: Points: >= 4, all finite; distinct if distance-based        <br>
+    SmCurve*&  rpResult,                                           ///< [out]: Resulting SmCurve                                           <br>
+    SmCurveParameterizationType eParameterization = SM_CP_UNIFORM  ///< [in ]: Knot parameterization of the fit                            <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiOffsetCurve( 
     SmBSplineCurve* pCurveToOffset,         ///< [in ]: Curve to offset, in its own plane; a straight curve        <br>
-                                            ///<      : is offset in the XY plane (normal 0,0,1), or in the XZ      <br>
+                                            ///<      : is offset in the XY plane (normal 0,0,1), or in the XZ     <br>
                                             ///<      : plane (normal 0,1,0) if it is parallel to Z                <br>
     double dOffsetDistance,                 ///< [in ]: Distance of offset ( positive to right of input curve      <br>
                                             ///<      :                      negative to left of input curve )     <br>
-    SmBSplineCurve*&  rpResult             ///< [out]: Resulting SmBSplineCurve                                   <br>
+    SmBSplineCurve*&  rpResult              ///< [out]: Resulting SmBSplineCurve                                   <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiEvaluateCurve( 
-    const SmCurve* pCurve,                        ///< [in ]: Curve to evaluate                                           <br>
+    const SmCurve* pCurve,                  ///< [in ]: Curve to evaluate                                           <br>
     double dParameter,                      ///< [in ]: Parameter at which to evaluate                              <br>
     SmVector3d*& crPoint,                   ///< [out]: Opt - Resulting Point at this parameter                     <br>
     SmVector3d*& crDeriv1,                  ///< [out]: Opt - First Derivative (tangent) at this parameter          <br>
@@ -179,7 +179,7 @@ SMAPI_EXPORT SmApiStatus SmApiEvaluateCurve(
 /// Returns SM_ERR_INVALID_INPUT for a NULL curve or a parameter outside its
 /// natural interval (including NaN); otherwise returns the kernel status.
 SMAPI_EXPORT SmApiStatus SmApiEvaluateContinuity( 
-    const SmCurve* pCurve,                        ///< [in ]: Curve to evaluate                                           <br>
+    const SmCurve* pCurve,                  ///< [in ]: Curve to evaluate                                           <br>
     double dParameter,                      ///< [in ]: Parameter at which to evaluate                              <br>
     SmContinuityType& crType                ///< [out]: Continuity at this parameter; valid on success              <br>
 );
@@ -189,31 +189,31 @@ SMAPI_EXPORT SmApiStatus SmApiEvaluateContinuity(
 SMAPI_EXPORT SmApiStatus SmApiProjectCurve( 
     const SmBSplineCurve* pCurve,                  ///< [in ]: Curve to drop                                              <br>
     const SmSurface* pSurface,                     ///< [in ]: Surface                                                    <br>
-    SmTArray<SmBSplineCurve*>* pOptCurves2d, ///< [out]: Resulting uv curves on surface                             <br>
-    SmTArray<SmBSplineCurve*>* pOptCurves3d ///< [out]: Resulting 3d curves on surface                             <br>
+    SmTArray<SmBSplineCurve*>* pOptCurves2d,       ///< [out]: Resulting uv curves on surface                             <br>
+    SmTArray<SmBSplineCurve*>* pOptCurves3d        ///< [out]: Resulting 3d curves on surface                             <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiDropCurveToSrf( 
     SmBSplineCurve* pCurve,                  ///< [in ]: Curve to drop                                              <br>
     SmSurface* pSurface,                     ///< [in ]: Surface                                                    <br>
     SmTArray<SmBSplineCurve*>* pOptCurves2d, ///< [out]: Resulting uv curves on surface (NULL to ignore)            <br>
-    SmTArray<SmBSplineCurve*>* pOptCurves3d ///< [out]: Resulting 3d curves on surface (NULL to ignore);          <br>
-                                            ///<        outputs are appended to only on success                  <br>
+    SmTArray<SmBSplineCurve*>* pOptCurves3d  ///< [out]: Resulting 3d curves on surface (NULL to ignore);           <br>
+                                             ///<        outputs are appended to only on success                    <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiLiftUVCurveFromSrf( 
     const SmBSplineCurve* pUVCurve,                ///< [in ]: UV curve to lift                                           <br>
     const SmSurface* pSurface,                     ///< [in ]: Surface                                                    <br>
-    SmTArray<SmBSplineCurve*>* pCurves3d    ///< [out]: Resulting 3d curves on surface                             <br>
+    SmTArray<SmBSplineCurve*>* pCurves3d           ///< [out]: Resulting 3d curves on surface                             <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiMakeCurvesCompatible(
     SmTArray<SmBSplineCurve*>& pCurves      ///< [in/out]: NURBS curves; modified in place, possibly only partly  <br>
-                                            ///<          on failure                                            <br>
+                                            ///<          on failure                                              <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiOrderCurves(
-    SmTArray<SmBSplineCurve*>& pCurves      ///< [in/out]: Curves; on success reordered in place into loop       <br>
+    SmTArray<SmBSplineCurve*>& pCurves      ///< [in/out]: Curves; on success reordered in place into loop     <br>
                                             ///<          sequence. Curves are not reversed, and per-curve     <br>
                                             ///<          orientation and loop boundaries are not reported,    <br>
                                             ///<          so consecutive curves need not meet head to tail.    <br>
@@ -227,7 +227,7 @@ SMAPI_EXPORT SmApiStatus SmApiRemoveCurveKnots(
 
 SMAPI_EXPORT SmApiStatus SmApiConvertToLinesAndArcs( 
     SmBSplineCurve* pCurve,                  ///< [in ]: Curve to convert; must not be degenerate                     <br>
-    SmTArray<SmBSplineCurve*>& pLinesAndArcs ///< [out]: Resulting pieces (array is reset first); a line, an arc,   <br>
+    SmTArray<SmBSplineCurve*>& pLinesAndArcs ///< [out]: Resulting pieces (array is reset first); a line, an arc,     <br>
                                              ///<        or a curve smaller than the 0.001 fit tolerance is returned  <br>
                                              ///<        as a copy of itself                                          <br>
 );

@@ -4,13 +4,13 @@
 # Sweep Operations
 
 **Source:** `source/SM_API/inc/SmApiBrep.h`
-**Python:** `_omni_solid.linear_sweep`, `rotational_sweep`, `draft_sweep`, `pipe_sweep`, `taper_extrude`, `sweep_along_planar_path`, `linear_sweep_with_repetitions`, `rotational_sweep_with_repetitions`, `curve_sweep`, `curve_sweep_from_faces`, `curve_sweep_from_edges`, `non_manifold_linear_sweep`, `non_manifold_rotational_sweep`
+**Python:** [`_omni_solid`](../docs/OVERVIEW.md#what-it-is)`.linear_sweep`, `rotational_sweep`, `draft_sweep`, `pipe_sweep`, `taper_extrude`, `sweep_along_planar_path`, `linear_sweep_with_repetitions`, `rotational_sweep_with_repetitions`, `curve_sweep`, `curve_sweep_from_faces`, `curve_sweep_from_edges`, `non_manifold_linear_sweep`, `non_manifold_rotational_sweep`
 
 ## Overview
 
 Sweeps create solid bodies by moving a 2D profile through space. They are the primary way to create shapes that aren't simple primitives. The profile is typically a set of curves (circle, rectangle, spline) and the sweep path can be linear, rotational, or along an arbitrary curve.
 
-All sweep functions produce `SmBrep` objects with exact NURBS geometry. The resulting surfaces inherit the mathematical properties of the profile curves and sweep motion.
+All sweep functions produce [`SmBrep`](../docs/OVERVIEW.md#brep-boundary-representation) objects with exact [NURBS](../docs/OVERVIEW.md#nurbs-geometry) geometry. The resulting surfaces inherit the mathematical properties of the profile curves and sweep motion.
 
 ## Operations
 
@@ -31,6 +31,8 @@ Extrude curves along a direction vector to create a solid.
 - The result Brep uses the default tolerance; it cannot be set.
 
 ```python
+import usd_brep as sm
+
 circ = sm.create_circle((0, 0, 0), 5.0)
 tube = sm.linear_sweep([circ], direction=(0, 0, 1), distance=20.0, cap_ends=True)
 ```
@@ -53,6 +55,8 @@ Revolve curves around an axis to create a solid of revolution.
 - The profile should be on one side of the axis. Distance from axis becomes the radius at that point.
 
 ```python
+import usd_brep as sm
+
 # Create a simple profile line and revolve to make a cylinder
 line = sm.create_line_segment((5, 0, 0), (5, 0, 10))
 cyl = sm.rotational_sweep([line], base_point=(0, 0, 0), axis=(0, 0, 1),
@@ -82,6 +86,8 @@ Extrude curves with a draft angle (taper). Creates walls that angle inward or ou
 - `cap_ends` is a `CapEnds` enum. `BOTH` (default) caps both ends, `START` caps only the original profile end, `END` caps only the drafted (offset) end, `NONE` leaves it open.
 
 ```python
+import usd_brep as sm
+
 circ = sm.create_circle((0, 0, 0), 5.0)
 tapered = sm.draft_sweep([circ], height=10.0, angle_deg=5.0,
                           fillet_corners=False, cap_ends=sm.CapEnds.BOTH)
@@ -102,6 +108,8 @@ Sweep a circular cross-section along a path curve to create a pipe/tube.
 - For variable-radius pipes, use the C API `SmApiCreateCurveSweep` with scale curves.
 
 ```python
+import usd_brep as sm
+
 path_pts = [(0, 0, 0), (5, 5, 0), (10, 0, 5), (15, 5, 5)]
 path = sm.create_curve(path_pts)
 pipe = sm.pipe_sweep(path, radius=1.0, cap_ends=True)
@@ -124,6 +132,8 @@ Extrude coplanar curves with draft angle and optional fillet corners. Similar to
 - `cap_ends` is the same `CapEnds` enum used by `draft_sweep`; `START` is the profile end, `END` is the drafted end.
 
 ```python
+import usd_brep as sm
+
 circ = sm.create_circle((0, 0, 0), 5.0)
 r = sm.taper_extrude([circ], height=10.0, draft_angle_deg=80.0,
                      cap_ends=sm.CapEnds.BOTH)
@@ -169,7 +179,7 @@ individually:
 
 Every entry must be live topology owned by `brep_to_sweep`. A `None` entry
 raises `ValueError`; a handle belonging to another Brep is rejected by
-`SM_API`, because sweeping it mutates `brep_to_sweep` with foreign topology.
+[`SM_API`](../docs/OVERVIEW.md#what-it-is), because sweeping it mutates `brep_to_sweep` with foreign topology.
 
 `region_brep=None` sweeps into `brep_to_sweep`'s own infinite region, which is
 what the C++ and Python signatures have always documented.
@@ -209,6 +219,12 @@ transition that cannot be assembled may fail. When SM_API reports a failure,
 its result is null. A completed manifold boundary with solid intent is
 classified from the infinite void region inward instead of being returned as
 an all-void, zero-volume body.
+
+Path curves are used in the given order and direction. Each curve must start
+where the previous one ends (within `SM_ZONE_TOL_3D`); otherwise the call fails
+with `SM_ERR_INVALID_INPUT`. `create_arc` always runs counter-clockwise, so an
+arc at a corner where the path turns clockwise runs backwards; traverse the
+path the other way instead.
 
 Tangent-discontinuous path joins use sharp, mitered transitions. This API does
 not insert rounded transition faces or expose a corner-transition selector.

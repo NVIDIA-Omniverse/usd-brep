@@ -425,8 +425,8 @@ SmStatus SmPointSet3d::SetUpCentroid()
   // to prevent adding very small numbers to very large one when m_lSize is large
   // get the accumulated average in blocks
 
-  // for every block - first the extras, then blocks of lBlockSize
-  for(ii=0,idx=0,jCnt=lExtras;ii<iters;ii++,jCnt=lBlockSize)
+  // for every block - first the extras (a full block when there are none), then blocks of lBlockSize
+  for(ii=0,idx=0,jCnt=(lExtras == 0 ? lBlockSize : lExtras);ii<iters;ii++,jCnt=lBlockSize)
     {
       SmPoint3d sBlockSum(0,0,0) ;
 

@@ -29,6 +29,7 @@ PURPOSE:
 #include <SmPlane.h>
 #include <SmSolutionArray.h>
 #include <cstdio>
+#include <limits>
 
 #include "SM_API_test.h"
 
@@ -237,6 +238,18 @@ SmStatus TestSmInvalidInputCodes()
     expect(SmApiIntersectBreps(NULL, NULL, sCurves, NULL), "SmApiIntersectBreps");
     expect(SmApiPolyBrepCopy(NULL, pPolyBrep), "SmApiPolyBrepCopy");
     expect(SmApiGetFaces(NULL, sFaces), "SmApiGetFaces");
+    SmTArray<SmVertex*> sVertices;
+    SmTArray<SmOrientType> sOrients;
+    SmVertex *pStart = NULL, *pEnd = NULL;
+    expect(SmApiGetVertices(NULL, sVertices), "SmApiGetVertices");
+    expect(SmApiFaceGetEdges(NULL, sEdges), "SmApiFaceGetEdges");
+    expect(SmApiFaceGetVertices(NULL, sVertices), "SmApiFaceGetVertices");
+    expect(SmApiEdgeGetFaces(NULL, sFaces), "SmApiEdgeGetFaces");
+    expect(SmApiEdgeGetVertices(NULL, pStart, pEnd), "SmApiEdgeGetVertices");
+    expect(SmApiVertexGetEdges(NULL, sEdges), "SmApiVertexGetEdges");
+    expect(SmApiVertexGetFaces(NULL, sFaces), "SmApiVertexGetFaces");
+    expect(SmApiEdgeGetLoopEdges(NULL, NULL, sEdges), "SmApiEdgeGetLoopEdges");
+    expect(SmApiEdgeGetTangentEdgeString(NULL, 1.0, sEdges, sOrients), "SmApiEdgeGetTangentEdgeString");
     expect(SmApiBrepBoundingBox(NULL, TRUE, sPoint, sOther), "SmApiBrepBoundingBox");
     expect(SmApiBrepClosestPoint(NULL, sPoint, sOther, dDistance), "SmApiBrepClosestPoint");
     expect(SmApiEdgeTangent(NULL, 0.0, sTangent), "SmApiEdgeTangent");
@@ -247,12 +260,32 @@ SmStatus TestSmInvalidInputCodes()
     expect(SmApiMakeCurvesCompatible(sNoCurves), "SmApiMakeCurvesCompatible");
     expect(SmApiOrderCurves(sNoCurves), "SmApiOrderCurves");
     expect(SmApiCreateSkin(sNoCurves, pSurface), "SmApiCreateSkin");
+    expect(SmApiCreateDraftSweep(sCurves, 1.0, 5.0, FALSE, 3, pBrep), "SmApiCreateDraftSweep empty profile");
+    if (pBrep != NULL)
+        result = SM_ERR;
+
+    SmTArray<SmFace*> sNewFaces;
+    expect(SmApiCreateSkinFromFaces(sFaces, 1, sNewFaces, pBrep), "SmApiCreateSkinFromFaces empty list");
+    if (pBrep != NULL || sNewFaces.GetSize() != 0)
+        result = SM_ERR;
+    sFaces.Add(NULL);
+    expect(SmApiCreateSkinFromFaces(sFaces, 1, sNewFaces, pBrep), "SmApiCreateSkinFromFaces NULL face");
+    if (pBrep != NULL || sNewFaces.GetSize() != 0)
+        result = SM_ERR;
+    sFaces.ReSet();
     expect(SmApiCreatePyramid(sOrigin, 0.0, 1.0, pBrep), "SmApiCreatePyramid");
     SmTArray<SmPoint3d> sThreePoints;
     sThreePoints.Add(SmPoint3d(0, 0, 0));
     sThreePoints.Add(SmPoint3d(1, 0, 0));
     sThreePoints.Add(SmPoint3d(0, 1, 0));
     expect(SmApiCreateSurface(sThreePoints, 2, 2, pSurface), "SmApiCreateSurface");
+
+    // Infinite, zero and negative torus radii
+    const double dInf = std::numeric_limits<double>::infinity();
+    expect(SmApiCreateTorus(sOrigin, dInf, 1.0, pBrep), "SmApiCreateTorus infinite radius");
+    expect(SmApiCreateTorus(sOrigin, 1.0, dInf, pSurface), "SmApiCreateTorus surface infinite radius");
+    expect(SmApiCreateTorus(sOrigin, 10.0, 0.0, pSurface), "SmApiCreateTorus surface zero radius");
+    expect(SmApiCreateTorus(sOrigin, -5.0, 1.0, pBrep), "SmApiCreateTorus negative radius");
 
     // A zero-length rotation axis
     SmBrep* pBox = NULL;

@@ -222,11 +222,11 @@ SmStatus SmSurfOfRevolution::RebuildPolarConverter()
                                  m_bSwapUV ? sNurbMinUV.x : sNurbMinUV.y,
                                  0.0,
                                  pSweepIsoCurve) ;
-  SM_ASSERT(sRtn == SM_SUCCESS) ;
-  SmBoolean bIsoDegenerate = pSweepIsoCurve->IsDegenerate() ;
+  SM_ASSERT(sRtn == SM_SUCCESS);
   sClean.SetObj( pSweepIsoCurve );
+  SmBoolean bIsoDegenerate = pSweepIsoCurve ? pSweepIsoCurve->IsDegenerate() : TRUE;
 
-  if ( bIsoDegenerate )
+  if ( bIsoDegenerate || sRtn != SM_SUCCESS)
   {
       // rebuild the IsoCurve - remember to delete the unused degenerate one
       if(pSweepIsoCurve) { delete pSweepIsoCurve ; pSweepIsoCurve = NULL ; }
@@ -242,14 +242,14 @@ SmStatus SmSurfOfRevolution::RebuildPolarConverter()
                                       m_bSwapUV ? sNurbMidUV.x : sNurbMidUV.y,
                                       0.0,
                                       pSweepIsoCurve) ;
-      bIsoDegenerate = pSweepIsoCurve->IsDegenerate() ;
       sClean.SetObj( pSweepIsoCurve );
+      SER(sRtn);
+      NER(pSweepIsoCurve);
+      bIsoDegenerate = pSweepIsoCurve->IsDegenerate() ;
   }
-  SM_ASSERT(sRtn == SM_SUCCESS);
 
   // update PolarConverter
-  if(   sRtn == SM_SUCCESS
-     && !bIsoDegenerate)
+  if(!bIsoDegenerate)
     {
       // Build the Surfs PolarConverter for rotation angle based on the pSweepIsoCurve
       sClean.Clear();
@@ -301,6 +301,11 @@ SmStatus SmSurfOfRevolution::AdjustSTEPUVDomain
   (const SmExtent2d & crNewSTEPUVDomain)  // in : new desired domain in degrees
                                           //      range: [0_to_360, range along gen curve]
 {
+  // Reject reversed intervals before changing the surface or its generator.
+  if(   !(crNewSTEPUVDomain.GetMin().x <= crNewSTEPUVDomain.GetMax().x)
+     || !(crNewSTEPUVDomain.GetMin().y <= crNewSTEPUVDomain.GetMax().y))
+    { SER_MSG(SM_ERR_INVALID_INPUT, _T("STEP domain minima must not exceed their maxima")); }
+
 #ifdef SM_DEBUG_CODE
 SmBoolean bDebugMe = FALSE ;
   if(bDebugMe)
@@ -320,39 +325,45 @@ SmBoolean bDebugMe = FALSE ;
 #endif // SM_DEBUG_CODE
 
   // no work - input domain = current domain
-  if(   crNewSTEPUVDomain.IsContainedBy( m_vAnalUVDomain, SM_EFF_ZERO )
+  if(   HavePolarConversion()
+     && crNewSTEPUVDomain.IsContainedBy( m_vAnalUVDomain, SM_EFF_ZERO )
      && m_vAnalUVDomain.IsContainedBy( crNewSTEPUVDomain, SM_EFF_ZERO ))
     { return SM_SUCCESS; }
 
-  // set surface analytic domain
-  m_vAnalUVDomain = crNewSTEPUVDomain;
-
-  // set GenCurve analytic domain from V part of new surface domain
-  SER( m_pGenCurve->AdjustSTEPInterval( m_vAnalUVDomain.GetVInterval() ));
+  Notify(SM_NO_PRE_EDIT, this, SM_NO_GET_OWNER(this), NULL);
 
   // SmSurfOfExtrusion parameterization rules
   // The GenCurve parameterization must match the Surface Domain Intervals as
-  //    Rule 1. GenCurve AnalInterval == Surface AnalVInterval   (no changes)
-  //    Rule 2. GenCurve NURBInterval == m_bSwapUV ? Surface->NURBUInterval : Surface->NURBVInterval (needs update)
-  //    Rule 3. GenCurve KnotVector   == m_bSwapUV ? Surface->NURBUKnot : Surface->NURBVKnot  (no changes)
+  //    Rule 1. GenCurve AnalInterval == Surface AnalVInterval                                       (AdjustSTEPInterval)
+  //    Rule 2. GenCurve NURBInterval == m_bSwapUV ? Surface->NURBUInterval : Surface->NURBVInterval (EditParameterization)
+  //    Rule 3. GenCurve KnotVector   == m_bSwapUV ? Surface->NURBUKnot : Surface->NURBVKnot         (EditParameterization)
   //
   // When PolarConverter has a PolarCurve, the PolarCurve parameterization must match the Surface Domain Intervals as
-  //    Rule 4. PolarCurve AnalInterval == Surface AnalUInterval (no changes)
-  //    Rule 5. PolarCurve NURBInterval == m_bSwapUV ? Surface->NURBVInterval : Surface->NURBUInterval (needs update)
-  //    Rule 6. PolarCurve KnotVector   == m_bSwapUV ? Surface->NURBVKnot : Surface->NURBUKnot (no changes)
+  //    Rule 4. PolarCurve AnalInterval == Surface AnalUInterval                                       (MakeNurb)
+  //    Rule 5. PolarCurve NURBInterval == m_bSwapUV ? Surface->NURBVInterval : Surface->NURBUInterval (MakeNurb)
+  //    Rule 6. PolarCurve KnotVector   == m_bSwapUV ? Surface->NURBVKnot : Surface->NURBUKnot         (MakeNurb)
 
-  // build Nurb domain from Analytic domain
-  SmExtent2d sNurbDomain = crNewSTEPUVDomain ; 
-  if(m_bSwapUV)
-    { sNurbDomain.Transpose() ; }
+  // set GenCurve analytic domain from V part of new surface domain
+  SmStatus sStatus = m_pGenCurve->AdjustSTEPInterval( crNewSTEPUVDomain.GetVInterval());
+  if (sStatus != SM_SUCCESS)
+    { 
+      Notify(SM_NO_POST_EDIT, this, SM_NO_GET_OWNER(this), NULL);
+      return sStatus;
+    }
 
-  // set Surface and GenCurve nurb domain and enforce rules 2 and 5 assuming input GenCurve/Surf and PolarCurve/Surf knot vector compatibility
-  // note: We reparameterize only to initialize the intervals and domain values so that MakeNurb() will build
-  //       new Nurb structures trimmed and scaled to the input UVDomains
-  Reparameterize(sNurbDomain) ; 
+  // set GenCurve NURBS domain from V part of new surface domain
+  sStatus = m_pGenCurve->EditParameterization(crNewSTEPUVDomain.GetVInterval());
+  if ( sStatus != SM_SUCCESS)
+    { 
+      Notify(SM_NO_POST_EDIT, this, SM_NO_GET_OWNER(this), NULL);
+      return sStatus ;
+    }
 
-  // rebuild the associated m_pNurb and PolarConverter
-  SER( MakeNurb() );
+  m_vAnalUVDomain = crNewSTEPUVDomain;
+  m_vPolarConverter.SetPolarConversionPossible(FALSE);
+  sStatus = MakeNurb();
+
+  Notify(SM_NO_POST_EDIT, this, SM_NO_GET_OWNER(this), NULL);
 
 #ifdef SM_DEBUG_CODE
   // draw
@@ -373,7 +384,7 @@ SmBoolean bDebugMe = FALSE ;
 #endif // SM_DEBUG_CODE
 
   // all done
-  return SM_SUCCESS;
+  return sStatus ;
 
 } // end SmSurfOfRevolution::AdjustSTEPUVDomain
 
@@ -393,6 +404,62 @@ SmStatus SmSurfOfRevolution::Copy
   return SM_SUCCESS;
 
 } // end SmSurfOfRevolution::Copy
+
+/*******************************************************************//**
+PURPOSE: Mirror a SurfOfRevolution without changing its concrete type or NURBS parameters.
+
+NOTES: Reflecting X/Y reverses the axis, which keeps the sweep CCW at the same U.
+    The generic generator keeps its own parameterization.
+***********************************************************************/
+SmStatus SmSurfOfRevolution::CreateMirrorSurface
+  (const SmContext        & crContext,       // in : context for the new surface
+   const SmAxis2Placement & crMirrorPlane,   // in : mirror plane
+   SmSurface             *& rpMirrorSurface) // out: new surface, same type as this
+  const
+{
+  rpMirrorSurface = NULL;
+  SmSurface *pCopy = NULL;
+  SER(Copy(crContext, pCopy));
+  NER(pCopy);
+  SmObjDelete         sCleanup(pCopy);
+  SmSurfOfRevolution *pMirror = (SmSurfOfRevolution *)pCopy;
+  SER(pMirror->MirrorRevolutionGeometry(crMirrorPlane));
+  SER(pMirror->RebuildPolarConverter());
+  sCleanup.Clear();
+  rpMirrorSurface = pMirror;
+  return SM_SUCCESS;
+} // end SmSurfOfRevolution::CreateMirrorSurface
+
+/*******************************************************************//**
+PURPOSE: Reflect the shared geometry of a surface of revolution.
+
+NOTES: Derived classes must finish their analytic Z-coordinate changes before
+    rebuilding the sweep converter, whose iso-curve construction is virtual.
+***********************************************************************/
+SmStatus SmSurfOfRevolution::MirrorRevolutionGeometry
+  (const SmAxis2Placement & crMirrorPlane) // in : mirror plane
+{
+  SER(MirrorNurb(crMirrorPlane));
+  NER(m_pGenCurve);
+  SmCurve *pGenerator = NULL;
+  SER(m_pGenCurve->CreateMirrorCurve(*GetContext(), crMirrorPlane, pGenerator));
+  NER(pGenerator);
+  SmObjDelete sCleanup(pGenerator);
+  AERN_MSG(pGenerator->IsKindOf(SmBSplineCurve_TYPE), SM_ERR,
+           _T("Mirrored revolution generator must remain a B-spline curve"));
+  delete m_pGenCurve;
+  m_pGenCurve = (SmBSplineCurve *)pGenerator;
+  m_pGenCurve->SetOwner(this);
+  sCleanup.Clear();
+  // Reflect origin and X/Y; the derived right-handed Z opposes the reflected input Z.
+  SmPoint3d  sOrigin;
+  SmVector3d sXAxis, sYAxis;
+  crMirrorPlane.MirrorPoint(m_vPosition.GetOriginRef(), sOrigin);
+  crMirrorPlane.MirrorVector(m_vPosition.GetXAxisRef(), sXAxis);
+  crMirrorPlane.MirrorVector(m_vPosition.GetYAxisRef(), sYAxis);
+  SER(m_vPosition.SetCanonical(sOrigin, sXAxis, sYAxis));
+  return SM_SUCCESS;
+} // end SmSurfOfRevolution::MirrorRevolutionGeometry
 
 /*******************************************************************//**
 PURPOSE: Reparameterize the NURB domain of a B-Spline Surface
@@ -437,12 +504,15 @@ SmBoolean bDebugMe = FALSE ;
   //    Rule 6. PolarCurve KnotVector   == m_bSwapUV ? Surface->NURBVKnot : Surface->NURBUKnot (no changes)
 
   // Rule 2 :
+  SmStatus sRtn = SM_SUCCESS;
   if(m_pGenCurve)
-    { m_pGenCurve->EditParameterization(m_bSwapUV ? crTrimDomain.GetUInterval() : crTrimDomain.GetVInterval()) ; }
+    { sRtn = m_pGenCurve->EditParameterization(m_bSwapUV ? crTrimDomain.GetUInterval() : crTrimDomain.GetVInterval()); }
 
   // Rule 5 : Set PolarConverter from Nurb midPoint rotation isoParamCurve
   //          pRotationIsoCrv will be an SmCircle because isoParam is coming from SmSurfOfRevolution
-  RebuildPolarConverter() ;
+  SmStatus eStatus = RebuildPolarConverter();
+  if (eStatus != SM_SUCCESS)
+    { sRtn = eStatus; }
 
   // done with modifications
   Notify(SM_NO_POST_EDIT, this, SM_NO_GET_OWNER(this), NULL);
@@ -455,7 +525,7 @@ SmBoolean bDebugMe = FALSE ;
     }
 #endif // SM_DEBUG_CODE
 
-  return SM_SUCCESS;
+  return sRtn;
 
 } // end SmSurfOfRevolution::Reparameterize
 
@@ -1030,7 +1100,7 @@ SmBoolean bDebugMe = FALSE ;
 #endif // SM_DEBUG_CODE
 
   // Set up the Polar conversion - create a sweep isoParametric curve
-  RebuildPolarConverter() ;
+  SER(RebuildPolarConverter());
 
 #ifdef SM_DEBUG_CODE
   if (bDebugMe)

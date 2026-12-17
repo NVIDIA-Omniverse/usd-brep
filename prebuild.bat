@@ -24,7 +24,14 @@ set SCHEMA_OUT=%SCRIPT_DIR%_build\schema\omniSolid\resources
 set SCHEMA_USDA=%SCHEMA_SRC_DIR%\schema.usda
 set GENERATED=%SCHEMA_SRC_DIR%\generatedSchema.usda
 set PYTHON=%SCRIPT_DIR%_build\target-deps\python\python.exe
-set USD_GEN_SCHEMA=%SCRIPT_DIR%_build\target-deps\usd\release\bin\usdGenSchema
+set DEPS_ROOT=%SCRIPT_DIR%_build\target-deps
+set USD_ROOT=%DEPS_ROOT%\usd\release
+REM The stock usd packages install usdGenSchema in bin\; the conan openusd packages
+REM ship the same script only as the pxr.Usd module.
+set USD_GEN_SCHEMA=%USD_ROOT%\bin\usdGenSchema
+if not exist "%USD_GEN_SCHEMA%" set USD_GEN_SCHEMA=%USD_ROOT%\lib\python\pxr\Usd\usdGenSchema.py
+REM The build's Python is externally managed (PEP 668), so jinja2 goes in a folder of its own.
+set JINJA2_DIR=%SCRIPT_DIR%_build\pydeps\jinja2
 
 REM Detect a real edit to schema.usda: a working-tree change vs HEAD (so fresh
 REM checkouts and CI do not regenerate or warn). Fall back to mtime if git is absent.
@@ -48,21 +55,32 @@ if "!IS_GIT!"=="1" (
 if "!NEEDS_REGEN!"=="1" (
     set "HAVE_JINJA=0"
     if exist "%PYTHON%" if exist "%USD_GEN_SCHEMA%" (
+        set "PYTHONPATH=%JINJA2_DIR%;%PYTHONPATH%"
         "%PYTHON%" -c "import jinja2" >nul 2>&1
         if not errorlevel 1 set "HAVE_JINJA=1"
     )
     if "!HAVE_JINJA!"=="1" (
         echo prebuild: schema.usda changed; regenerating omniSolid USD schema in source...
-        set "PYTHONPATH=%SCRIPT_DIR%_build\target-deps\usd\release\lib\python;%PYTHONPATH%"
-        set "PATH=%SCRIPT_DIR%_build\target-deps\usd\release\bin;%SCRIPT_DIR%_build\target-deps\usd\release\lib;%PATH%"
+        set "PYTHONPATH=%USD_ROOT%\lib\python;%JINJA2_DIR%;%PYTHONPATH%"
+        set "PATH=%USD_ROOT%\bin;%USD_ROOT%\lib;%DEPS_ROOT%\onetbb\release\bin;%DEPS_ROOT%\materialx\release\bin;%PATH%"
         "%PYTHON%" "%USD_GEN_SCHEMA%" "%SCHEMA_USDA%" "%SCHEMA_SRC_DIR%"
+        if errorlevel 1 ( goto Error )
+        REM usdGenSchema leaves a space at the end of most lines of plugInfo.json.
+        "%PYTHON%" "%SCRIPT_DIR%tools\scripts\trim_trailing_whitespace.py" "%SCHEMA_SRC_DIR%\plugInfo.json"
         if errorlevel 1 ( goto Error )
         echo prebuild: Schema regeneration complete; remember to commit the updated files in "%SCHEMA_SRC_DIR%"
     ) else (
         echo prebuild: WARNING: schema.usda was edited but the compiled schema could not be regenerated.
-        echo prebuild:          usdGenSchema needs the Python 'jinja2' module. Install it with:
-        echo prebuild:              "%PYTHON%" -m pip install jinja2
-        echo prebuild:          then re-run prebuild. Using the committed compiled schema for now.
+        if not exist "%PYTHON%" (
+            echo prebuild:          The configured Python executable is missing: "%PYTHON%"
+        ) else if not exist "%USD_GEN_SCHEMA%" (
+            echo prebuild:          The OpenUSD package has no usdGenSchema: "%USD_ROOT%"
+        ) else (
+            echo prebuild:          usdGenSchema needs the Python 'jinja2' module. Install it with:
+            echo prebuild:              "%PYTHON%" -m pip install --target "%JINJA2_DIR%" jinja2
+            echo prebuild:          then re-run prebuild.
+        )
+        echo prebuild:          Using the committed compiled schema for now.
     )
 )
 

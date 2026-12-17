@@ -10,6 +10,7 @@
 /*___*/
 
 #include <StdAfx.h>
+#include "SmTypes.h"
 #include <SmSmlibAll.h>
 #include <time.h>
 #include <prog_test.h>
@@ -20,6 +21,331 @@
 #include <SmSTEPSurface.h>
 
 #include <nurbs.h>
+#include <SmAttribute.h>
+#include <SmOffsetSurface.h>
+#include <SmCrvOnSurf.h>
+
+/*******************************************************************//**
+PURPOSE: Check standalone surface mirroring at unchanged NURBS parameters.
+    STEP conversion and iso-curves independently exercise the analytic data.
+***********************************************************************/
+static SmStatus sm_TestSurfaceMirror(SmSurface & rSurface, const SmAxis2Placement & crPlane)
+{
+  const SmContext &crContext = *rSurface.GetContext();
+  SmExtent2d       sDomain   = rSurface.GetNaturalUVDomain();
+  rSurface.AddAttribute(new (crContext) SmLongAttribute(SM_AI_USER_1, 2114));
+  if (rSurface.IsKindOf(SmSurfOfRevolution_TYPE))
+    {
+      ((SmSurfOfRevolution &)rSurface).GetGenCurve()->AddAttribute(
+        new (crContext) SmLongAttribute(SM_AI_USER_1, 2114));
+    }
+  AERN(rSurface.AssertValid(NULL, SM_LEVEL_2), SM_ERR);
+  SmSurface *pMirror = NULL;
+  SER(rSurface.CreateMirrorSurface(crContext, crPlane, pMirror));
+  NER(pMirror);
+  SmObjDelete sCleanup(pMirror);
+  AERN(pMirror->GetType() == rSurface.GetType(), SM_ERR);
+  AERN(pMirror->GetNaturalUVDomain().AreEqual(sDomain), SM_ERR);
+  AERN(pMirror->AssertValid(NULL, SM_LEVEL_2), SM_ERR);
+  SmSurface *pCopy = NULL;
+  SER(pMirror->Copy(crContext, pCopy));
+  NER(pCopy);
+  SmObjDelete sCopyCleanup(pCopy);
+  AERN(pCopy->GetType() == pMirror->GetType(), SM_ERR);
+  AERN(pCopy->AssertValid(NULL, SM_LEVEL_2), SM_ERR);
+  if (pMirror->IsKindOf(SmTorus_TYPE))
+    { AERN(((SmTorus *)pCopy)->GetInsideOut() == ((SmTorus *)pMirror)->GetInsideOut(), SM_ERR); }
+  SmLongAttribute *pAttribute = (SmLongAttribute *)pMirror->FindAttribute(SM_AI_USER_1);
+  AERN(pAttribute && pAttribute->GetValue() == 2114, SM_ERR);
+  if (pMirror->IsKindOf(SmSurfOfRevolution_TYPE))
+    {
+      pAttribute = (SmLongAttribute *)((SmSurfOfRevolution *)pMirror)->GetGenCurve()->FindAttribute(SM_AI_USER_1);
+      AERN(pAttribute && pAttribute->GetValue() == 2114, SM_ERR);
+      // The mirrored generator keeps its degree and knots.
+      const SmBSplineCurve *pGen       = ((const SmSurfOfRevolution &)rSurface).GetGenCurve();
+      const SmBSplineCurve *pMirrorGen = ((SmSurfOfRevolution *)pMirror)->GetGenCurve();
+      SmTArray<double> aKnots, aMirrorKnots;
+      SER(pGen->GetKnotsAll(aKnots));
+      SER(pMirrorGen->GetKnotsAll(aMirrorKnots));
+      AERN(pGen->GetDegree() == pMirrorGen->GetDegree() && aKnots.GetSize() == aMirrorKnots.GetSize(), SM_ERR);
+      for (ULONG ii = 0; ii < aKnots.GetSize(); ii++)
+        { AERN(aKnots[ii] == aMirrorKnots[ii], SM_ERR); }
+    }
+
+  SmSurface *pTwice = NULL;
+  SER(pMirror->CreateMirrorSurface(crContext, crPlane, pTwice));
+  NER(pTwice);
+  SmObjDelete sTwiceCleanup(pTwice);
+  AERN(pTwice->GetType() == rSurface.GetType(), SM_ERR);
+  AERN(pTwice->GetNaturalUVDomain().AreEqual(sDomain), SM_ERR);
+  AERN(pTwice->AssertValid(NULL, SM_LEVEL_2), SM_ERR);
+  for (ULONG ii = 0; ii < 5; ii++)
+    {
+      for (ULONG jj = 0; jj < 5; jj++)
+        {
+          SmPoint2d  sUV = sDomain.Evaluate(0.07 + 0.21 * ii, 0.09 + 0.20 * jj);
+          SmVector3d aBefore[4], aAfter[4]; // Evaluate fills [U+1][V+1] = 4 entries for (1, 1)
+          SmPoint3d  sExpected, sTwice;
+          SER(rSurface.Evaluate(sUV, 1, 1, TRUE, TRUE, TRUE, aBefore));
+          SER(pMirror->Evaluate(sUV, 1, 1, TRUE, TRUE, TRUE, aAfter));
+          crPlane.MirrorPoint(aBefore[0], sExpected);
+          AERN(sExpected.DistanceBetween(aAfter[0]) < 1.0e-8, SM_ERR);
+          for (ULONG kk = 1; kk < 3; kk++)
+            {
+              crPlane.MirrorVector(aBefore[kk], sExpected);
+              AERN(sExpected.DistanceBetween(aAfter[kk]) < 1.0e-8, SM_ERR);
+            }
+          SER(pTwice->EvaluatePoint(sUV, sTwice));
+          AERN(sTwice.DistanceBetween(aBefore[0]) < 1.0e-8, SM_ERR);
+          if (rSurface.IsAnalytic())
+            {
+              SmPoint2d sSTEP, sBack;
+              SmPoint3d sAnalytic;
+              SER(pMirror->ConvertUVFromNURBSToSTEP(sUV, sSTEP));
+              SER(pMirror->EvaluateSTEPPoint(sSTEP, sAnalytic));
+              AERN(sAnalytic.DistanceBetween(aAfter[0]) < 1.0e-8, SM_ERR);
+              SER(pMirror->ConvertUVFromSTEPToNURBS(sSTEP, sBack));
+              AERN(sBack.DistanceBetween(sUV) < 1.0e-8, SM_ERR);
+            }
+        }
+    }
+  // Iso-curves depend on the frame, domains and inside-out flags, not just control points.
+  if (rSurface.IsKindOf(SmBSplineSurface_TYPE))
+    {
+      for (ULONG ii = 0; ii < 2; ii++)
+        {
+          SmSurfParamType eParam = ii == 0 ? SM_SP_U : SM_SP_V;
+          SmPoint2d       sUV    = sDomain.Evaluate(0.37, 0.61);
+          SmBSplineCurve *pIso   = NULL;
+          SER(pMirror->CreateIsoParametricCurve(crContext, eParam, ii == 0 ? sUV.x : sUV.y, 0.0, pIso));
+          NER(pIso);
+          SmObjDelete sIsoCleanup(pIso);
+          SmPoint3d sExpected, sActual;
+          SER(pMirror->EvaluatePoint(sUV, sExpected));
+          SER(pIso->EvaluatePoint(ii == 0 ? sUV.y : sUV.x, sActual));
+          AERN(sExpected.DistanceBetween(sActual) < 1.0e-8, SM_ERR);
+        }
+    }
+  if (pMirror->IsAnalytic())
+    {
+      // MakeNurb assigns a new sweep parameterization; compare at the same STEP point.
+      SmPoint2d sUV = sDomain.Evaluate(0.37, 0.61);
+      SmPoint2d sSTEP;
+      SmPoint3d sBefore, sAfter;
+      SER(pMirror->EvaluatePoint(sUV, sBefore));
+      SER(pMirror->ConvertUVFromNURBSToSTEP(sUV, sSTEP));
+      SER(((SmBSplineSurface *)pMirror)->MakeNurb());
+      SER(pMirror->ConvertUVFromSTEPToNURBS(sSTEP, sUV));
+      SER(pMirror->EvaluatePoint(sUV, sAfter));
+      AERN(sBefore.DistanceBetween(sAfter) < 1.0e-8, SM_ERR);
+    }
+  AERN(rSurface.GetNaturalUVDomain().AreEqual(sDomain), SM_ERR);
+  return SM_SUCCESS;
+}
+
+PT_EXPORT SmStatus sm_TestAnalyticSurfaceMirror(ULONG lShape, ULONG lFlags)
+{
+  TCHAR sMessage[128];
+  SM_SPRINTF(sMessage, _T("\nAnalytic surface mirror: shape=%lu flags=%lu"), lShape, lFlags);
+  MYPRINTF(sMessage);
+  SmContext        sContext;
+  SmAxis2Placement sFrame, sPlane;
+  SER(sFrame.SetCanonical(SmPoint3d(3, -2, 7), SmVector3d(0, 1, 0), SmVector3d(0, 0, 1)));
+  SER(sPlane.SetCanonical(SmPoint3d(2, 1, -3), SmVector3d(1, 2, 0), SmVector3d(-2, 1, 3)));
+  SmBoolean  bSwapUV    = (lFlags & 1) ? TRUE : FALSE;
+  SmBoolean  bInsideOut = (lFlags & 2) ? TRUE : FALSE;
+  SmExtent2d sDomain(2.0, 5.0, 4.0, 8.0);
+  SmExtent2d sAngles(-35.0, -40.0, 230.0, 65.0);
+  SmBSplineSurface *pSurface = NULL;
+  if (lShape == 0 || lShape == 7)
+    {
+      SmPlane *pPlane = new (sContext) SmPlane(sFrame.GetOriginRef(), sFrame.GetXAxisRef(),
+                                              sFrame.GetYAxisRef(), SmVector2d(2.0, 3.0), sDomain, &sContext);
+      pSurface = pPlane;
+      if (lShape == 7)
+        {
+          pSurface = new (sContext) SmBSplineSurface(*pPlane);
+          delete pPlane;
+        }
+    }
+  else if (lShape == 1)
+    {
+      SmCone *pCone = NULL;
+      SER(SmCone::CreateCanonical(sContext, sFrame, 4.0, 2.0, 10.0, pCone, bSwapUV, bInsideOut));
+      SmObjDelete sConeCleanup(pCone);
+      SER(pCone->AdjustSTEPUVDomain(SmExtent2d(-35.0, 2.0, 230.0, 7.0)));
+      sConeCleanup.Clear();
+      pSurface = pCone;
+    }
+  else if (lShape == 2)
+    {
+      pSurface = new (sContext) SmCylinder(sFrame.GetOriginRef(), sFrame.GetXAxisRef(), sFrame.GetYAxisRef(),
+                                          4.0, -35.0, 230.0, 10.0, bSwapUV, bInsideOut, FALSE, &sContext);
+    }
+  else if (lShape == 3)
+    {
+      pSurface = new (sContext) SmSphere(sFrame.GetOriginRef(), sFrame.GetXAxisRef(), sFrame.GetYAxisRef(),
+                                        sAngles, 4.0, bSwapUV, bInsideOut, NULL, &sContext);
+    }
+  else if (lShape == 4)
+    {
+      SmTorus *pTorus = NULL;
+      SER(SmTorus::CreateCanonical(sContext, sFrame, 6.0, 2.0, pTorus, bSwapUV, bInsideOut, NULL, &sAngles));
+      pSurface = pTorus;
+    }
+  else
+    {
+      SmCircle *pGenerator = NULL;
+      SmExtent1d sInterval(-25.0, 110.0);
+      SER(SmCircle::CreateCanonical(sContext, sFrame, 2.0, pGenerator, &sInterval));
+      if (lShape == 5)
+        {
+          SmExtent2d sExtrusionDomain(sInterval, SmExtent1d(-2.0, 5.0));
+          SmPoint3d sOrigin;
+          SER(pGenerator->EvaluatePoint(pGenerator->GetNaturalInterval().GetMin(), sOrigin));
+          pSurface = new (sContext) SmSurfOfExtrusion(pGenerator, sOrigin,
+                                                      SmVector3d(1, 3, 5), sExtrusionDomain, bSwapUV);
+        }
+      else
+        {
+          SmSurfOfRevolution *pRevolution = NULL;
+          SER(SmSurfOfRevolution::CreateCanonical(sContext, pGenerator, SmPoint3d(0, -2, 7),
+                                                  SmVector3d(0, 0, 1), pRevolution, bSwapUV));
+          pSurface = pRevolution;
+        }
+    }
+  NER(pSurface);
+  SmObjDelete sCleanup(pSurface);
+  SER(pSurface->MakeNurb());
+  SER(pSurface->Reparameterize(sDomain));
+  return sm_TestSurfaceMirror(*pSurface, sPlane);
+}
+
+static SmStatus sm_TestUnboundedSurfaceMirror(ULONG lShape)
+{
+  SmContext        sContext;
+  SmAxis2Placement sFrame, sPlane;
+  SER(sFrame.SetCanonical(SmPoint3d(3, -2, 7), SmVector3d(0, 1, 0), SmVector3d(0, 0, 1)));
+  SER(sPlane.SetCanonical(SmPoint3d(2, 1, -3), SmVector3d(1, 2, 0), SmVector3d(-2, 1, 3)));
+  SmSurface *pSurface = NULL;
+  if (lShape == 0)
+    {
+      SmCone *pCone = NULL;
+      SER(SmCone::CreateCanonical(sContext, sFrame, 4.0, 20.0, pCone));
+      pSurface = pCone;
+    }
+  else
+    {
+      SmCylinder *pCylinder = NULL;
+      SER(SmCylinder::CreateCanonical(sContext, sFrame, 4.0, pCylinder));
+      pSurface = pCylinder;
+    }
+  NER(pSurface);
+  SmObjDelete sCleanup(pSurface);
+  SmSurface *pMirror = NULL;
+  SER(pSurface->CreateMirrorSurface(sContext, sPlane, pMirror));
+  NER(pMirror);
+  SmObjDelete sMirrorCleanup(pMirror);
+  AERN(pMirror->GetType() == pSurface->GetType() && !pMirror->IsBounded(), SM_ERR);
+  AERN(pMirror->GetNaturalUVDomain().AreEqual(pSurface->GetNaturalUVDomain()), SM_ERR);
+  for (ULONG ii = 0; ii < 4; ii++)
+    {
+      SmPoint2d sUV, sSTEP(20.0 + ii * 53.0, 1.0 + ii);
+      SER(pSurface->ConvertUVFromSTEPToNURBS(sSTEP, sUV));
+      SmPoint3d sBefore, sAfter, sExpected, sAnalytic;
+      SER(pSurface->EvaluatePoint(sUV, sBefore));
+      SER(pMirror->EvaluatePoint(sUV, sAfter));
+      sPlane.MirrorPoint(sBefore, sExpected);
+      AERN(sExpected.DistanceBetween(sAfter) < 1.0e-7, SM_ERR);
+      SER(pMirror->ConvertUVFromNURBSToSTEP(sUV, sSTEP));
+      SER(pMirror->EvaluateSTEPPoint(sSTEP, sAnalytic));
+      AERN(sAnalytic.DistanceBetween(sAfter) < 1.0e-7, SM_ERR);
+    }
+  return SM_SUCCESS;
+}
+
+// These callers bypass SmBrep and exercise the virtual geometry mirror directly.
+static SmStatus sm_TestMirrorSurfaceWrappers()
+{
+  SmContext sContext;
+  SmCylinder *pCylinder = new (sContext) SmCylinder(SmPoint3d(3, 1, 2), SmVector3d(1, 0, 0),
+                                                   SmVector3d(0, 1, 0), 4.0, -30.0, 210.0,
+                                                   10.0, FALSE, FALSE, FALSE, &sContext);
+  SmObjDelete sCylinderCleanup(pCylinder);
+  SmAxis2Placement sPlane;
+  SER(sPlane.SetCanonical(SmPoint3d(2, 1, -3), SmVector3d(1, 2, 0), SmVector3d(-2, 1, 3)));
+  SmOffsetSurface *pOffset = new (sContext) SmOffsetSurface(0.3, *pCylinder, FALSE);
+  SmObjDelete sOffsetCleanup(pOffset);
+  SmSurface *pMirror = NULL;
+  SER(pOffset->CreateMirrorSurface(sContext, sPlane, pMirror));
+  SmObjDelete sMirrorCleanup(pMirror);
+  AERN(pMirror->GetType() == SmOffsetSurface_TYPE, SM_ERR);
+  AERN(((SmOffsetSurface *)pMirror)->GetBaseSurface()->GetType() == SmCylinder_TYPE, SM_ERR);
+
+  SmExtent2d sDomain = pCylinder->GetNaturalUVDomain();
+  SmPoint2d  sStart  = sDomain.Evaluate(0.2, 0.3);
+  SmPoint2d  sEnd    = sDomain.Evaluate(0.7, 0.8);
+  SmCrvOnSurf *pCurve = new (sContext) SmCrvOnSurf(sStart, sEnd, *pCylinder, &sDomain, 1, &sContext);
+  SmObjDelete sCurveCleanup(pCurve);
+  SmCurve *pMirrorCurve = NULL;
+  SER(pCurve->CreateMirrorCurve(sContext, sPlane, pMirrorCurve));
+  SmObjDelete sMirrorCurveCleanup(pMirrorCurve);
+  AERN(pMirrorCurve->GetType() == SmCrvOnSurf_TYPE, SM_ERR);
+  AERN(((SmCrvOnSurf *)pMirrorCurve)->GetBaseSurface()->GetType() == SmCylinder_TYPE, SM_ERR);
+  for (ULONG ii = 0; ii < 5; ii++)
+    {
+      SmPoint2d sUV = sDomain.Evaluate(0.1 + 0.17 * ii, 0.2 + 0.13 * ii);
+      SmPoint3d sBefore, sAfter, sExpected;
+      SER(pOffset->EvaluatePoint(sUV, sBefore));
+      SER(pMirror->EvaluatePoint(sUV, sAfter));
+      sPlane.MirrorPoint(sBefore, sExpected);
+      AERN(sExpected.DistanceBetween(sAfter) < 1.0e-8, SM_ERR);
+      double dParameter = pCurve->GetNaturalInterval().Evaluate(0.1 + 0.17 * ii);
+      SER(pCurve->EvaluatePoint(dParameter, sBefore));
+      SER(pMirrorCurve->EvaluatePoint(dParameter, sAfter));
+      sPlane.MirrorPoint(sBefore, sExpected);
+      AERN(sExpected.DistanceBetween(sAfter) < 1.0e-8, SM_ERR);
+    }
+  return SM_SUCCESS;
+}
+
+// A torus whose generator lost polar conversion is rejected rather than silently rebuilt.
+PT_EXPORT SmStatus sm_TestTorusMirrorRejectsNonPolarGenerator()
+{
+  MYPRINTF(_T("\nTorus mirror: generator without polar conversion"));
+  SmContext        sContext;
+  SmAxis2Placement sFrame, sPlane;
+  SER(sFrame.SetCanonical(SmPoint3d(3, -2, 7), SmVector3d(0, 1, 0), SmVector3d(0, 0, 1)));
+  SER(sPlane.SetCanonical(SmPoint3d(2, 1, -3), SmVector3d(1, 2, 0), SmVector3d(-2, 1, 3)));
+  SmTorus *pTorus = NULL;
+  SER(SmTorus::CreateCanonical(sContext, sFrame, 6.0, 2.0, pTorus));
+  NER(pTorus);
+  SmObjDelete sCleanup(pTorus);
+  SmEllipse *pGenerator = SM_CAST_PTR(SmEllipse, pTorus->GetGenCurve());
+  NER(pGenerator);
+  SER(pGenerator->DegreeElevate(3));
+  AERN(!pGenerator->HavePolarConversion(), SM_ERR);
+  SmSurface *pMirror = (SmSurface *)1;
+  AERN(pTorus->CreateMirrorSurface(sContext, sPlane, pMirror) == SM_ERR_INVALID_INPUT, SM_ERR);
+  AERN(pMirror == NULL, SM_ERR);
+  return SM_SUCCESS;
+}
+
+PT_EXPORT SmStatus my_test_analytic_surface_mirrors()
+{
+  MYPRINTF(_T("\nEntered my_test_analytic_surface_mirrors"));
+  SmStatus sStatus = SM_SUCCESS;
+  // An intentionally plain B-spline must stay a B-spline, even when it is planar.
+  PT_RUN(sStatus, sm_TestAnalyticSurfaceMirror(7, 0));
+  // Plain surface of revolution, plain and swapped-UV; the inside-out flag does not apply to it.
+  PT_RUN(sStatus, sm_TestAnalyticSurfaceMirror(6, 0));
+  PT_RUN(sStatus, sm_TestAnalyticSurfaceMirror(6, 1));
+  PT_RUN(sStatus, sm_TestUnboundedSurfaceMirror(0));
+  PT_RUN(sStatus, sm_TestUnboundedSurfaceMirror(1));
+  PT_RUN(sStatus, sm_TestMirrorSurfaceWrappers());
+  return sStatus;
+}
+
 
 /***********************************************************************
 PURPOSE ---
@@ -940,6 +1266,108 @@ static SmStatus my_surface_from_file
 
 } // end my_surface_from_file
 
+static bool my_is_sphere_box(const SmExtent3d & crBounds, double dRadius, double dTolerance)
+{
+    const SmPoint3d & crMin = crBounds.GetMin();
+    const SmPoint3d & crMax = crBounds.GetMax();
+    return smos_Fabs(crMin.x + dRadius) <= dTolerance && smos_Fabs(crMin.y + dRadius) <= dTolerance &&
+           smos_Fabs(crMin.z + dRadius) <= dTolerance && smos_Fabs(crMax.x - dRadius) <= dTolerance &&
+           smos_Fabs(crMax.y - dRadius) <= dTolerance && smos_Fabs(crMax.z - dRadius) <= dTolerance;
+}
+
+static SmStatus my_test_rotated_sphere_tight_bounds()
+{
+    // GitHub #75: the directed solve could stop at a pole of the sphere, where the derivative in the
+    // free parameter is zero, and give a box up to 9% of the radius too small. Which angles failed
+    // depended on the axis and on the surface type, so check every degree about X and about Y, for
+    // the analytic sphere and its NURBS form, on all six sides of the box.
+    constexpr double dRadius = 62.0;
+    constexpr double dTolerance = 1.0e-6 * dRadius;
+    for (int iNurbs = 0; iNurbs < 2; ++iNurbs)
+    {
+        for (int iAxis = 0; iAxis < 2; ++iAxis)
+        {
+            TCHAR sLabel[SM_TBLOCK_SIZE];
+            smos_sprintf(sLabel, _T("\nChecking tight boxes of %s sphere rotated about %s, -90 to 90 degrees\n"),
+                         iNurbs ? _T("a NURBS") : _T("an analytic"), iAxis ? _T("Y") : _T("X"));
+            MYPRINTF(sLabel);
+            const SmVector3d sAxis = iAxis ? SmVector3d(0, 1, 0) : SmVector3d(1, 0, 0);
+            for (int iDegrees = -90; iDegrees <= 90; ++iDegrees)
+            {
+                SmContext sContext;
+                SmBrep* pSphere = new(sContext) SmBrep();
+                SmObjDelete sCleanup(pSphere);
+                SER(SmPrimitiveCreation(pSphere->GetInfiniteRegion()).CreateSphere(dRadius, 0.0, 360.0, SmAxis2Placement()));
+                if (iNurbs)
+                    SER(pSphere->TurnToNURBS());
+
+                SmAxis2Placement sRotation;
+                sRotation.RotateAboutAxisAtPoint(SM_DEGREES_TO_RADIANS(iDegrees), SmPoint3d(0, 0, 0), sAxis);
+                SER(pSphere->Transform(sRotation));
+
+                SmExtent3d sBrepBounds, sFaceBounds;
+                SER(pSphere->CalculateTightBoundingBox(sBrepBounds));
+                SmTArray<SmFace*> sFaces;
+                pSphere->GetFaces(sFaces);
+                AERN_MSG(sFaces.GetSize() == 1, SM_ERR, _T("Expected a sphere with one face"));
+                SER(sFaces[0]->CalculateTightBoundingBox(sFaceBounds));
+
+                const bool bBrepOk = my_is_sphere_box(sBrepBounds, dRadius, dTolerance);
+                const bool bFaceOk = my_is_sphere_box(sFaceBounds, dRadius, dTolerance);
+                if (!bBrepOk || !bFaceOk)
+                {
+                    smos_sprintf(sLabel, _T("Wrong tight box at %d degrees\n"), iDegrees);
+                    MYPRINTF(sLabel);
+                }
+                AERN_MSG(bBrepOk, SM_ERR, _T("Incorrect tight box for rotated sphere BRep"));
+                AERN_MSG(bFaceOk, SM_ERR, _T("Incorrect tight box for rotated sphere face"));
+            }
+        }
+    }
+    return SM_SUCCESS;
+}
+
+static SmStatus my_test_directional_solve_fallback()
+{
+    MYPRINTF(_T("\nChecking the directional solve fallback\n"));
+    SmContext sContext;
+    const double aHeights[4][4] = {
+        {  0,  0,  -8, 0 },
+        { -9, -6, -10, 0 },
+        {  0,  2,   0, 0 },
+        {  0,  0,   0, 0 },
+    };
+    SmTArray<SmPoint3d> sPoints;
+    for (int u = 0; u < 4; ++u)
+        for (int v = 0; v < 4; ++v)
+            sPoints.Add(SmPoint3d(u, v, aHeights[u][v]));
+
+    double aKnots[] = { 0.0, 1.0 };
+    ULONG aMultiplicities[] = { 4, 4 };
+    const SmTArray<double> sKnots(2, aKnots, 2);
+    const SmTArray<ULONG> sMultiplicities(2, aMultiplicities, 2);
+
+    SmBSplineSurface* pSurface = NULL;
+    SER(SmBSplineSurface::CreateCanonical(sContext, 3, 3, sPoints, SM_SF_UNSPECIFIED,
+                                         sMultiplicities, sMultiplicities, sKnots, sKnots,
+                                         SM_KT_UNSPECIFIED, NULL, NULL, pSurface));
+    SmObjDelete sCleanup(pSurface);
+
+    // Both local attempts stall on this subdomain, at different in-domain points.
+    const SmExtent2d sDomain(0.25, 0.0, 1.0, 0.75);
+    SmSolutionArray sSolutions;
+    SER(pSurface->GlobalPointSolve(sDomain, SM_SO_3D_SIGNED_DIRECTED_MAXIMIZE, SmVector3d(0, 0, 1),
+                                  SM_EFF_ZERO_SQRT, NULL, SM_SR_ALL, sSolutions));
+    AERN_MSG(sSolutions.GetSize() > 0, SM_ERR, _T("Directional solve lost its fallback candidate"));
+    const SmPoint2d sUV(sSolutions[0].m_vStart[0], sSolutions[0].m_vStart[1]);
+    AERN_MSG(sDomain.ContainsPoint2d(sUV), SM_ERR, _T("Directional solve returned a point outside the search domain"));
+    // The first attempt stalls at Z 0.0122 and the retry at Z 0.0376: keep the higher.
+    SmPoint3d sPoint;
+    SER(pSurface->EvaluatePoint(sUV, sPoint));
+    AERN_MSG(sPoint.z > 0.03, SM_ERR, _T("Directional solve kept the lower of its stalled points"));
+    return SM_SUCCESS;
+}
+
 
 /***********************************************************************
 PURPOSE ---
@@ -948,8 +1376,11 @@ USAGE NOTES ---
 ***********************************************************************/
 PT_EXPORT SmStatus my_test_surface_suite(void)
 {
-    SER(my_test_analytic_surfaces());
-    return SM_SUCCESS;
+    SmStatus sResult = SM_SUCCESS;
+    PT_RUN(sResult, my_test_analytic_surfaces());
+    PT_RUN(sResult, my_test_rotated_sphere_tight_bounds());
+    PT_RUN(sResult, my_test_directional_solve_fallback());
+    return sResult;
 
 } // end my_test_surface_suite
 
@@ -3963,6 +4394,7 @@ USAGE NOTES ---
 ***********************************************************************/
 PT_EXPORT SmStatus my_test_csi_nurb(void)
 {
+  SmStatus sResult = SM_SUCCESS;
 //    SmContext sContext(pPool);
     SmContext sContext;
 
@@ -4024,45 +4456,45 @@ PT_EXPORT SmStatus my_test_csi_nurb(void)
 #endif // SM_GFX_CODE
     SmBSplineCurve *pBSC = my_create_3dcrv(sContext,SmPoint3d(-3,0,0),0.2,0,0.3);
     SmObjDelete sCU3(pBSC);
-    my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound);
+    PT_RUN(sResult, my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound));
     SM_ASSERT(lNumFound == 7);
     pBSC = my_create_3dcrv(sContext,SmPoint3d(-3.5,0,0),0.2,0,0.3);
     SmObjDelete sCU4(pBSC);
-    my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound);
+    PT_RUN(sResult, my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound));
     SM_ASSERT(lNumFound == 7);
     pBSC = my_create_3dcrv(sContext,SmPoint3d(-4,0,0),0.2,0,0.3);
     SmObjDelete sCU5(pBSC);
-    my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound);
+    PT_RUN(sResult, my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound));
     SM_ASSERT(lNumFound == 6); // used to be 8: upon inspection 6 is correct
     pBSC = my_create_3dcrv(sContext,SmPoint3d(-4.5,0,0),0.2,0,0.3);
     SmObjDelete sCU6(pBSC);
-    my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound);
+    PT_RUN(sResult, my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound));
     SM_ASSERT(lNumFound == 6);
     pBSC = my_create_3dcrv(sContext,SmPoint3d(-5,0,0),0.2,0,0.3);
     SmObjDelete sCU7(pBSC);
-    my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound);
+    PT_RUN(sResult, my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound));
     SM_ASSERT(lNumFound == 6); // used to be 8: upon inspection 6 is correct
     pBSC = my_create_3dcrv(sContext,SmPoint3d(-5.5,0,0),0.2,0,0.3);
     SmObjDelete sCU8(pBSC);
-    my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound);
+    PT_RUN(sResult, my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound));
     SM_ASSERT(lNumFound == 8);
     pBSC = my_create_3dcrv(sContext,SmPoint3d(-6,0,0),0.2,0,0.3);
     SmObjDelete sCU9(pBSC);
-    my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound);
+    PT_RUN(sResult, my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound));
     SM_ASSERT(lNumFound == 8);
     pBSC = my_create_3dcrv(sContext,SmPoint3d(-2,0,0),0.2,0,0.3);
     SmObjDelete sCU10(pBSC);
-    my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound);
+    PT_RUN(sResult, my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound));
     SM_ASSERT(lNumFound == 4);
     pBSC = my_create_3dcrv(sContext,SmPoint3d(-2.5,0,0),0.2,0,0.3);
     SmObjDelete sCU11(pBSC);
-    my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound);
+    PT_RUN(sResult, my_test_GlobalCSI(*pNewBSS,*pBSC,SM_ZONE_TOL_3D,lNumFound));
     SM_ASSERT(lNumFound == 6);
     }
 //    pPool->Free();
 //    delete pPool; pPool = NULL ;
 
-    return SM_SUCCESS;
+    return sResult;
 
 } // end my_test_csi_nurb
 
@@ -4173,6 +4605,44 @@ static SmStatus my_test_simple_coincidence_endpoints()
   return SM_SUCCESS;
 }
 
+static SmStatus my_test_plane_upper_half_derivatives()
+{
+  MYPRINTF(_T("Plane derivative orders, values and untouched output slots\n"));
+  SmContext sContext;
+  SmPlane * pPlane = NULL;
+  SER(SmPlane::CreateCanonical(sContext,SmAxis2Placement(),pPlane));
+  SmObjDelete sCleanupPlane(pPlane);
+
+  const SmPoint2d sUV(0.5,0.5);
+  const SmVector3d sPoint(0.5,0.5,0), sDu(1,0,0), sDv(0,1,0), sZero(0,0,0);
+  const SmVector3d sGuard(9,8,7);
+  const ULONG lNumSlots = 5;
+  const struct
+  {
+    ULONG u, v;
+    SmBoolean bUpperHalf;
+    SmStatus eStatus;
+    SmVector3d aExpected[lNumSlots];
+  } aCases[] = {
+    {2,0,TRUE, SM_ERR_INVALID_INPUT,{sGuard,sGuard,sGuard,sGuard,sGuard}},
+    {0,2,TRUE, SM_ERR_INVALID_INPUT,{sGuard,sGuard,sGuard,sGuard,sGuard}},
+    {1,1,TRUE, SM_SUCCESS,          {sPoint,sDv,   sDu,   sGuard,sGuard}},
+    {2,0,FALSE,SM_SUCCESS,          {sPoint,sDu,   sZero, sGuard,sGuard}},
+  };
+
+  for(const auto& rCase : aCases)
+    {
+      SmVector3d aDerivs[lNumSlots];
+      for(auto& rDeriv : aDerivs) { rDeriv = sGuard; }
+      if(pPlane->Evaluate(sUV,rCase.u,rCase.v,TRUE,TRUE,rCase.bUpperHalf,aDerivs) != rCase.eStatus)
+        { return SM_ERR; }
+      for(ULONG i=0; i<lNumSlots; ++i)
+        if(aDerivs[i].DistanceBetween(rCase.aExpected[i]) != 0.0)
+          { return SM_ERR; }
+    }
+  return SM_SUCCESS;
+}
+
 /***********************************************************************
 PURPOSE ---
 
@@ -4183,6 +4653,7 @@ PT_EXPORT SmStatus my_test_surf_methods(void)
     SmStatus sResult = SM_SUCCESS;
     PT_RUN(sResult, my_test_poles_without_optional_outputs());
     PT_RUN(sResult, my_test_simple_coincidence_endpoints());
+    PT_RUN(sResult, my_test_plane_upper_half_derivatives());
     SmContext sContext;
 
     {
@@ -5296,38 +5767,39 @@ USAGE NOTES ---
 ***********************************************************************/
 PT_EXPORT SmStatus my_test_bsplinesurface(void)
 {
-  my_test_surface_interface();
+  SmStatus sResult = SM_SUCCESS;
+  PT_RUN(sResult, my_test_surface_interface());
 
 //    SmContext sContext(pPool);
     SmContext sContext;
 
     if (FALSE) {
-        my_test_ss_nurb();
-        return SM_SUCCESS;
+        PT_RUN(sResult, my_test_ss_nurb());
+        return sResult;
     }
 
     if (FALSE) {
-        my_test_drop_curve();
-        return SM_SUCCESS;
+        PT_RUN(sResult, my_test_drop_curve());
+        return sResult;
     }
 
     if (FALSE) {
-        my_test_cs_nurb();
-        return SM_SUCCESS;
+        PT_RUN(sResult, my_test_cs_nurb());
+        return sResult;
     }
 
     if (FALSE) {
-        my_test_surface_suite();
-        return SM_SUCCESS;
+        PT_RUN(sResult, my_test_surface_suite());
+        return sResult;
     }
 
     if (FALSE) {
         SER(my_test_csi_coincidence());
-        return SM_SUCCESS;
+        return sResult;
     }
     if (FALSE) {
         SER(my_test_csi_analy());
-        return SM_SUCCESS;
+        return sResult;
     }
 
     if (FALSE) {
@@ -5486,7 +5958,7 @@ PT_EXPORT SmStatus my_test_bsplinesurface(void)
 //    pPool->Free();
 //    delete pPool; pPool = NULL ;
 
-    return SM_SUCCESS;
+    return sResult;
 
 } // end my_test_bsplinesurface
 
@@ -5610,16 +6082,160 @@ SmStatus my_test_analytic_surface
 
 } // end my_test_analytic_surface
 
+// Fail both sweep iso-curve attempts to exercise converter recovery.
+class SmRebuildFailureCone : public SmCone
+{
+public:
+  SmBoolean m_bFailIsoCurves = TRUE;
+
+  explicit SmRebuildFailureCone(const SmCone &crCone) : SmCone(crCone) { }
+
+  SmStatus CreateIsoParametricCurve
+    (const SmContext  &crContext,
+     SmSurfParamType   eSurfParam,
+     double            dIsoParameter,
+     SmApproxTol3d     sApproxTol3d,
+     SmBSplineCurve  *&rpNewIsoCurve,
+     const SmExtent2d *pOptDomain,
+     double           *pOptMaxGap3d,
+     SmCurve         **pOptUVIsoCurve) const override
+    {
+      if(m_bFailIsoCurves)
+        {
+          rpNewIsoCurve = NULL;
+          return SM_ERR;
+        }
+      return SmCone::CreateIsoParametricCurve(crContext,eSurfParam,dIsoParameter,
+                                              sApproxTol3d,rpNewIsoCurve,pOptDomain,
+                                              pOptMaxGap3d,pOptUVIsoCurve);
+    }
+};
+
+static SmStatus my_test_revolution_rebuild_failure()
+{
+  MYPRINTF(_T("Entered: my_test_revolution_rebuild_failure (expected diagnostics)\n"));
+  SmContext        sContext;
+  SmAxis2Placement sPosition;
+  SmCone          *pOriginal = NULL;
+  SER(sPosition.SetCanonical(SmPoint3d(0.0,0.0,0.0),SmVector3d(1.0,0.0,0.0),SmVector3d(0.0,1.0,0.0)));
+  SER(SmCone::CreateCanonical(sContext,sPosition,1.0,2.0,3.0,pOriginal));
+  SmObjDelete sDeleteOriginal(pOriginal);
+
+  SmRebuildFailureCone *pCone = new(sContext) SmRebuildFailureCone(*pOriginal);
+  SmObjDelete           sDeleteCone(pCone);
+  SmExtent2d            sRequested(10.0,0.0,90.0,1.0);
+
+  SmStatus sStatus = pCone->AdjustSTEPUVDomain(sRequested);
+  AERN_MSG(sStatus == SM_ERR, SM_ERR, _T("Adjustment swallowed a converter rebuild failure"));
+  AERN_MSG(!pCone->HavePolarConversion(), SM_ERR, _T("Failed rebuild left polar conversion enabled"));
+
+  // The same-domain retry must repair failed conversion, not falsely report a completed adjustment.
+  pCone->m_bFailIsoCurves = FALSE;
+  SER(pCone->AdjustSTEPUVDomain(sRequested));
+  AERN_MSG(pCone->HavePolarConversion(), SM_ERR, _T("Same-domain retry left polar conversion disabled"));
+  AERN_MSG(pCone->GetSTEPUVDomain() == sRequested, SM_ERR, _T("Retry did not apply the requested STEP domain"));
+  for(ULONG lSample=0; lSample<5; lSample++)
+    {
+      SmPoint2d sSTEP(10.0 + 20.0*lSample,0.25 + 0.125*lSample), sNurb;
+      SmPoint3d sExpected, sSTEPPoint, sNurbPoint;
+      SER(pOriginal->EvaluateSTEPPoint(sSTEP,sExpected));
+      SER(pCone->EvaluateSTEPPoint(sSTEP,sSTEPPoint));
+      SER(pCone->ConvertUVFromSTEPToNURBS(sSTEP,sNurb));
+      SER(pCone->EvaluatePoint(sNurb,sNurbPoint));
+      AERN_MSG(sExpected.CloserThan(SM_EFF_ZERO,sSTEPPoint), SM_ERR, _T("Retry changed cone STEP geometry"));
+      AERN_MSG(sExpected.CloserThan(SM_EFF_ZERO,sNurbPoint), SM_ERR, _T("Retry left STEP and NURBS geometry inconsistent"));
+    }
+  MYPRINTF(_T("Completed: my_test_revolution_rebuild_failure\n"));
+  return SM_SUCCESS;
+}
+
 
 /***********************************************************************
-PURPOSE ---
+PURPOSE --- Compare a rebuilt torus patch with its analytic definition.
+***********************************************************************/
+static SmStatus my_test_torus_interval_change
+  (const SmExtent2d & crDomain,    // in : requested angular patch in degrees
+   SmBoolean          bSwapUV)    // in : transpose the NURBS directions
+{
+  SmContext sContext;
+  SmTorus *pTorus = NULL;
+  SER(SmTorus::CreateCanonical(sContext, SmAxis2Placement(), 2.0, 0.25,
+                              pTorus, bSwapUV));
+  SmObjDelete sDeleteTorus(pTorus);
+  SmAssertArray sBeforeReports;
+  if(!pTorus->AssertValid(&sBeforeReports, SM_LEVEL_2) || sBeforeReports.GetSize() != 0)
+    { SER(SM_ERR); }
+  SER(pTorus->AdjustSTEPUVDomain(crDomain));
+  SmAssertArray sAfterReports;
+  if(!pTorus->AssertValid(&sAfterReports, SM_LEVEL_2) || sAfterReports.GetSize() != 0)
+    { SER(SM_ERR); }
+  SmExtent2d sNurbDomain = pTorus->GetNaturalUVDomain();
+  if(!(sNurbDomain.GetSize().x > 0.0) || !(sNurbDomain.GetSize().y > 0.0))
+    { SER(SM_ERR); }
+  for(ULONG ii = 0; ii <= 4; ii++)
+    for(ULONG jj = 0; jj <= 4; jj++)
+      {
+        SmPoint2d sStepUV(crDomain.GetMin().x + crDomain.GetSize().x * ii / 4.0,
+                         crDomain.GetMin().y + crDomain.GetSize().y * jj / 4.0);
+        SmPoint2d sNurbUV;
+        SER(pTorus->ConvertUVFromSTEPToNURBS(sStepUV, sNurbUV));
+        SmPoint3d sPoint;
+        SER(pTorus->EvaluatePoint(sNurbUV, sPoint));
+        double dU = sStepUV.x * SM_PI / 180.0;
+        double dV = sStepUV.y * SM_PI / 180.0;
+        double dRadius = 2.0 + 0.25 * smos_Cosine(dV);
+        SmPoint3d sExpected(dRadius * smos_Cosine(dU), dRadius * smos_Sine(dU),
+                           0.25 * smos_Sine(dV));
+        double dDistance = sPoint.DistanceBetween(sExpected);
+        if(!(dDistance <= 1.0e-8)) { SER(SM_ERR); }
+      }
+  return SM_SUCCESS;
+}
 
-USAGE NOTES ---
+
+/***********************************************************************
+PURPOSE --- Rebuild torus patches without collapsing the generator's basis.
+***********************************************************************/
+static SmStatus my_test_torus_interval_changes()
+{
+  MYPRINTF(_T("Torus interval-change regressions\n"));
+  SmExtent2d aDomains[] = {SmExtent2d(0.0, -180.0, 90.0, 0.0),
+                          SmExtent2d(30.0, -180.0, 120.0, -90.0),
+                          SmExtent2d(0.0, -90.0, 90.0, 90.0),
+                          SmExtent2d(0.0, 180.0, 90.0, 360.0),
+                          SmExtent2d(0.0, -180.0, 360.0, 180.0)};
+  SmStatus sResult = SM_SUCCESS;
+  for(ULONG ii = 0; ii < sizeof(aDomains) / sizeof(aDomains[0]); ii++)
+    for(int iSwapUV = 0; iSwapUV < 2; iSwapUV++)
+      {
+        SmStatus sCase = my_test_torus_interval_change(aDomains[ii], iSwapUV);
+        if(sCase != SM_SUCCESS)
+          {
+            TCHAR sBuffer[128];
+            SM_SPRINTF(sBuffer, _T("Torus case %lu swapUV=%d failed\n"), ii, iSwapUV);
+            MYPRINTF(sBuffer);
+          }
+        PT_RUN(sResult, sCase);
+      }
+  return sResult;
+}
+
+/***********************************************************************
+PURPOSE --- Test analytic surfaces and their NURBS parameterizations.
+
+USAGE NOTES --- Includes STEP domain changes and failed surface rebuilds.
 ***********************************************************************/
 PT_EXPORT SmStatus my_test_analytic_surfaces(void)
 {
+  SmStatus sStatus = SM_SUCCESS;
+  PT_RUN(sStatus, my_test_revolution_rebuild_failure());
+  PT_RUN(sStatus, my_test_torus_interval_changes());
+
   SmContext sContext;
   SmBSplineSurface * pSurface = NULL;
+
+  // Mirror a plane with a non-default domain; the swapped-UV and inside-out flags do not apply to planes.
+  PT_RUN(sStatus, sm_TestAnalyticSurfaceMirror(0, 0));
 
   if (TRUE)
     { //Plane Tests
@@ -5635,7 +6251,14 @@ PT_EXPORT SmStatus my_test_analytic_surfaces(void)
       SmPoint2d sUVMin(-1.0,-1.0);
       SmPoint2d sUVMax(1.0,1.0);
       SmExtent2d sAnalDomain(sUVMin,sUVMax);
-      SER(my_test_analytic_surface(pSurface,sAnalDomain));
+      PT_RUN(sStatus, my_test_analytic_surface(pSurface,sAnalDomain));
+    }
+
+  // Mirror non-default domains in plain, swapped-UV and inside-out forms.
+  for (ULONG lMirrorFlags = 0; lMirrorFlags < 4; lMirrorFlags++)
+    {
+      PT_RUN(sStatus, sm_TestAnalyticSurfaceMirror(1, lMirrorFlags));
+      PT_RUN(sStatus, sm_TestAnalyticSurfaceMirror(2, lMirrorFlags));
     }
 
   if (TRUE)
@@ -5652,7 +6275,24 @@ PT_EXPORT SmStatus my_test_analytic_surfaces(void)
       SmPoint2d sUVMin = SmPoint2d(0.0,-1.0);
       SmPoint2d sUVMax = SmPoint2d(360.0,1.0);
       SmExtent2d sAnalDomain(sUVMin,sUVMax);
-      SER(my_test_analytic_surface(pSurface,sAnalDomain));
+      PT_RUN(sStatus, my_test_analytic_surface(pSurface,sAnalDomain));
+
+      // A full turn with a shifted seam must build the converter from the rebuilt sweep.
+      SmExtent2d sShiftedDomain(-90.0,-1.0,270.0,1.0);
+      SER(pNewCylinder->AdjustSTEPUVDomain(sShiftedDomain));
+      AERN_MSG(pNewCylinder->HavePolarConversion(), SM_ERR, _T("Shifted cylinder has no polar conversion"));
+      AERN_MSG(pNewCylinder->GetSTEPUVDomain() == sShiftedDomain, SM_ERR, _T("Cylinder STEP domain was not updated"));
+
+      for(ULONG lSample=0; lSample<=4; lSample++)
+        {
+          SmPoint2d sSTEP(-90.0 + 90.0*lSample,0.25), sNurb;
+          SmPoint3d sSTEPPoint, sNurbPoint;
+          SER(pNewCylinder->EvaluateSTEPPoint(sSTEP,sSTEPPoint));
+          SER(pNewCylinder->ConvertUVFromSTEPToNURBS(sSTEP,sNurb));
+          SER(pNewCylinder->EvaluatePoint(sNurb,sNurbPoint));
+          AERN_MSG(sSTEPPoint.CloserThan(SM_EFF_ZERO,sNurbPoint), SM_ERR,
+                   _T("Shifted cylinder STEP and NURBS geometry disagree"));
+        }
     }
 
   if (TRUE)
@@ -5669,17 +6309,64 @@ PT_EXPORT SmStatus my_test_analytic_surfaces(void)
       SmPoint2d sUVMin = SmPoint2d(0.0,-1.0);
       SmPoint2d sUVMax = SmPoint2d(360.0,1.0);
       SmExtent2d sAnalDomain(sUVMin,sUVMax);
-      SER(my_test_analytic_surface(pSurface,sAnalDomain));
+      PT_RUN(sStatus, my_test_analytic_surface(pSurface,sAnalDomain));
     }
 
   if (TRUE)
-    { //A reversed U interval used to hang in the elliptical arc angle loop; it returns and succeeds
+    { // Reject reversed intervals before they can invalidate the cone or its isoparametric circles.
       SmAxis2Placement sPos;
       SER(sPos.SetCanonical(SmPoint3d(0.0,0.0,0.0),SmVector3d(1.0,0.0,0.0),SmVector3d(0.0,1.0,0.0)));
       SmCone * pNewCone = NULL;
       SER(SmCone::CreateCanonical(sContext,sPos,1.0,2.0,3.0,pNewCone));
       SmObjDelete sSU(pNewCone);
-      SER(pNewCone->AdjustSTEPUVDomain(SmExtent2d(90.0,0.0,10.0,1.0)));
+
+      SmExtent2d sOriginalSTEPDomain = pNewCone->GetSTEPUVDomain();
+      SmExtent2d sOriginalNurbDomain = pNewCone->GetNaturalUVDomain();
+      SmPoint2d  sSTEPParameter      = sOriginalSTEPDomain.Evaluate(0.25,0.5);
+      SmPoint2d  sNurbParameter      = sOriginalNurbDomain.Evaluate(0.25,0.5);
+      SmPoint3d  sOriginalSTEPPoint, sOriginalNurbPoint;
+      SER(pNewCone->EvaluateSTEPPoint(sSTEPParameter,sOriginalSTEPPoint));
+      SER(pNewCone->EvaluatePoint(sNurbParameter,sOriginalNurbPoint));
+
+      SmExtent2d aInvalidDomains[] = { SmExtent2d(90.0,0.0,10.0,1.0),
+                                      SmExtent2d(10.0,1.0,90.0,0.0) };
+      for(ULONG ii=0; ii<2; ii++)
+        {
+          SmStatus sDomainStatus = pNewCone->AdjustSTEPUVDomain(aInvalidDomains[ii]);
+          AERN_MSG(sDomainStatus == SM_ERR_INVALID_INPUT, SM_ERR, _T("Reversed STEP domain must be rejected"));
+          AERN_MSG(pNewCone->GetSTEPUVDomain() == sOriginalSTEPDomain, SM_ERR, _T("Rejected domain changed cone STEP domain"));
+          AERN_MSG(pNewCone->GetNaturalUVDomain() == sOriginalNurbDomain, SM_ERR, _T("Rejected domain changed cone NURBS domain"));
+
+          SmPoint3d sSTEPPoint, sNurbPoint;
+          SER(pNewCone->EvaluateSTEPPoint(sSTEPParameter,sSTEPPoint));
+          SER(pNewCone->EvaluatePoint(sNurbParameter,sNurbPoint));
+          AERN_MSG(sSTEPPoint.CloserThan(SM_EFF_ZERO,sOriginalSTEPPoint), SM_ERR, _T("Rejected domain changed cone STEP geometry"));
+          AERN_MSG(sNurbPoint.CloserThan(SM_EFF_ZERO,sOriginalNurbPoint), SM_ERR, _T("Rejected domain changed cone NURBS geometry"));
+        }
+
+      // Both partial and full turns must still produce evaluable circular boundaries.
+      SmExtent2d aValidDomains[] = { SmExtent2d(10.0,0.0,90.0,1.0),
+                                    SmExtent2d(0.0,0.0,360.0,1.0) };
+      for(ULONG ii=0; ii<2; ii++)
+        {
+          SER(pNewCone->AdjustSTEPUVDomain(aValidDomains[ii]));
+          AERN_MSG(pNewCone->GetSTEPUVDomain() == aValidDomains[ii], SM_ERR, _T("Cone STEP domain was not updated"));
+
+          SmBSplineCurve *pIsoCurve = NULL;
+          SmExtent2d      sDomain   = pNewCone->GetNaturalUVDomain();
+          SER(pNewCone->CreateIsoParametricCurve(sContext,SM_SP_V,sDomain.GetMin().y,0.0,pIsoCurve));
+          SmObjDelete sDeleteIsoCurve(pIsoCurve);
+          NER(pIsoCurve);
+
+          SmExtent1d sInterval = pIsoCurve->GetNaturalInterval();
+          SmPoint3d  sSTEPPoint, sNurbPoint;
+          SER(pNewCone->EvaluateSTEPPoint(aValidDomains[ii].GetMin(),sSTEPPoint));
+          SER(pIsoCurve->EvaluatePoint(sInterval.GetMin(),sNurbPoint));
+          AERN_MSG(sSTEPPoint.CloserThan(SM_EFF_ZERO,sNurbPoint), SM_ERR, _T("Cone boundary start differs from STEP surface"));
+          SER(pNewCone->EvaluateSTEPPoint(SmPoint2d(aValidDomains[ii].GetMax().x,0.0),sSTEPPoint));
+          SER(pIsoCurve->EvaluatePoint(sInterval.GetMax(),sNurbPoint));
+          AERN_MSG(sSTEPPoint.CloserThan(SM_EFF_ZERO,sNurbPoint), SM_ERR, _T("Cone boundary end differs from STEP surface"));
+        }
     }
 
   if (TRUE)
@@ -5694,7 +6381,7 @@ PT_EXPORT SmStatus my_test_analytic_surfaces(void)
       pSurface = pNewCone;
       SmObjDelete sSU(pSurface);
       SmExtent2d sSTEPDomain = pSurface->GetSTEPUVDomain();
-      SER(my_test_analytic_surface(pSurface,sSTEPDomain));
+      PT_RUN(sStatus, my_test_analytic_surface(pSurface,sSTEPDomain));
     }
 
   if (TRUE)
@@ -5709,8 +6396,15 @@ PT_EXPORT SmStatus my_test_analytic_surfaces(void)
       pSurface = pNewCone;
       SmObjDelete sSU(pSurface);
       SmExtent2d sSTEPDomain = pSurface->GetSTEPUVDomain();
-      SER(my_test_analytic_surface(pSurface,sSTEPDomain));
+      PT_RUN(sStatus, my_test_analytic_surface(pSurface,sSTEPDomain));
     }
+
+  // Mirror non-default domains in plain, swapped-UV and inside-out forms.
+  for (ULONG lMirrorFlags = 0; lMirrorFlags < 4; lMirrorFlags++)
+    {
+      PT_RUN(sStatus, sm_TestAnalyticSurfaceMirror(4, lMirrorFlags));
+    }
+  PT_RUN(sStatus, sm_TestTorusMirrorRejectsNonPolarGenerator());
 
   if (TRUE)
     { //Torus Tests
@@ -5726,7 +6420,13 @@ PT_EXPORT SmStatus my_test_analytic_surfaces(void)
       SmPoint2d sUVMin = SmPoint2d(0.0,0.0);
       SmPoint2d sUVMax = SmPoint2d(360.0,360.0);
       SmExtent2d sAnalDomain(sUVMin,sUVMax);
-      SER(my_test_analytic_surface(pSurface,sAnalDomain));
+      PT_RUN(sStatus, my_test_analytic_surface(pSurface,sAnalDomain));
+    }
+
+  // Mirror non-default domains in plain, swapped-UV and inside-out forms.
+  for (ULONG lMirrorFlags = 0; lMirrorFlags < 4; lMirrorFlags++)
+    {
+      PT_RUN(sStatus, sm_TestAnalyticSurfaceMirror(3, lMirrorFlags));
     }
 
   if (TRUE)
@@ -5743,7 +6443,7 @@ PT_EXPORT SmStatus my_test_analytic_surfaces(void)
       SmPoint2d sUVMin = SmPoint2d(0.0,-90.0);
       SmPoint2d sUVMax = SmPoint2d(90.0,90.0);
       SmExtent2d sAnalDomain(sUVMin,sUVMax);
-      SER(my_test_analytic_surface(pSurface,sAnalDomain));
+      PT_RUN(sStatus, my_test_analytic_surface(pSurface,sAnalDomain));
     }
 
   if (TRUE)
@@ -5769,7 +6469,13 @@ PT_EXPORT SmStatus my_test_analytic_surfaces(void)
       SmPoint2d sUVMin = SmPoint2d(0.0,sCrvIvl.GetMin());
       SmPoint2d sUVMax = SmPoint2d(180.0,sCrvIvl.GetMax());
       SmExtent2d sAnalDomain(sUVMin,sUVMax);
-      SER(my_test_analytic_surface(pSurface,sAnalDomain));
+      PT_RUN(sStatus, my_test_analytic_surface(pSurface,sAnalDomain));
+    }
+
+  // Mirror non-default domains in plain, swapped-UV and inside-out forms.
+  for (ULONG lMirrorFlags = 0; lMirrorFlags < 4; lMirrorFlags++)
+    {
+      PT_RUN(sStatus, sm_TestAnalyticSurfaceMirror(5, lMirrorFlags));
     }
 
   if (TRUE)
@@ -5815,7 +6521,7 @@ PT_EXPORT SmStatus my_test_analytic_surfaces(void)
       SmPoint2d sUVMin = SmPoint2d(sCrvIvl.GetMin(),-1.0);
       SmPoint2d sUVMax = SmPoint2d(sCrvIvl.GetMax(),3.0);
       SmExtent2d sAnalDomain(sUVMin,sUVMax);
-      SER(my_test_analytic_surface(pSurface,sAnalDomain));
+      PT_RUN(sStatus, my_test_analytic_surface(pSurface,sAnalDomain));
     }
 
   if (TRUE)
@@ -5846,7 +6552,7 @@ PT_EXPORT SmStatus my_test_analytic_surfaces(void)
       SmPoint2d sUVMin = SmPoint2d(0.0,sCrvIvl.GetMin());
       SmPoint2d sUVMax = SmPoint2d(180.0,sCrvIvl.GetMax());
       SmExtent2d sAnalDomain(sUVMin,sUVMax);
-      SER(my_test_analytic_surface(pSurface,sAnalDomain));
+      PT_RUN(sStatus, my_test_analytic_surface(pSurface,sAnalDomain));
     }
 
   if (TRUE)
@@ -5877,7 +6583,7 @@ PT_EXPORT SmStatus my_test_analytic_surfaces(void)
       SmPoint2d sUVMin = SmPoint2d(0.0,sCrvIvl.GetMin());
       SmPoint2d sUVMax = SmPoint2d(180.0,sCrvIvl.GetMax());
       SmExtent2d sAnalDomain(sUVMin,sUVMax);
-      SER(my_test_analytic_surface(pSurface,sAnalDomain));
+      PT_RUN(sStatus, my_test_analytic_surface(pSurface,sAnalDomain));
     }
 
 
@@ -5910,10 +6616,10 @@ PT_EXPORT SmStatus my_test_analytic_surfaces(void)
       SmPoint2d sUVMin = SmPoint2d(sCrvIvl.GetMin(),-1.0);
       SmPoint2d sUVMax = SmPoint2d(sCrvIvl.GetMax(),3.0);
       SmExtent2d sAnalDomain(sUVMin,sUVMax);
-      SER(my_test_analytic_surface(pSurface,sAnalDomain));
+      PT_RUN(sStatus, my_test_analytic_surface(pSurface,sAnalDomain));
     }
 
-  return SM_SUCCESS;
+  return sStatus;
 
 } // end my_test_analytic_surfaces
 

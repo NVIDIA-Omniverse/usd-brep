@@ -4,13 +4,13 @@
 # Curve Creation and Operations
 
 **Source:** `source/SM_API/inc/SmApiCurves.h`
-**Python:** `_omni_solid.create_line_segment`, `create_line`, `create_circle`, `create_arc`, `create_helix`, `create_ellipse`, `create_rectangle`, `create_regular_polygon`, `create_curve`, `create_canonical_curve`, `create_curve_approx_points`, `create_curve_interp_points`, `offset_curve`, `evaluate_curve`, `evaluate_continuity`, `drop_curve_to_surface`, `convert_to_lines_and_arcs`, `project_curve_to_surface`, `lift_uv_curve`, `make_curves_compatible`, `order_curves`, `remove_curve_knots`
+**Python:** [`_omni_solid`](../docs/OVERVIEW.md#what-it-is)`.create_line_segment`, `create_line`, `create_circle`, `create_arc`, `create_helix`, `create_ellipse`, `create_rectangle`, `create_regular_polygon`, `create_curve`, `create_canonical_curve`, `create_curve_approx_points`, `create_curve_interp_points`, `offset_curve`, `evaluate_curve`, `evaluate_continuity`, `drop_curve_to_surface`, `convert_to_lines_and_arcs`, `project_curve_to_surface`, `lift_uv_curve`, `make_curves_compatible`, `order_curves`, `remove_curve_knots`
 
 ## Overview
 
 Curves are the fundamental building blocks for profiles, paths, and trimming operations. They are used as inputs to sweeps (to define the profile being extruded or revolved), as construction geometry for trimming surfaces, and as paths for pipe sweeps and curve sweeps.
 
-All curves in SMLib are represented as B-spline curves (or their special-case subclasses: lines, circles, ellipses). The Python bindings return opaque `Curve` handles that can be passed to sweep and other operations.
+All curves in [SMLib](../docs/OVERVIEW.md#what-it-is) are represented as B-spline curves (or their special-case subclasses: lines, circles, ellipses). The Python bindings return opaque `Curve` handles that can be passed to sweep and other operations.
 
 ## Operations
 
@@ -23,6 +23,8 @@ Create a straight line segment between two points.
 | `end` | tuple | End point (x, y, z) |
 
 ```python
+import usd_brep as sm
+
 line = sm.create_line_segment((0, 0, 0), (10, 0, 0))
 ```
 
@@ -40,6 +42,8 @@ Create an analytic circle in the XY plane.
 - `center` must be finite and `radius` finite and positive; otherwise `RuntimeError` (`SM_ERR_INVALID_INPUT`) is raised.
 
 ```python
+import usd_brep as sm
+
 circ = sm.create_circle((0, 0, 0), 5.0)
 circ.center(), circ.radius(), circ.normal()   # (0,0,0), 5.0, (0,0,1)
 # Use as sweep profile:
@@ -62,6 +66,8 @@ Create a circular arc in the XY plane.
 - Returns an open B-spline curve.
 
 ```python
+import usd_brep as sm
+
 arc = sm.create_arc((0, 0, 0), 5.0, start_angle_deg=0, end_angle_deg=180)
 ```
 
@@ -87,6 +93,8 @@ Create a B-spline helix about the +Z axis.
 - `tolerance` is a **hard contract**. After fitting, the true maximum 3D deviation from the analytic helix is measured (dense sampling, each curve point paired with the helix point at the same axial height). If it exceeds `tolerance` — e.g. many `turns` at a tight `tolerance` that overruns the fitter's span cap — the call raises `RuntimeError` (`SM_ERR_NOT_WITHIN_TOLERANCE`) and returns no curve rather than an out-of-tolerance approximation.
 
 ```python
+import usd_brep as sm
+
 helix = sm.create_helix((0, 0, 0), height=10.0, radius_start=2.0, radius_end=2.0, turns=5.0)
 spring = sm.pipe_sweep(helix, radius=0.3)
 ```
@@ -106,6 +114,8 @@ Create a cubic B-spline curve from a sequence of control points.
 - For an approximating curve (doesn't pass exactly through points), use `create_curve_approx_points`.
 
 ```python
+import usd_brep as sm
+
 pts = [(0, 0, 0), (3, 5, 0), (6, 2, 0), (10, 4, 0)]
 crv = sm.create_curve(pts)
 # Use as a pipe path:
@@ -127,6 +137,8 @@ Create a B-spline curve that passes exactly through a sequence of points.
 - For an approximating (non-interpolating) fit use `create_curve_approx_points`; for full knot/weight/degree control use `create_canonical_curve`.
 
 ```python
+import usd_brep as sm
+
 pts = [(0, 0, 0), (2, 3, 0), (5, 1, 0), (8, 4, 0), (10, 0, 0)]
 crv = sm.create_curve_interp_points(pts, parameterization=sm.CurveParameterization.CENTRIPETAL)
 ```
@@ -145,6 +157,8 @@ Create a curve offset from an existing curve by a specified distance.
 - The offset is taken in the curve's own plane. A straight curve has no plane of its own, so it is offset in the XY plane (normal +Z), or in the XZ plane (normal +Y) if it is parallel to Z.
 
 ```python
+import usd_brep as sm
+
 arc = sm.create_arc((0, 0, 0), 5.0, 0, 180)
 outer = sm.offset_curve(arc, 2.0)
 inner = sm.offset_curve(arc, -2.0)
@@ -174,6 +188,8 @@ shape deviation. This simplifies the curve representation.
 Sweep operations expect curves that form a closed loop. Combine line segments and arcs:
 
 ```python
+import usd_brep as sm
+
 # Rectangle profile — two options:
 # Option 1: use create_rectangle (returns list of B-spline segments)
 segs = sm.create_rectangle((5, 2.5, 0), 10, 5)
@@ -206,6 +222,8 @@ Project a 3D curve onto a surface, returning the resulting 3D on-surface curves.
 **Returns:** list of 3D curves lying on the surface.
 
 ```python
+import usd_brep as sm
+
 line = sm.create_line_segment((0, 0, 5), (10, 10, 5))
 srf = sm.create_surface_from_corner_points((0,0,0), (10,0,0), (0,10,0), (10,10,0))
 projected = sm.project_curve_to_surface(line, srf)

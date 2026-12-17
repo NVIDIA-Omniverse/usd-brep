@@ -9,6 +9,8 @@
 #ifndef __SMPRIMITIVECREATION_H__
 #define __SMPRIMITIVECREATION_H__
 
+#include <climits>
+
 #ifndef __SMOS_TYPES_H__
 #include <SmTypes.h>
 #endif
@@ -44,6 +46,14 @@ enum Sm2DBooleanOperationType
     SM_2D_MERGE         // Merge Operation
 } ;
 
+/// Placement of the profile at the start of a curve sweep.
+enum class SmSweepProfilePlacement : int
+{
+  FirstPoint   = FALSE,   // move the first profile point to the path start
+  Center       = TRUE,    // move the profile center to the path start
+  KeepPosition = INT_MIN  // sweep from the supplied position relative to the path start
+};
+
 /*******************************************************************//**
 PURPOSE: 
 
@@ -52,11 +62,26 @@ NOTES:
 class SmSweepOptions
 {
   public:
+      // Store placement in the original five-flag layout used by compiled clients.
+      // Assigning bMoveProfileCenterToPath or calling SetProfilePlacement selects
+      // the placement for the next sweep. The last assignment takes effect.
+      void SetProfilePlacement(SmSweepProfilePlacement ePlacement)
+      {
+          bMoveProfileCenterToPath = static_cast<SmBoolean>(ePlacement);
+      }
+
+      SmSweepProfilePlacement GetProfilePlacement() const
+      {
+          if (bMoveProfileCenterToPath == static_cast<SmBoolean>(SmSweepProfilePlacement::KeepPosition))
+              return SmSweepProfilePlacement::KeepPosition;
+          return bMoveProfileCenterToPath ? SmSweepProfilePlacement::Center : SmSweepProfilePlacement::FirstPoint;
+      }
+
       SmBoolean bCapEndsArg = false;                       // if true, cap both ends of the result
                                                            // this can only occur when profile is closed
       SmBoolean bTranslationalSweep = false;               // if true, profile will only translate along path
                                                            // profile will not change orientation as it travels down path
-      SmBoolean bMoveProfileCenterToPath = false;          // if true, move profile so that its center is at beginning of path
+      SmBoolean bMoveProfileCenterToPath = false;          // legacy placement selector: FALSE = first point, TRUE = center
       SmBoolean bOrientProfilePerpendicularToPath = false; // if true, orient the profile so that it begins perpendicular to the path
       SmBoolean bMoveToProfile = false;                    // if true, move the result back to the original position of the profile
                                                            // otherwise the result will be at the path
@@ -347,7 +372,8 @@ public:
     SmTArray<SmFace*>  & rStartFaces,       // out: list of new faces for start cap                               
     SmTArray<SmFace*>  & rSideFaces,        // out: list of new faces added to this brep                          
     SmTArray<SmFace*>  & rEndFaces,         // out: list of new faces for end cap                                 
-    SmBoolean bTestContinuity = TRUE        // in : test source curves for continuity                             
+    SmBoolean bTestContinuity = TRUE,       // in : test source curves for continuity                             
+    SmBoolean * pOptProfilesClosed = NULL   // out: opt, TRUE when every joined profile is closed                 
   );      
 
   // Extracts curves from the face edges and calls CreateCurveSweep

@@ -310,13 +310,9 @@ void SmFaceGrid::DumpFaceMap
           SmBoolean bIsInFace = pFaceEval->IsInFace();
 
           // point classification to Face
-          (bIsInFace) ? SM_STRCAT(sBuff,_T("1"))
-                      : SM_STRCAT(sBuff,_T("0")) ;
+          smos_WriteBuffer(bIsInFace ? _T("1") : _T("0"));
 
         } // end iter jj, every col
-
-      // write the accumulated row characters
-      smos_WriteBuffer(sBuff);
 
     } // end iter ii, every row
 

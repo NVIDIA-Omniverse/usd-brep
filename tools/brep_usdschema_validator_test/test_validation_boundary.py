@@ -221,3 +221,10 @@ class BrepUsdSchemaValidatorBoundaryTestCase(BrepUsdSchemaValidatorBaseTestCase)
                     (-math.pi, lower), (math.pi, upper),
                 ]))
                 self.assertIn("BA.561", self._codes(self._issues(prim)))
+
+    def test_tolerance_is_positive_and_finite_as_the_schema_says(self):
+        for tol, fails in ((1.0e-12, False), (0.0, True), (-1.0e-6, True), (math.nan, True), (math.inf, True)):
+            with self.subTest(tol=tol):
+                stage, prim = self._open_fixture("Cube.usda")
+                prim.GetAttribute("brep:intersectTol3d").Set(Vt.DoubleArray([tol]))
+                self.assertEqual("BA.010" in self._codes(self._issues(prim)), fails)

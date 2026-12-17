@@ -634,7 +634,7 @@ class TestTessellateBoundaries(unittest.TestCase):
         self.assertEqual(len(points), 24)
         self.assertEqual(edges, box.edges())
         self.assertEqual(box.face_count(), 6)
-        self.assertEqual(box.volume(), 1000.0)
+        self.assertAlmostEqual(box.volume(), 1000.0, delta=1e-9)
         for start, end in zip(points[::2], points[1::2]):
             self.assertAlmostEqual(sum((a - b) ** 2 for a, b in zip(start, end)), 100.0)
         self.assertEqual(sm.tessellate_boundaries(box, allow_partial=True), (points, counts, edges))
@@ -886,6 +886,74 @@ class TestTessellate(unittest.TestCase):
             np.testing.assert_array_equal(
                 numpy_arrays[key], np.asarray(values, dtype=numpy_arrays[key].dtype)
             )
+
+    def test_polybrep_face_ids_and_uvs_roundtrip(self):
+        shapes = (
+            ("box", sm.create_box((0, 0, 0), 10, 10, 10)),
+            ("cylinder", sm.create_cylinder((0, 0, 0), 2, 5)),
+            ("sphere", sm.create_sphere((1, -2, 3), 4)),
+            ("torus", sm.create_torus((0, 0, 0), 5, 1.5)),
+            ("trimmed_boolean", sm.boolean_difference(
+                sm.create_box((-5, -5, 0), 10, 10, 6), sm.create_cylinder((0, 0, -1), 2.5, 8))),
+        )
+        for name, brep in shapes:
+            with self.subTest(shape=name):
+                surfaces = [f.surface() for f in brep.faces()]
+                mesh = sm.tessellate(brep, chord_height_tolerance=0.05)
+                arrays = mesh.to_mesh_arrays(face_varying_normals=True, include_face_ids=True, include_uvs=True)
+                self.assertEqual(set(arrays), {"points", "normals", "faces", "face_normals", "face_ids", "uvs"})
+                self.assertEqual(len(arrays["face_ids"]), len(arrays["face_normals"]))
+
+                seen_faces, seam_uvs, offset, corner = set(), {}, 0, 0
+                for fid in arrays["face_ids"]:
+                    self.assertTrue(0 <= fid < len(surfaces))
+                    seen_faces.add(fid)
+                    count = arrays["faces"][offset]
+                    for vidx in arrays["faces"][offset + 1 : offset + 1 + count]:
+                        u, v = arrays["uvs"][corner]
+                        self.assertTrue(math.isfinite(u) and math.isfinite(v))
+                        self.assertLess(math.dist(arrays["points"][vidx], surfaces[fid].evaluate(u, v)), 1e-3)
+                        seam_uvs.setdefault((fid, vidx), set()).add((round(u, 6), round(v, 6)))
+                        corner += 1
+                    offset += count + 1
+                self.assertEqual((offset, corner), (len(arrays["faces"]), len(arrays["uvs"])))
+                self.assertEqual(seen_faces, set(range(len(surfaces))))
+                if name in ("cylinder", "sphere", "torus"):
+                    self.assertTrue(any(len(uvs) >= 2 for uvs in seam_uvs.values()))
+
+                if np is not None:
+                    np_arrays = mesh.to_numpy_arrays(face_varying_normals=True, include_face_ids=True, include_uvs=True)
+                    self.assertEqual(set(np_arrays), set(arrays))
+                    self.assertEqual(np_arrays["face_ids"].dtype, np.dtype(np.int32))
+                    self.assertEqual(np_arrays["uvs"].dtype, np.dtype(np.float64))
+                    np.testing.assert_array_equal(np_arrays["face_ids"], np.asarray(arrays["face_ids"], dtype=np.int32))
+                    np.testing.assert_array_equal(np_arrays["uvs"], np.asarray(arrays["uvs"], dtype=np.float64))
+
+    def test_polybrep_face_ids_and_uvs_lifetime_and_missing_data(self):
+        box = sm.create_box((0, 0, 0), 10, 10, 10)
+        mesh = sm.tessellate(box, curve_angle_tolerance_deg=0.0)
+        before = mesh.to_mesh_arrays(include_face_ids=True, include_uvs=True)
+
+        # Consuming the source Brep invalidates raw SmFace* targets; face_ids/uvs must stay valid.
+        _ = sm.boolean_union(box, sm.create_box((5, 0, 0), 10, 10, 10))
+        after = mesh.to_mesh_arrays(include_face_ids=True, include_uvs=True)
+        self.assertEqual((after["face_ids"], after["uvs"]), (before["face_ids"], before["uvs"]))
+
+        # USD-imported meshes have no source Brep faces or surface UVs: expect -1 and (nan, nan).
+        with tempfile.TemporaryDirectory() as tmp:
+            usd_path = os.path.join(tmp, "box_mesh.usda")
+            sm.usd.export_mesh(mesh, usd_path)
+            imported = sm.usd.import_meshes(usd_path)[0]
+            imp = imported.to_mesh_arrays(include_face_ids=True, include_uvs=True)
+            self.assertTrue(imp["face_ids"] and all(fid == -1 for fid in imp["face_ids"]))
+            self.assertTrue(imp["uvs"] and all(math.isnan(u) and math.isnan(v) for u, v in imp["uvs"]))
+            if np is not None:
+                imp_np = imported.to_numpy_arrays(include_face_ids=True, include_uvs=True)
+                self.assertEqual(
+                    (imp_np["face_ids"].dtype, imp_np["uvs"].dtype),
+                    (np.dtype(np.int32), np.dtype(np.float64)),
+                )
+                self.assertTrue(np.all(imp_np["face_ids"] == -1) and np.all(np.isnan(imp_np["uvs"])))
 
     def test_faces_with_many_holes_connect_loops_as_before(self):
         # Faces with 16 or more loops connect them through a grid of edge points. The meshes must
@@ -1439,6 +1507,10 @@ class TestSmApiExtraBindings(unittest.TestCase):
     def test_get_edges_via_api_matches_brep_edges(self):
         box = sm.create_box((0, 0, 0), 10, 10, 10)
         self.assertEqual(len(sm.get_edges_via_api(box)), len(box.edges()))
+
+    def test_get_vertices_via_api_matches_brep_vertices(self):
+        box = sm.create_box((0, 0, 0), 10, 10, 10)
+        self.assertEqual(sm.get_vertices_via_api(box), box.vertices())
 
     def test_poly_brep_volume_via_api(self):
         box = sm.create_box((0, 0, 0), 10, 10, 10)
@@ -2455,8 +2527,8 @@ class TestBooleans(unittest.TestCase):
         self.assertIsInstance(r, sm.Brep)
 
     def test_booleans_with_mirrored_copy_sharing_trimmed_coplanar_faces(self):
-        # Mirroring makes the copy NURBS; its planar faces must still match the
-        # original's planes (the union used to return the first operand).
+        # The mirrored copy's planar faces must match the original's planes
+        # (the union used to return the first operand).
         def part():
             return sm.boolean_union(sm.create_box((0, -5, 0), 30, 10, 6), sm.create_cylinder((0, 0, 0), 8, 6))
 
@@ -2792,6 +2864,48 @@ class TestBooleans(unittest.TestCase):
 #  Sweeps
 # -----------------------------------------------------------------------
 class TestSweeps(unittest.TestCase):
+    def test_partial_primitives_with_profile_below_tolerance_are_rejected(self):
+        for label, create in (
+            ("cone top radius", lambda: sm.create_partial_cone((0, 0, 0), 1, 5e-6, 1, 0, 90)),
+            ("torus minor radius", lambda: sm.create_partial_torus((0, 0, 0), 0.01, 5e-7, 0, 90)),
+            ("small torus", lambda: sm.create_partial_torus((0, 0, 0), 1e-5, 1e-6, 0, 45)),
+        ):
+            with self.subTest(label):
+                with self.assertRaises(RuntimeError) as ctx:
+                    create()
+                self.assertIn("SM_ERR_INVALID_INPUT", str(ctx.exception))
+
+    # The sweep used to read a profile curve that face construction had deleted for
+    # being shorter than the tolerance; a subprocess turns that crash into a failure.
+    # B-spline profile lines reach that path, SmLine ones do not.
+    _SHORT_PROFILE_SCRIPT = TestNativeBrepFileIo._CHILD_PRELUDE + """
+def line(a, b):
+    return sm.create_canonical_curve([a, b], [0, 1], [2, 2], degree=1)
+
+o, s, e, t = (0, 0, 0), (1, 0, 0), (5e-6, 0, 1), (0, 0, 1)
+profile = [line(s, e), line(o, s), line(o, t), line(e, t)]
+for cap in (True, False):
+    try:
+        sm.rotational_sweep(profile, o, (0, 0, 1), 90, cap_ends=cap)
+    except RuntimeError:
+        pass
+print("done")
+"""
+
+    def test_rotational_sweep_with_profile_edge_below_tolerance_does_not_crash(self):
+        completed = subprocess.run(
+            [sys.executable, "-c", self._SHORT_PROFILE_SCRIPT],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(
+            completed.returncode,
+            0,
+            msg="child output:\n%s\n%s" % (completed.stdout, completed.stderr),
+        )
+        self.assertIn("done", completed.stdout)
+
     _NON_MANIFOLD_SWEEPS = (
         (sm.non_manifold_linear_sweep, ((1, 1, 0), 7)),
         (sm.non_manifold_rotational_sweep, ((0, 0, 0), (0, 0, 1), 30)),
@@ -3298,6 +3412,16 @@ print("volume %.9f %.9f" % (duplicated.volume(), plain.volume()))
         for curve, snapshot in zip(curves, snapshots, strict=True):
             self._assert_curve_unchanged(curve, snapshot)
 
+    def test_planar_path_sweep_open_profile_with_split_tips_stays_sheet(self):
+        # A tiny piece split off each free end of the U leaves the profile open.
+        line = sm.create_line_segment
+        tip = -1 + 5e-6
+        profiles = [line((-1, -1, 0), (tip, -1, 0)), line((tip, -1, 0), (1, -1, 0)), line((1, -1, 0), (1, 1, 0)),
+                    line((1, 1, 0), (tip, 1, 0)), line((tip, 1, 0), (-1, 1, 0))]
+        result = sm.sweep_along_planar_path(
+            profiles, [line((0, 0, 0), (0, 0, 10))], move_profile=True, cap_ends=sm.CapEnds.BOTH)
+        self.assertFalse(result.is_manifold_solid())
+
     def test_planar_path_sweep_tangent_line_arc_line_is_material(self):
         profile = sm.create_circle((0, 0, 0), 3)
         arc_start = (-16.3, 33.0, 62.5)
@@ -3327,6 +3451,32 @@ print("volume %.9f %.9f" % (duplicated.volume(), plain.volume()))
         self.assertAlmostEqual(volume, expected_volume,
                                delta=expected_volume * 0.01)
 
+        for curve, snapshot in zip(curves, snapshots, strict=True):
+            self._assert_curve_unchanged(curve, snapshot)
+
+    def test_planar_path_sweep_rejects_sharp_arc_corner_that_does_not_join(self):
+        # The trimmed tubes at a sharp corner next to an arc do not meet; the sweep
+        # used to return the open shell (5 faces, zero volume) as a success.
+        line = sm.create_line_segment
+        arc = sm.create_canonical_curve(
+            [(10, 0, 0), (10, 5, 0), (5, 5, 0)], [0.0, 1.0], [3, 3], [1.0, math.sqrt(0.5), 1.0],
+            degree=2, form=sm.BSplineCurveForm.CIRCULAR_ARC)
+        circle = [sm.create_circle((0, 0, 0), 0.5)]
+        annulus = [*circle, sm.create_circle((0, 0, 0), 0.25)]
+        for profiles in (circle, annulus):
+            for path in ([line((0, 0, 0), (10, 0, 0)), arc], [arc, line((5, 5, 0), (5, 15, 0))]):
+                with self.subTest(loops=len(profiles), first_is_arc=path[0] is arc):
+                    with self.assertRaisesRegex(RuntimeError, "SM_ERR"):
+                        sm.sweep_along_planar_path(profiles, path)
+
+    def test_planar_path_sweep_fails_when_a_path_curve_cannot_be_extended(self):
+        # The cubic's last three control points coincide, so it has no end tangent to extend
+        # along at the corner. The sweep must fail cleanly, not crash.
+        cubic = sm.create_curve([(0, 0, 0), (10, 0, 0), (10, 0, 0), (10, 0, 0)])
+        curves = [sm.create_circle((0, 0, 0), 0.5), cubic, sm.create_line_segment((10, 0, 0), (10, 10, 0))]
+        snapshots = [self._curve_snapshot(c) for c in curves]
+        with self.assertRaisesRegex(RuntimeError, "SM_ERR"):
+            sm.sweep_along_planar_path(curves[:1], curves[1:])
         for curve, snapshot in zip(curves, snapshots, strict=True):
             self._assert_curve_unchanged(curve, snapshot)
 
@@ -3366,6 +3516,34 @@ print("volume %.9f %.9f" % (duplicated.volume(), plain.volume()))
 
         for volume in results[1:]:
             self.assertAlmostEqual(results[0], volume, delta=1.0e-8)
+
+    def test_planar_path_sweep_rejects_disconnected_path(self):
+        # create_arc runs CCW, so the corner arcs of this U run against the
+        # path; the sweep used to return a non-manifold body instead of failing.
+        line = sm.create_line_segment
+        connected_u = [
+            line((13, -14, 0), (13, 12, 0)), sm.create_arc((11, 12, 0), 2, 0, 90),
+            line((11, 14, 0), (-11, 14, 0)), sm.create_arc((-11, 12, 0), 2, 90, 180),
+            line((-13, 12, 0), (-13, -14, 0)),
+        ]
+        bad_paths = {
+            "reversed arcs": [
+                line((-13, -14, 0), (-13, 12, 0)), sm.create_arc((-11, 12, 0), 2, 90, 180),
+                line((-11, 14, 0), (11, 14, 0)), sm.create_arc((11, 12, 0), 2, 0, 90),
+                line((13, 12, 0), (13, -14, 0)),
+            ],
+            "gap at one joint": [line((0, 0, 0), (0, 0, 10)), line((0, 0, 10.5), (5, 0, 15))],
+            "closed, one side reversed": [
+                line((0, 0, 0), (10, 0, 0)), line((10, 10, 0), (10, 0, 0)),
+                line((10, 10, 0), (0, 10, 0)), line((0, 10, 0), (0, 0, 0)),
+            ],
+        }
+        profile = sm.create_circle((0, 0, 0), 0.5)
+        self.assertTrue(sm.sweep_along_planar_path([profile], connected_u).is_manifold_solid())
+        # The path is checked before cap_ends is used, so one call per path is enough.
+        for name, path in bad_paths.items():
+            with self.subTest(path=name), self.assertRaisesRegex(RuntimeError, "SM_ERR_INVALID_INPUT"):
+                sm.sweep_along_planar_path([profile], path)
 
     def test_linear_sweep_with_repetitions(self):
         line = sm.create_line_segment((5, 0, 0), (5, 0, 10))
@@ -3411,6 +3589,46 @@ print("volume %.9f %.9f" % (duplicated.volume(), plain.volume()))
         open_shell = sm.curve_sweep([profile], path, cap_ends=False)
         self.assertIsInstance(open_shell, sm.Brep)
         self.assertFalse(open_shell.is_manifold_solid())
+
+    def test_curve_face_and_edge_sweeps_keep_offset_on_shifted_bend(self):
+        path = sm.create_canonical_curve(
+            [(10, 20, 30), (10, 20, 34), (14, 20, 34)],
+            [0, 1], [3, 3], [1, math.sqrt(0.5), 1],
+            degree=2, form=sm.BSplineCurveForm.CIRCULAR_ARC)
+        center = (7, 22, 30)
+        profile = sm.create_circle(center, 0.5)
+        disk = sm.create_planar_circle(center, 0.5)
+        # The tangent turns from +Z to +X, carrying (-3, 2, 0) to (0, 2, 3).
+        for sweep, profiles in (
+            (sm.curve_sweep, [profile]),
+            (sm.curve_sweep_from_edges, disk.edges()),
+            (sm.curve_sweep_from_faces, disk.faces()),
+        ):
+            with self.subTest(sweep=sweep.__name__):
+                result = sweep(profiles, path, keep_profile_position=True)
+                self.assertTrue(result.is_manifold_solid())
+                centers = [f.centroid() for f in result.faces() if f.surface().is_planar(1e-6)]
+                self.assertEqual(len(centers), 2)
+                for expected in (center, (14, 22, 37)):
+                    self.assertLess(min(math.dist(p, expected) for p in centers), 1e-4)
+
+    def test_curve_sweep_keep_profile_position(self):
+        # A circle away from the path start is swept from where it is, so it lies on the result;
+        # by default its first point is moved to the path start.
+        straight = sm.create_curve([(0, 0, 0), (0, 0, 5), (0, 0, 10), (0, 0, 15)])
+        bent = sm.create_curve([(0, 0, 0), (0, 0, 5), (5, 0, 10), (10, 0, 12)])
+        on_profile = [(7, 0, 0), (5, 2, 0), (3, 0, 0)]
+        for path in (straight, bent):
+            kept = sm.curve_sweep([sm.create_circle((5, 0, 0), 2)], path, keep_profile_position=True)
+            self.assertTrue(kept.is_manifold_solid())
+            for point in on_profile:
+                self.assertLess(sm.brep_closest_point(kept, point)[1], 1.0e-6)
+            if path is straight:
+                lo, hi = kept.bounding_box(tight=True)
+                for a, b in zip((*lo, *hi), (3, -2, 0, 7, 2, 15), strict=True):
+                    self.assertAlmostEqual(a, b, places=6)
+        moved = sm.curve_sweep([sm.create_circle((5, 0, 0), 2)], straight)
+        self.assertGreater(sm.brep_closest_point(moved, on_profile[0])[1], 1.0)
 
 
 # -----------------------------------------------------------------------
@@ -5188,6 +5406,21 @@ class TestQueries(unittest.TestCase):
         r = sm.brep_relationship(a, b)
         self.assertEqual(r["relationship"], "b_contains_a")
 
+    def test_brep_relationship_one_lump_inside(self):
+        # B's first lump is inside A; its second is outside and nearer A's wall. The boundaries do not meet.
+        a = sm.create_box((-1, -1, -1), 3, 3, 3)
+        b = sm.boolean_union(sm.create_box((0, 0, 0), 1, 1, 1), sm.create_box((2.5, 0, 0), 1, 1, 1))
+        for x, y in ((a, b), (b, a)):
+            self.assertEqual(sm.brep_relationship(x, y), {"relationship": "interpenetrating", "distance": 0.0})
+
+    def test_brep_relationship_cavity(self):
+        # A is hollow; its cavity is not material, so a box filling the cavity overlaps A and one in it is separate.
+        a = sm.boolean_difference(sm.create_box((-3, -3, -3), 6, 6, 6), sm.create_box((-1, -1, -1), 2, 2, 2))
+        self.assertEqual(sm.brep_relationship(a, sm.create_box((-2, -2, -2), 4, 4, 4))["relationship"],
+                         "interpenetrating")
+        self.assertEqual(sm.brep_relationship(a, sm.create_box((-0.5, -0.5, -0.5), 1, 1, 1))["relationship"],
+                         "separate")
+
     def test_brep_relationship_cones_separate(self):
         # Side-by-side cones with coplanar caps.
         a = sm.create_cone((0, 0, 0), 0.07, 0.05, 0.45)
@@ -5207,6 +5440,21 @@ class TestQueries(unittest.TestCase):
         a = sm.create_cylinder((0, 0, 0), 1, 2)
         b = sm.create_cylinder((0, 0, 2), 1, 2)
         self.assertEqual(sm.brep_relationship(a, b)["relationship"], "touching")
+
+    def test_brep_relationship_duplicate_in_place(self):
+        # Every sample of each lies on the other's boundary, so nothing is inside: coincident solids overlap fully.
+        for make in (lambda: sm.create_box((0, 0, 0), 1, 1, 1), lambda: sm.create_sphere((0, 0, 0), 1.0),
+                     lambda: sm.create_cylinder((0, 0, 0), 0.5, 1.0)):
+            self.assertEqual(sm.brep_relationship(make(), make()),
+                             {"relationship": "interpenetrating", "distance": 0.0})
+
+    def test_brep_relationship_face_to_face_of_different_sizes_touching(self):
+        # A small box on a big box's face: all the small box's face samples on the shared face lie on the big box,
+        # but its other samples lie outside it, so it is not coincident.
+        a = sm.create_box((0, 0, 0), 4, 4, 1)
+        b = sm.create_box((1, 1, 1), 1, 1, 1)
+        for x, y in ((a, b), (b, a)):
+            self.assertEqual(sm.brep_relationship(x, y)["relationship"], "touching")
 
     def test_brep_relationship_method_matches_free_function(self):
         a = sm.create_box((0, 0, 0), 10, 10, 10)
@@ -5655,7 +5903,7 @@ class TestTopologyAccessors(unittest.TestCase):
         for face in box.faces():
             # Querying interior_point() itself must return it at ~0 distance.
             pt = face.interior_point()
-            closest, dist = face.closest_point(pt)
+            closest, _uv, dist = face.closest_point(pt)
             self.assertLess(dist, 1.0e-6)
             for a, b in zip(closest, pt, strict=True):
                 self.assertAlmostEqual(a, b, places=4)
@@ -5664,12 +5912,29 @@ class TestTopologyAccessors(unittest.TestCase):
             # commonly lands on a corner, i.e. "vertex").
             _, mx = face.bounding_box()
             far_side = tuple(m + 50.0 for m in mx)
-            closest_edge, _dist_edge = face.closest_point(far_side)
+            closest_edge, _uv_edge, _dist_edge = face.closest_point(far_side)
             _, uvs, _ = sm.surface_closest_point(face.surface(), closest_edge)
             self.assertTrue(any(
                 face.classify_uv(uv.x, uv.y) in ("inside", "boundary", "vertex")
                 for uv in uvs
             ))
+
+    def test_face_closest_point_uv_maps_to_point(self):
+        # The UV must map back to the closest point also on an edge or at a vertex,
+        # where the solver reports the edge or vertex rather than the face.
+        holed = sm.boolean_difference(sm.create_box((-10, -10, 0), 20, 20, 5), sm.create_cylinder((0, 0, -1), 3, 10))
+        seen = set()
+        for brep in (holed, sm.create_cylinder((0, 0, 0), 5, 10)):
+            for face in brep.faces():
+                for query in ((0.5, 0.2, 9), (20, 1, 2.5), (20, 20, 20), (-6, 0.1, -9)):
+                    point, uv, distance = face.closest_point(query)
+                    self.assertAlmostEqual(math.dist(point, query), distance, places=9)
+                    for a, b in zip(face.surface().evaluate(*uv), point, strict=True):
+                        self.assertAlmostEqual(a, b, delta=1.0e-5)
+                    location = face.classify_uv(*uv)
+                    self.assertNotEqual(location, "outside")
+                    seen.add(location)
+        self.assertEqual(seen, {"inside", "boundary", "vertex"})
 
     def test_face_centroid(self):
         box = sm.create_box((0, 0, 0), 10, 10, 10)
@@ -5935,6 +6200,44 @@ class TestTopologyAccessors(unittest.TestCase):
         for edge in box.edges():
             self.assertEqual(len(edge.faces()), 2)
 
+    def test_edge_loop_edges(self):
+        # A box with a hole through its top: a straight edge is in the outer loop, a circle in the hole's loop.
+        holed = sm.boolean_difference(sm.create_box((-10, -10, 0), 20, 20, 5), sm.create_cylinder((0, 0, -1), 3, 10))
+        top = next(f for f in holed.faces() if len(f.boundary_loops()) == 2)
+        outer, hole = ([e for e, _ in loop] for loop in top.boundary_loops())
+        for loop in (outer, hole):
+            self.assertCountEqual(loop[0].loop_edges(top), loop)
+        # The top's outer edge does not bound the bottom face.
+        bottom = next(f for f in holed.faces() if f is not top and len(f.boundary_loops()) == 2)
+        with self.assertRaises(RuntimeError):
+            outer[0].loop_edges(bottom)
+
+    def test_edge_tangent_edge_string(self):
+        # Rounding one vertical edge of a box makes each cap edge string line, arc, line.
+        box = sm.create_box((0, 0, 0), 10, 10, 10)
+        vertical = next(e for e in box.edges() if all(tuple(v.point())[:2] == (10, 10) for v in e.vertices()))
+        rounded = sm.fillet_edges(box, [vertical], radius=2)
+        # The top arc is the only top edge whose ends differ in both x and y.
+        def ends(e):
+            return [v.point() for v in e.vertices()]
+
+        arc = next(e for e in rounded.edges()
+                   if all(abs(p[2] - 10) < 1e-9 for p in ends(e))
+                   and all(abs(a - b) > 1e-6 for a, b in zip(ends(e)[0][:2], ends(e)[1][:2])))
+        string = arc.tangent_edge_string(1.0)
+        self.assertEqual(len(string), 3)
+        self.assertIn((arc, True), string)
+        # Consecutive edges meet, each traversed in its reported direction.
+        walk = [(e.start_vertex(), e.end_vertex()) if forward else (e.end_vertex(), e.start_vertex())
+                for e, forward in string]
+        for (_, end), (start, _) in zip(walk, walk[1:]):
+            self.assertIs(end, start)
+        # A box edge meets its neighbours at right angles; a closed edge is its own string.
+        corner = sm.create_box((0, 0, 0), 10, 10, 10).edges()[0]
+        self.assertEqual(corner.tangent_edge_string(1.0), [(corner, True)])
+        circle = sm.create_cylinder((0, 0, 0), 5, 10).edges()[0]
+        self.assertEqual(circle.tangent_edge_string(1.0), [(circle, True)])
+
     def test_edge_point_at_endpoints(self):
         box = sm.create_box((0, 0, 0), 10, 10, 10)
         edge = box.edges()[0]
@@ -6079,6 +6382,25 @@ class TestTrimmedSurfaces(unittest.TestCase):
         result = sm.create_planar_faces(curves)
         self.assertEqual(result.face_count(), 1)
         self.assertAlmostEqual(result.faces()[0].area(), 0.5)
+
+    def test_consuming_trims_copy_brep_owned_geometry(self):
+        # A Brep's own surface and curves are copied, not taken over.
+        owner = sm.create_planar_faces(sm.create_rectangle((5, 5, 0), 10, 10))
+        face = owner.faces()[0]
+        curves = [edge.curve() for edge, _ in face.boundary_loops()[0]]
+        plane = sm.create_surface_from_corner_points((0, 0, 0), (10, 0, 0), (0, 10, 0), (10, 10, 0))
+        sheets = [sm.trim_surface_with_3d_curves(face.surface(), [4], sm.create_rectangle((5, 5, 0), 4, 4)),
+                  sm.trim_surface_with_3d_curves(plane, [4], curves),
+                  sm.create_planar_faces(curves)]
+        self.assertEqual([round(sheet.faces()[0].area(), 6) for sheet in sheets], [16, 100, 100])
+        for sheet in sheets:  # consuming a sheet frees its geometry
+            sm.merge_breps([sheet, sm.create_box((20, 0, 0), 1, 1, 1)], operation=sm.BooleanOp.MERGE)
+        self.assertAlmostEqual(face.area(), 100, places=6)
+        self.assertEqual([round(curve.length(), 6) for curve in curves], [10.0] * 4)
+
+    def test_trim_surface_with_3d_curves_rejects_no_surface(self):
+        with self.assertRaises(ValueError):
+            sm.trim_surface_with_3d_curves(None, [4], sm.create_rectangle((5, 5, 0), 4, 4))
 
     def test_trim_project_parallel(self):
         srf = sm.create_surface_from_corner_points(
@@ -6357,6 +6679,34 @@ else:
         finally:
             os.unlink(path)
 
+    def test_import_breps_finds_breps_below_an_instanceable_reference(self):
+        # Breps below an instance root are instance proxies; import must find them and place them in the world.
+        box = sm.create_box((0, 0, 0), 2, 2, 2)
+        sphere = sm.create_sphere((10, 0, 0), 3)
+        loose = sm.create_box((-20, 0, 0), 4, 4, 4)
+        with tempfile.TemporaryDirectory(prefix="smpy_instanced_import_") as tmpdir:
+            sm.usd.export_breps([box, sphere], os.path.join(tmpdir, "group.usda"))
+            sm.usd.export_brep(loose, os.path.join(tmpdir, "loose.usda"))
+            scene = os.path.join(tmpdir, "scene.usda")
+            with open(scene, "w") as f:
+                f.write('#usda 1.0\n\ndef Xform "World"\n{\n'
+                        '    def Xform "Part" (\n        instanceable = true\n'
+                        '        prepend references = @./group.usda@</World>\n    )\n    {\n'
+                        '        double3 xformOp:translate = (0, 100, 0)\n'
+                        '        uniform token[] xformOpOrder = ["xformOp:translate"]\n    }\n\n'
+                        '    def "Loose" (\n        prepend references = @./loose.usda@</World/Brep0>\n    )\n    {\n    }\n}\n')
+
+            report = sm.usd.import_breps(scene, allow_partial=True)
+            self.assertTrue(report.complete)
+            self.assertEqual([(item.prim_path, item.packed_index) for item in report.items],
+                             [("/World/Part/Brep0", 0), ("/World/Part/Brep0", 1), ("/World/Loose", 0)])
+            for brep, original, offset in zip(report.breps, (box, sphere, loose), (100, 100, 0)):
+                lo, hi = original.bounding_box(tight=True)
+                expected = ([lo[0], lo[1] + offset, lo[2]], [hi[0], hi[1] + offset, hi[2]])
+                for got, want in zip(brep.bounding_box(tight=True), expected):
+                    for a, b in zip(got, want):
+                        self.assertAlmostEqual(a, b, places=6)
+
     def test_import_rejects_unknown_curve_type(self):
         # An edge or wire edge with an unknown curveType used to segfault or be imported without its curve.
         repo = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -6586,6 +6936,29 @@ else:
             mesh = mesh[:mesh.index("\n    }")]
             self.assertIn('token visibility = "invisible"', mesh)
             self.assertIn('uniform token purpose = "guide"', mesh)
+
+    def test_tessellate_file_keeps_display_color_and_opacity(self):
+        # The mesh is not under the Brep, so it carries the constant display primvars the Brep has or inherits,
+        # an animated one at its first time.
+        with tempfile.TemporaryDirectory(prefix="smpy_tessellate_file_") as tmpdir:
+            sm.usd.export_brep(sm.create_box((0, 0, 0), 1, 1, 1), os.path.join(tmpdir, "box.usda"))
+            scene = os.path.join(tmpdir, "scene.usda")
+            with open(scene, "w", encoding="utf-8") as file:
+                file.write('#usda 1.0\n(\n    defaultPrim = "World"\n)\n\ndef Xform "World"\n{\n'
+                           '    def Xform "Red"\n    {\n'
+                           '        color3f[] primvars:displayColor = [(1, 0, 0)]\n'
+                           '        def Xform "Part" (\n            prepend references = @./box.usda@</World>\n'
+                           '        )\n        {\n            over "Brep0"\n            {\n'
+                           '                float[] primvars:displayOpacity.timeSamples = {1: [0.5], 2: [0.25]}\n'
+                           '            }\n        }\n    }\n}\n')
+            output = os.path.join(tmpdir, "out.usda")
+            self.assertTrue(sm.usd.tessellate_file(scene, output)[0].ok)
+            with open(output, encoding="utf-8") as file:
+                usda = file.read()
+            mesh = usda[usda.index('def Mesh "tess_0_0"'):]
+            mesh = mesh[:mesh.index("\n    }")]
+            self.assertIn("color3f[] primvars:displayColor = [(1, 0, 0)]", mesh)
+            self.assertIn("float[] primvars:displayOpacity = [0.5]", mesh)
 
     def test_tessellate_file_does_not_overwrite_existing_prims(self):
         with tempfile.TemporaryDirectory(prefix="smpy_tessellate_file_") as tmpdir:
@@ -7258,6 +7631,27 @@ else:
             self.assertEqual(len(breps), 2)
         finally:
             os.unlink(path)
+
+    def test_append_breps_skips_a_name_another_prim_has(self):
+        # One BrepArray makes the next name Brep1; a Mesh there must be left alone, not turned into a BrepArray.
+        with tempfile.TemporaryDirectory(prefix="smpy_append_occupied_") as tmpdir:
+            sm.usd.export_brep(sm.create_box((0, 0, 0), 2, 2, 2), os.path.join(tmpdir, "box.usda"))
+            scene = os.path.join(tmpdir, "scene.usda")
+            with open(scene, "w") as f:
+                f.write('#usda 1.0\n\ndef Xform "World"\n{\n'
+                        '    def "Brep0" (\n        prepend references = @./box.usda@</World/Brep0>\n    )\n'
+                        '    {\n    }\n\n'
+                        '    def Mesh "Brep1"\n    {\n'
+                        '        int[] faceVertexCounts = [3]\n'
+                        '        int[] faceVertexIndices = [0, 1, 2]\n'
+                        '        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]\n    }\n}\n')
+
+            sm.usd.append_breps([sm.create_sphere((10, 0, 0), 3)], scene)
+            report = sm.usd.import_breps(scene, allow_partial=True)
+            self.assertTrue(report.complete)
+            self.assertEqual([item.prim_path for item in report.items], ["/World/Brep0", "/World/Brep2"])
+            with open(scene) as f:
+                self.assertIn('def Mesh "Brep1"', f.read())
 
     def test_import_single_prim(self):
         box = sm.create_box((0, 0, 0), 10, 10, 10)

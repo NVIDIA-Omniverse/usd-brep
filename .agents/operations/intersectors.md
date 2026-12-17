@@ -4,7 +4,7 @@
 # Intersection Operations
 
 **Source:** `source/SM_API/inc/SmApiIntersectors.h`
-**Python:** `_omni_solid.intersect_breps`, `intersect_brep_with_plane`, `intersect_curves`, `intersect_surfaces`, `intersect_faces`, `intersect_curve_surface`, `intersect_curve_brep`, `intersect_curve_face`
+**Python:** [`_omni_solid`](../docs/OVERVIEW.md#what-it-is)`.intersect_breps`, `intersect_brep_with_plane`, `intersect_curves`, `intersect_surfaces`, `intersect_faces`, `intersect_curve_surface`, `intersect_curve_brep`, `intersect_curve_face`
 
 ## Overview
 
@@ -19,7 +19,7 @@ Compute the intersection curves and points between two BReps.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `brep1` | Brep | First BRep |
+| `brep1` | Brep | First [BRep](../docs/OVERVIEW.md#brep-boundary-representation) |
 | `brep2` | Brep | Second BRep |
 
 **Returns:** tuple of `(curves, points)` where `curves` is a list of intersection curves and `points` is a list of intersection points.
@@ -31,6 +31,8 @@ Compute the intersection curves and points between two BReps.
 - Useful for interference checking: if the intersection produces curves, the bodies overlap.
 
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 10, 10)
 sph = sm.create_sphere((5, 5, 5), 4)
 curves, points = sm.intersect_breps(box, sph)
@@ -54,6 +56,8 @@ Compute section curves where a plane cuts through a BRep.
 - This is a non-destructive query — the BRep is unchanged. For actually cutting the BRep, use `cut()`.
 
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 10, 10)
 # Horizontal section at mid-height
 curves = sm.intersect_brep_with_plane(box, (0, 0, 5), (0, 0, 1))

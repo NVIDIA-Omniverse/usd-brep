@@ -20,6 +20,7 @@
 #include <pxr/usd/usdGeom/gprim.h>
 #include <pxr/usd/usdGeom/imageable.h>
 #include <pxr/usd/usdGeom/mesh.h>
+#include <pxr/usd/usdGeom/primvarsAPI.h>
 #include <pxr/usd/usdGeom/xformCache.h>
 #include <pxr/usd/usdShade/materialBindingAPI.h>
 #include <pxr/usd/usdUtils/dependencies.h>
@@ -28,6 +29,7 @@
 // BREP_SM_USD conversion layer
 #include "SmuAttribute.h"
 #include "SmuConvert.h"
+#include "UsdBrepUtilities.h"
 #include "SmuTessellate.h"
 #include "UsdBrepUtilities.h"
 
@@ -143,12 +145,13 @@ static pxr::SdfPath sm_UnusedPath(const pxr::UsdStageRefPtr& crStage, const pxr:
 
 // Author one Brep's mesh at crMeshPath on the stage's edit target. crTransform moves its Brep-local points
 // to the Brep; crMaterial, if valid, is bound to the mesh; crVisibility and crPurpose are the Brep's
-// computed values, which the mesh cannot inherit from outside the Brep's hierarchy. On failure the mesh
-// prim is removed.
+// computed values, which the mesh cannot inherit from outside the Brep's hierarchy, and crPrimvars are
+// constant primvars it would otherwise inherit. On failure the mesh prim is removed.
 static void sm_AuthorMesh(const pxr::UsdStageRefPtr& crStage, const pxr::SdfPath& crMeshPath,
                           const pxr::GfMatrix4d& crTransform, const pxr::UsdShadeMaterial& crMaterial,
                           const pxr::TfToken& crVisibility, const pxr::TfToken& crPurpose,
-                          const SmApiUsdTessellatedBrep& crBrep, SmApiUsdMeshTessellationResult& rResult)
+                          const std::vector<pxr::UsdGeomPrimvar>& crPrimvars, const SmApiUsdTessellatedBrep& crBrep,
+                          SmApiUsdMeshTessellationResult& rResult)
 {
     rResult.m_sStatus = SM_ERR;
     if (crBrep.m_sPoints.empty() || crBrep.m_sFaceVertexCounts.empty())
@@ -180,6 +183,17 @@ static void sm_AuthorMesh(const pxr::UsdStageRefPtr& crStage, const pxr::SdfPath
         return fail("Failed to author the mesh visibility");
     if (crPurpose != pxr::UsdGeomTokens->default_ && !mesh.CreatePurposeAttr().Set(crPurpose))
         return fail("Failed to author the mesh purpose");
+    for (const pxr::UsdGeomPrimvar& source : crPrimvars)
+    {
+        // the earliest value, so an animated colour gives its first one
+        pxr::VtValue value;
+        if (!source.ComputeFlattened(&value, pxr::UsdTimeCode::EarliestTime()))
+            continue;
+        if (!pxr::UsdGeomPrimvarsAPI(mesh)
+                    .CreatePrimvar(source.GetPrimvarName(), source.GetTypeName(), pxr::UsdGeomTokens->constant)
+                    .Set(value))
+            return fail("Failed to author the mesh display primvars");
+    }
     rResult.m_sStatus = SM_SUCCESS;
     rResult.m_sMeshPath = crMeshPath.GetString();
     rResult.m_lPointCount = crBrep.m_sPoints.size();
@@ -258,8 +272,7 @@ SmStatus SmApiUsdTessellateFile
     std::vector<pxr::UsdPrim> brepArrays;
     for (const pxr::UsdPrim& prim : stage->Traverse(pxr::UsdTraverseInstanceProxies()))
     {
-        if (prim.IsValid() && prim.IsActive()
-            && (prim.HasAttribute(pxr::TfToken("brep:regionCount")) || prim.GetTypeName() == "BrepArray"))
+        if (prim.IsValid() && prim.IsActive() && UsdBrepData::IsBrepArrayPrim(prim))
             brepArrays.push_back(prim);
     }
     if (brepArrays.empty())
@@ -332,6 +345,15 @@ SmStatus SmApiUsdTessellateFile
             const pxr::UsdGeomImageable imageable(brepArrays[ai]);
             const pxr::TfToken visibility = imageable.ComputeVisibility();
             const pxr::TfToken purpose = imageable.ComputePurpose();
+            std::vector<pxr::UsdGeomPrimvar> displayPrimvars;
+            for (const pxr::TfToken& name :
+                 {pxr::UsdGeomTokens->primvarsDisplayColor, pxr::UsdGeomTokens->primvarsDisplayOpacity})
+            {
+                const pxr::UsdGeomPrimvar primvar =
+                    pxr::UsdGeomPrimvarsAPI(brepArrays[ai]).FindPrimvarWithInheritance(name);
+                if (primvar.HasAuthoredValue() && primvar.GetInterpolation() == pxr::UsdGeomTokens->constant)
+                    displayPrimvars.push_back(primvar);
+            }
             for (const SmApiUsdTessellatedBrep& brep : sBatch[ai - lStart])
             {
                 SmApiUsdMeshTessellationResult& rResult = rResults.emplace_back();
@@ -361,7 +383,7 @@ SmStatus SmApiUsdTessellateFile
                 const pxr::UsdShadeMaterial material = brep.m_sMaterialPath.IsEmpty()
                     ? arrayMaterial : pxr::UsdShadeMaterial(stage->GetPrimAtPath(brep.m_sMaterialPath));
                 sm_AuthorMesh(stage, meshPath, sXformCache.GetLocalToWorldTransform(brepArrays[ai]) * sParentFromWorld,
-                              material, visibility, purpose, brep, rResult);
+                              material, visibility, purpose, displayPrimvars, brep, rResult);
                 bAnyMesh |= rResult.m_sStatus == SM_SUCCESS;
             }
         }

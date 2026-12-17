@@ -73,7 +73,7 @@ Interpret outcomes carefully:
 - "No BrepArray prims" is inconclusive. Diagnose plugin registration, population masks, inactive prims, variants, payloads, and actual type names.
 - A crash or dependency error is an environment/coverage failure, not an asset failure.
 
-Use `tools/brep_usdschema_validator_cli/brep_array_handler.py` for interactive diagnostics if useful, but do not use it as a pass/fail gate: it prints issues and does not provide the same reliable nonzero result contract.
+`tools/brep_usdschema_validator_cli/brep_array_handler.py` runs only BrepUsdSchemaValidator. It exits 0 when the file passes, 1 when it fails validation and 2 when it cannot be validated.
 
 For authored type checks, inspect `Sdf.Layer` prim/property specs. A registered schema can supply the expected type through composition, making a malformed authored property appear correctly typed through `UsdAttribute.GetTypeName()`.
 

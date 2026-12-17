@@ -94,17 +94,17 @@ SmBrep
 
   global face list -> SmFace -> one SmSurface
                          |-> primary SmFaceuse (SAME)
-                         `-> mate SmFaceuse    (OPPOSITE)
+                         \-> mate SmFaceuse    (OPPOSITE)
                                each belongs to a shell and owns ordered SmLoopuses
 
   logical SmLoop -> primary SmLoopuse + mate SmLoopuse
                       each is either an edge loop or a one-vertex loop
 
   global edge list -> SmEdge -> one 3D SmCurve + parameter interval
-                         `-> circular radial list of individual SmEdgeuses
+                         \-> circular radial list of individual SmEdgeuses
 
   global vertex list -> SmVertex -> one 3D point
-                           `-> circular list of SmVertexuses
+                           \-> circular list of SmVertexuses
 ```
 
 The graph is deliberately not a simple containment tree:

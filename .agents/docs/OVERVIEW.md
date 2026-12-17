@@ -13,7 +13,7 @@ The library is structured in layers:
 - **SM_API** — a high-level C-style C++ API that wraps common SMLib operations into simple function calls. Functions follow the `SmApi*` naming convention. This is the primary API for users who want to create geometry, perform booleans, sweeps, fillets, tessellation, etc.
 - **SM_API_USD** — a USD integration layer that provides import/export of BRep data to/from OpenUSD files (.usda/.usdc/.usd). BRep geometry is stored as a custom `BrepArray` schema alongside standard USD prims.
 - **BREP_SM_USD / BREP_USD_DATA** — internal libraries for the actual BRep↔USD data conversion.
-- **SmPyLib** (`_omni_solid`) — Python bindings via pybind11 that expose SM_API and SM_API_USD as a Python module, including tessellation to **`PolyBrep`** and polygon mesh booleans.
+- **SmPyLib** (`_omni_solid`) — Python bindings via pybind11 that expose SM_API and SM_API_USD as a Python module, including tessellation to **`PolyBrep`** and polygon mesh booleans. The `usd_brep` package wraps it, and the operation guides import that package as `sm`.
 
 ## Key Concepts
 
@@ -21,7 +21,7 @@ The library is structured in layers:
 A solid is defined by its boundary surfaces. An `SmBrep` contains one or more `SmShell`s, each made of `SmFace`s (trimmed surfaces), connected along `SmEdge`s, meeting at `SmVertex` points. This topological structure tracks adjacency — you can ask which faces share an edge, which edges bound a face, etc.
 
 ### NURBS Geometry
-The kernel supports analytic, NURBS, and other curve/surface subclasses. NURBS can represent a sphere exactly. Booleans and fillets operate on supported geometry types without requiring every input to be converted to NURBS; numerical solving and approximation use operation-specific tolerances.
+The kernel supports analytic, non-uniform rational B-spline (NURBS), and other curve/surface subclasses. NURBS can represent a sphere exactly. Booleans and fillets operate on supported geometry types without requiring every input to be converted to NURBS; numerical solving and approximation use operation-specific tolerances.
 
 ### Tessellation
 Converting exact BRep geometry to polygonal meshes for rendering. Controlled by chord-height tolerance (max distance from polygon to true surface), angle tolerance, max edge length, and max aspect ratio.

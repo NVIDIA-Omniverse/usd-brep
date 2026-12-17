@@ -4,11 +4,11 @@
 # Offset and Shell Operations
 
 **Source:** `source/SM_API/inc/SmApiBrep.h`, `source/SM_API/inc/SmApiPrimitives.h`
-**Python:** `_omni_solid.offset_brep`, `shell_brep`, `create_offset_profile`
+**Python:** [`_omni_solid`](../docs/OVERVIEW.md#what-it-is)`.offset_brep`, `shell_brep`, `create_offset_profile`
 
 ## Overview
 
-Offset and shell operations create new surfaces at a uniform distance from the original. **Offset** creates a copy of the entire BRep displaced by a distance. **Shell** hollows out a solid by removing selected faces and offsetting the remaining faces inward. **Offset profile** takes a closed loop of planar curves and creates an offset region as a sheet body.
+Offset and shell operations create new surfaces at a uniform distance from the original. **Offset** creates a copy of the entire [BRep](../docs/OVERVIEW.md#brep-boundary-representation) displaced by a distance. **Shell** hollows out a solid by removing selected faces and offsetting the remaining faces inward. **Offset profile** takes a closed loop of planar curves and creates an offset region as a sheet body.
 
 These operations are fundamental for creating wall thicknesses in parts, generating inner/outer surfaces for mold design, creating clearance envelopes, and producing 2D offset regions from curve loops.
 
@@ -31,6 +31,8 @@ Create a new BRep whose surfaces are uniformly offset from the original.
 - The offset distance should be smaller than the minimum radius of curvature of any concave region. Larger offsets may produce invalid geometry.
 
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 10, 10)
 bigger = sm.offset_brep(box, distance=1.0)       # slightly larger box
 smaller = sm.offset_brep(box, distance=-1.0)     # slightly smaller box
@@ -57,6 +59,8 @@ remaining boundary.
   edges with ruled surfaces.
 
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 10, 10)
 top_face = box.faces()[0]  # remove the top face
 shell = sm.shell_brep(box, distance=1.0, faces_to_shell=[top_face])
@@ -84,6 +88,8 @@ Create an offset region from a closed loop of planar curves.
 - This is a curve-input operation that produces a new BRep, distinct from `offset_brep` which offsets an existing BRep's surfaces.
 
 ```python
+import usd_brep as sm
+
 # Build a closed square loop
 seg1 = sm.create_line_segment((0, 0, 0), (10, 0, 0))
 seg2 = sm.create_line_segment((10, 0, 0), (10, 10, 0))
@@ -110,6 +116,8 @@ profile = sm.create_offset_profile([seg1, seg2, seg3, seg4], distance=1.0)
 
 ### Create a Hollow Container
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 10, 10)
 # Get the top face (Z=10 face) — check which face index
 faces = box.faces()
@@ -118,6 +126,8 @@ container = sm.shell_brep(box, distance=0.5, faces_to_shell=[faces[0]])
 
 ### Create Inner and Outer Envelopes
 ```python
+import usd_brep as sm
+
 part = sm.create_sphere((0, 0, 0), 10.0)
 outer_envelope = sm.offset_brep(part, distance=2.0)
 inner_envelope = sm.offset_brep(part, distance=-2.0)
@@ -125,6 +135,8 @@ inner_envelope = sm.offset_brep(part, distance=-2.0)
 
 ### Build a 2D Offset Band from a Curve Loop
 ```python
+import usd_brep as sm
+
 loop = [seg1, seg2, seg3, seg4]               # closed planar loop
 band = sm.create_offset_profile(loop, distance=1.0, offset_type=sm.OffsetType.BOTH)
 ```

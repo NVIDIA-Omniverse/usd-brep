@@ -4,11 +4,11 @@
 # Primitive Creation
 
 **Source:** `source/SM_API/inc/SmApiPrimitives.h`
-**Python:** `_omni_solid.create_box`, `create_sphere`, `create_cone`, `create_cylinder`, `create_torus`, `create_plane`, `create_planar_circle`, `create_pyramid`, `create_cylindrical_box`, `create_partial_sphere`, `create_sphere_no_pole`, `create_partial_cone`, `create_cone_elliptic_ends`, `create_partial_cylinder`, `create_partial_torus`, `create_swung_primitive`, `create_skin_primitive`, `create_skin_from_faces`
+**Python:** [`_omni_solid`](../docs/OVERVIEW.md#what-it-is)`.create_box`, `create_sphere`, `create_cone`, `create_cylinder`, `create_torus`, `create_plane`, `create_planar_circle`, `create_pyramid`, `create_cylindrical_box`, `create_partial_sphere`, `create_sphere_no_pole`, `create_partial_cone`, `create_cone_elliptic_ends`, `create_partial_cylinder`, `create_partial_torus`, `create_swung_primitive`, `create_skin_primitive`, `create_skin_from_faces`
 
 ## Overview
 
-Primitives are the starting building blocks for solid modeling. Each function creates an `SmBrep` with exact NURBS surface geometry and proper boundary topology — these are not polygon approximations. The resulting BReps are valid manifold solids (except `create_plane` and `create_planar_circle` which produce single-face sheet bodies).
+Primitives are the starting building blocks for solid modeling. Each function creates an [`SmBrep`](../docs/OVERVIEW.md#brep-boundary-representation) with exact [NURBS](../docs/OVERVIEW.md#nurbs-geometry) surface geometry and proper boundary topology — these are not polygon approximations. The resulting BReps are valid manifold solids (except `create_plane` and `create_planar_circle` which produce single-face sheet bodies).
 
 All primitives are positioned relative to an origin point with axes aligned to the global coordinate system. For arbitrary placement, create at origin and then use `translate` / `rotate` / `scale`.
 
@@ -30,6 +30,8 @@ Creates an axis-aligned box (rectangular parallelepiped) with 6 planar faces, 12
 - Good starting shape for boolean operations — boxes are topologically simple and booleans with them are robust.
 
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 20, 5)
 ```
 
@@ -46,6 +48,8 @@ Creates a sphere with exact NURBS representation. The sphere is a closed manifol
 - Spheres have seam edges where the periodic NURBS surface wraps. These are topological artifacts, not defects.
 
 ```python
+import usd_brep as sm
+
 sph = sm.create_sphere((0, 0, 0), 5.0)
 ```
 
@@ -59,6 +63,8 @@ Creates a capped cylinder aligned along the Z axis.
 | `height` | float | Height along Z axis |
 
 ```python
+import usd_brep as sm
+
 cyl = sm.create_cylinder((0, 0, 0), 3.0, 10.0)
 ```
 
@@ -77,6 +83,8 @@ Creates a truncated cone (frustum). Set `radius_top = 0` for a pointed cone.
 - `create_cone_elliptic_ends` creates cones where each end is tilted to produce elliptic cross-sections.
 
 ```python
+import usd_brep as sm
+
 cone = sm.create_cone((0, 0, 0), radius_base=5.0, radius_top=2.0, height=10.0)
 pointed = sm.create_cone((0, 0, 0), radius_base=5.0, radius_top=0.0, height=10.0)
 ```
@@ -95,6 +103,8 @@ Creates a torus centered at origin with the major circle in the XY plane.
 - The torus lies in the XY plane with the tube circling around Z.
 
 ```python
+import usd_brep as sm
+
 torus = sm.create_torus((0, 0, 0), radius_major=10.0, radius_minor=3.0)
 ```
 
@@ -113,6 +123,8 @@ Creates a single rectangular planar face (sheet body, not a solid).
 - Useful for construction geometry, section cutting, or as a target for projection.
 
 ```python
+import usd_brep as sm
+
 plane = sm.create_plane((0, 0, 0), 20.0, 20.0)
 ```
 
@@ -125,6 +137,8 @@ Creates a circular planar face (sheet body).
 | `radius` | float | Radius of the circle |
 
 ```python
+import usd_brep as sm
+
 disk = sm.create_planar_circle((0, 0, 0), 5.0)
 ```
 
@@ -138,6 +152,8 @@ Creates a pyramid with a square base and an apex point.
 | `height` | float | Height from base to apex |
 
 ```python
+import usd_brep as sm
+
 pyr = sm.create_pyramid((0, 0, 0), 10.0, 15.0)
 ```
 
@@ -173,6 +189,8 @@ Creates a continuity-controlled blend patch between two boundary edges on existi
 Obtain edges and faces from stable topology walks (`brep.faces()`, `face.edges()`, `edge.faces()`). Distinct from edge-rounding `fillet_*` operations.
 
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 10, 10)
 face_a = box.faces()[0]
 edge_a = face_a.edges()[0]

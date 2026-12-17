@@ -162,6 +162,21 @@ suite independent; do not rely on another suite to prepare its fixtures. See
 [prog_test organization](../../../tests/prog_test/README.md) for placement guidance.
 New tests for `source/SMLib/` changes go in `prog_test`, not `SM_API_test`.
 
+## Windows signed/unsigned checks
+
+For C++ changes, including regressions, inspect the declared types on both sides
+of count/index comparisons. `SmTArray::GetSize()` returns `ULONG`; an expression
+such as `(bExpected ? 2 : 0)` is signed `int`, even though both values are
+nonnegative. Prefer an explicitly typed expected count, such as
+`ULONG lExpectedEdges = bExpected ? 2 : 0;`, and compare against that variable.
+Check arithmetic and conditional expressions as well as loop-variable types;
+do not cast an unsigned count to `int` or suppress the warning to hide a mismatch.
+
+Windows MSVC builds treat C4389/C4018 signed/unsigned warnings as errors. A passing
+Linux build does not establish Windows warning cleanliness. For a reported MSVC
+failure, inspect the actual job diagnostic, fix the operand types, run the focused
+local build/tests, and distinguish those results from Windows CI confirmation.
+
 ## Troubleshooting
 
 - If a focused test cannot import `_omni_solid`, run `./repo.sh build` or report the missing build output.

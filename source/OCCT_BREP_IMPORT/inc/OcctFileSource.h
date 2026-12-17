@@ -18,6 +18,10 @@
 namespace occt
 {
 
+// Identity of a placed shape: its storage index and its location rounded to 1e-6, so locations
+// composed along different paths still match. Staging uses it to share edges and vertices.
+std::string MakeInstanceKey(int iStorageIndex, const pxr::GfMatrix4d& rXf);
+
 class OcctFileSource
 {
 public:
@@ -131,6 +135,8 @@ public:
 private:
 
     const SShapeRecord* Shape(int iStorageIndex) const;
+    // True when every non-degenerate edge of the shell is used exactly twice, once each way.
+    bool ShellEdgesUsedTwice(const Shell& rShell) const;
     // Recursively gather connected components from a shape reference: Solid -> shells; bare Shell ->
     // single-shell component; bare Face -> synthetic open single-face shell; Compound/CompSolid ->
     // recurse into children. Each component is appended to m_vSolids (a "Solid" here models a

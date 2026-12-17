@@ -181,7 +181,7 @@ class "BrepPointAPI" (
     doc = """ Associated and packed point descriptions of brep objects defined by a 3d point. """
     customData = { token apiSchemaType = "multipleApply"
                    token propertyNamespacePrefix = "brep"
-                   token[] apiSchemaCanOnlyApplyTo = ["OmniSolidBrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
                    token[] apiSchemaAllowedInstanceNames = ["vertexPoint", "shellPoint"]
                  }
 )
@@ -227,7 +227,7 @@ class "BrepCurve3dNurbAPI" (
     consistent with RenderMan's NURB patch specification. """
     customData = { token apiSchemaType = "multipleApply"
                    token propertyNamespacePrefix = "brep"
-                   token[] apiSchemaCanOnlyApplyTo = ["OmniSolidBrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
                    token[] apiSchemaAllowedInstanceNames = ["edge3dNurb", "wireEdge3dNurb"]
                  }
 )
@@ -297,7 +297,7 @@ class "BrepCurve3dLineAPI" (
     """
     customData = { token apiSchemaType = "multipleApply"
                    token propertyNamespacePrefix = "brep"
-                   token[] apiSchemaCanOnlyApplyTo = ["OmniSolidBrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
                    token[] apiSchemaAllowedInstanceNames = ["edge3dLine", "wireEdge3dLine"]
                  }
 )
@@ -342,7 +342,7 @@ class "BrepCurve3dCircleAPI" (
     """
     customData = { token apiSchemaType = "multipleApply"
                    token propertyNamespacePrefix = "brep"
-                   token[] apiSchemaCanOnlyApplyTo = ["OmniSolidBrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
                    token[] apiSchemaAllowedInstanceNames = ["edge3dCircle", "wireEdge3dCircle"]
                  }
 )
@@ -411,7 +411,7 @@ class "BrepCurve3dEllipseAPI" (
     """
     customData = { token apiSchemaType = "multipleApply"
                    token propertyNamespacePrefix = "brep"
-                   token[] apiSchemaCanOnlyApplyTo = ["OmniSolidBrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
                    token[] apiSchemaAllowedInstanceNames = ["edge3dEllipse", "wireEdge3dEllipse"]
                  }
 )
@@ -467,7 +467,7 @@ class "BrepCurveUvNurbAPI" (
     doc = """ Associated and packed 2d NURB UV curve descriptions of brep:edgeuses defined by 2d BSpline curves.
               UV curves follow edgeuse traversal: same follows the 3d edge direction; opposite reverses it. """
     customData = { token apiSchemaType = "singleApply"
-                   token[] apiSchemaCanOnlyApplyTo = ["OmniSolidBrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
                  }
 )
 {
@@ -545,7 +545,7 @@ class "BrepSurfaceNurbAPI" (
     The authored points, orders, knots, weights, and ranges are all that is required to render the nurbs patch.
     """
     customData = { token apiSchemaType = "singleApply"
-                   token[] apiSchemaCanOnlyApplyTo = ["OmniSolidBrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
                  }
 )
 {
@@ -640,7 +640,7 @@ class "BrepSurfaceSphereAPI" (
     The face:range attribute provides the UV trim domain bounds in radians for each sphere face.
     """
     customData = { token apiSchemaType = "singleApply"
-                   token[] apiSchemaCanOnlyApplyTo = ["OmniSolidBrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
                  }
 )
 {
@@ -702,7 +702,7 @@ class "BrepSurfacePlaneAPI" (
     the face:range domain bounds.
     """
     customData = { token apiSchemaType = "singleApply"
-                   token[] apiSchemaCanOnlyApplyTo = ["OmniSolidBrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
                  }
 )
 {
@@ -757,7 +757,7 @@ class "BrepSurfaceCylinderAPI" (
     but this schema normalizes to radians.
     """
     customData = { token apiSchemaType = "singleApply"
-                   token[] apiSchemaCanOnlyApplyTo = ["OmniSolidBrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
                  }
 )
 {
@@ -821,7 +821,7 @@ class "BrepSurfaceConeAPI" (
     but this schema normalizes to radians.
     """
     customData = { token apiSchemaType = "singleApply"
-                   token[] apiSchemaCanOnlyApplyTo = ["OmniSolidBrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
                  }
 )
 {
@@ -893,7 +893,7 @@ class "BrepSurfaceTorusAPI" (
     but this schema normalizes to radians.
     """
     customData = { token apiSchemaType = "singleApply"
-                   token[] apiSchemaCanOnlyApplyTo = ["OmniSolidBrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
                  }
 )
 {

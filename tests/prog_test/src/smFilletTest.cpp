@@ -15,6 +15,85 @@
 #include <SmBrepData.h>
 #include <SmFilletExecutive.h>
 #include <SmFilletStandardSolver.h>
+#include <SmFilletCorner.h>
+#include <SmHermiteCurve.h>
+
+class SmCornerFallbackTestExecutive : public SmFilletExecutive
+{
+public:
+  SmCornerFallbackTestExecutive(const SmContext & crContext, SmBrep * pResult)
+    : SmFilletExecutive(crContext) { m_pFilletBrep = pResult; }
+};
+
+// A rectangle of non-B-spline curves exercises the complete corner fallback.
+class SmCornerFallbackTestCorner : public SmFilletConvexNxNCorner
+{
+public:
+  SmCornerFallbackTestCorner(const SmContext & crContext, SmFilletExecutive * pExec)
+    : SmFilletConvexNxNCorner(crContext, NULL, NULL, NULL, pExec,
+                               SmTol::GetApproxTol3d(&crContext), SmTol::GetAngTolRad())
+  {
+    m_bChamfer = TRUE;
+    m_bExtendedSurfacePatch = FALSE;
+  }
+
+  SmStatus SetUp()
+  {
+    const SmPoint3d aPoints[4] = {
+      SmPoint3d(0,0,0), SmPoint3d(2,0,0), SmPoint3d(2,1,0), SmPoint3d(0,1,0)
+    };
+    for (ULONG ii=0; ii<4; ++ii)
+      {
+        SmFilletVertex * pVertex = new(m_pPseudoBrep) SmFilletVertex(this);
+        pVertex->SetPoint(aPoints[ii]);
+        m_vVertices.Add(pVertex);
+      }
+    for (ULONG ii=0; ii<4; ++ii)
+      {
+        SmFilletEdge * pEdge = NULL;
+        SER(SmFilletEdge::MakeFilletEdge(m_pPseudoBrep, m_vVertices[ii],
+                                         m_vVertices[(ii+1)%4], pEdge, this));
+        m_vEdges.Add(pEdge);
+        pEdge->SetFilletEdgeType(SM_FE_CROSS_SECTION);
+        SmVector3d sDirection = aPoints[(ii+1)%4] - aPoints[ii];
+        SmCurve * pCurve = new(m_crContext) SmHermiteCurve(
+          aPoints[ii], sDirection, aPoints[(ii+1)%4], sDirection);
+        pEdge->SetCurve(pCurve, TRUE);
+        pCurve->SetOwner(pEdge);
+        pEdge->SetInterval(pCurve->GetNaturalInterval());
+      }
+    return SM_SUCCESS;
+  }
+};
+
+/***********************************************************************
+PURPOSE --- A non-B-spline corner boundary must decline analytic creation
+  and follow Coons fallback through construction of a valid face.
+***********************************************************************/
+static SmStatus my_test_non_bspline_corner_fallback()
+{
+  MYPRINTF(_T("\nEntered my_test_non_bspline_corner_fallback"));
+  SmContext sContext;
+  SmBrep * pResult = new(sContext) SmBrep;
+  SmObjDelete sDeleteResult(pResult);
+  SmCornerFallbackTestExecutive sExec(sContext, pResult);
+  SmCornerFallbackTestCorner * pCorner = new(sContext) SmCornerFallbackTestCorner(sContext, &sExec);
+  sExec.GetFilletCorners().Add(pCorner);
+  SER(pCorner->SetUp());
+  SmTArray<SmFilletEdge*> sEdges;
+  pCorner->GetFilletEdges(sEdges);
+  SmCurve * pOriginalCurve = sEdges[0]->GetCurve();
+  if (SM_CAST_PTR(SmBSplineCurve, pOriginalCurve)) { SER(SM_ERR); }
+  SER(pCorner->CreateCornerPatch());
+  SmTArray<SmFace*> sFaces;
+  pResult->GetFaces(sFaces);
+  if (sFaces.GetSize() != 1 || !pResult->AssertValid(NULL, SM_LEVEL_2)) { SER(SM_ERR); }
+  SmTArray<SmEdge*> sFaceEdges;
+  sFaces[0]->GetEdges(sFaceEdges);
+  if (sFaceEdges.GetSize() != 4 || sEdges[0]->GetCurve() != pOriginalCurve) { SER(SM_ERR); }
+  return SM_SUCCESS;
+}
+
 
 SmStatus my_test_surface_fillet(const SmContext & crContext,
     SmSurface *pSurface1,
@@ -151,6 +230,9 @@ SmStatus my_read_brep(const SmContext & crContext,
                       const TCHAR     * pFileName,
                       SmBrep         *& rpNewBrep,
                       SmBoolean         bRebuildUVTrimCurves);
+
+// Set when DoFilleting fails in my_test_model, so a known fillet failure is told from a setup failure.
+static SmBoolean gDoFilletingFailed = FALSE;
 
 /*****************************************************
 PURPOSE --- Read a Brep model from file and
@@ -460,6 +542,7 @@ SmBoolean bDebugMe = FALSE ;
     {
       pFilExec->GetFilletErrorInfo()->Report();
       if(pNewBrep) { delete pNewBrep; pNewBrep = NULL;}
+      gDoFilletingFailed = TRUE;
       SER( eStat );
     }
 
@@ -3241,7 +3324,7 @@ SmStatus my_test_suite_4
   if (lCount == 421)
   {
 	  SmBrep* pBrep = new(crContext) SmBrep();
-	  pBrep->ReadFromFile(crContext, _T("../../TestFiles/pt_TestFiles/Fillet/blade_fillet_fails.smb"));
+	  SER_DELETE(pBrep->ReadFromFile(crContext, _T("../../TestFiles/pt_TestFiles/Fillet/blade_fillet_fails.smb")), pBrep);
 	  
 	  int mFilletType = 0;
 	  double dBallRadius = 5;
@@ -3301,6 +3384,7 @@ SmStatus my_test_suite_4
 	  }
 #endif // SM_DEBUG_CODE
 
+	  SmStatus stat = SM_SUCCESS;
 	  {
 		  SmFilletExecutive *pFilExec = new(crContext)SmFilletExecutive(crContext, pBrep);
 		  int sih = 1;
@@ -3328,7 +3412,7 @@ SmStatus my_test_suite_4
 			  pFS->SetFilletSurfaceGenerator(pFSG);
 			  pFilExec->LoadFilletSolver(pFS);
 		  }
-		  SmStatus stat = pFilExec->CreateFilletCorners();
+		  stat = pFilExec->CreateFilletCorners();
 		  if (stat == SM_SUCCESS) {
 			  stat = pFilExec->DoFilleting();
 			  
@@ -3348,6 +3432,7 @@ SmStatus my_test_suite_4
 		    }
 #endif // SM_DEBUG_CODE
 	  }
+	  SER_DELETE(stat, pBrep);
 	  
 	  if (rPartBreps.GetSize() > 0) {
 		  sEdges.RemoveAll();
@@ -3400,6 +3485,23 @@ SmStatus my_test_suite_4
 #include <SmPrimitiveCreation.h>
 #include <SmTrimmingTools.h>
 
+// Constant-radius cases whose DoFilleting fails on every CI platform. That failure is reported but
+// does not fail the run; any other failure of these cases does. Remove a case once it is fixed.
+static const ULONG gKnownFailingFilletCases[] =
+  {
+    2,    // cyl_cyl_2191.smb:   corner, vertex computation failure
+    114,  // cone_34.smb:        corner, corner edge computation failure
+    213,  // bague.smb:          corner, unable to compute geometry
+    219,  // fillet0227.smb:     corner, corner edge computation failure
+    220,  // vase.smb:           corner, corner edge computation failure
+    222,  // vase2.smb:          corner, corner edge computation failure
+    223,  // vase3.smb:          corner, unable to compute geometry
+    227,  // fillet1018.smb:     fillet face creation error
+    230,  // box_extrusion1.smb: unable to map a new fillet edge back to the target brep
+    232,  // box_w_slot.smb:     corner, unable to compute geometry
+    237   // knife.smb:          fillet face creation error
+  };
+
 /*******************************************************
 PURPOSE --- 
 
@@ -3411,6 +3513,120 @@ USAGE NOTES --- Used by prog_test
         my_test_suite_4
   repeatedly until all cases in each suite have been run
 ********************************************************/
+// GitHub #70: reject a missing corner without leaving an array in the corner map.
+// This independently constructed pyramid has five incident edges at its apex;
+// filleting only two reaches an unsupported corner classification.
+static SmStatus my_test_unsupported_fillet_corner()
+{
+  MYPRINTF(_T("\nmy_test_unsupported_fillet_corner (GitHub #70)"));
+  SmContext sContext;
+  SmBrep *pBrep = new (sContext) SmBrep();
+  SmObjDelete sCleanup(pBrep);
+  const SmPoint3d sPoints[] = {
+    {-3, -2, 0}, {4, -2, 0}, {6, 1, 0}, {1, 5, 0}, {-4, 1, 0}, {0, 0, 7}
+  };
+  const ULONG sFaces[][5] = {
+    {4, 3, 2, 1, 0}, {0, 1, 5}, {1, 2, 5}, {2, 3, 5}, {3, 4, 5}, {4, 0, 5}
+  };
+  for (ULONG ii = 0; ii < 6; ii++)
+    {
+      const ULONG lSize = ii == 0 ? 5 : 3;
+      SmTArray<SmCurve*> sBoundary;
+      for (ULONG jj = 0; jj < lSize; jj++)
+        {
+          SmLine *pLine = NULL;
+          SER(SmLine::CreateLineSegment(sContext, 3, sPoints[sFaces[ii][jj]],
+                                        sPoints[sFaces[ii][(jj + 1) % lSize]], pLine));
+          sBoundary.Add(pLine);
+        }
+      SmFace *pFace = NULL;
+      SER(pBrep->CreatePlanarFaceWith3DCurves(pBrep->GetInfiniteRegion(), sBoundary, SM_ZONE_TOL_3D, pFace));
+    }
+  SER(pBrep->StitchAndOrient());
+  SmAssertArray sReports;
+  if (!pBrep->AssertValid(&sReports, SM_LEVEL_2, SM_WALK) ||
+      pBrep->GetNumFaces() != 6 || pBrep->GetNumEdges() != 10 || pBrep->GetNumVertices() != 6)
+    return SM_ERR;
+
+  SmTArray<SmVertex*> sVertices;
+  pBrep->GetVertices(sVertices);
+  SmVertex *pApex = sVertices[0];
+  for (ULONG ii = 1; ii < sVertices.GetSize(); ii++)
+    if (sVertices[ii]->GetPoint().z > pApex->GetPoint().z)
+      pApex = sVertices[ii];
+  SmTArray<SmEdge*> sEdges;
+  pApex->GetEdges(sEdges);
+  if (sEdges.GetSize() != 5)
+    return SM_ERR;
+  sEdges.SetSize(2);
+
+  SmFilletExecutive sFillet(sContext, pBrep);
+  SER(sFillet.SetFilletParameters(pBrep, sEdges, SM_FSG_CIRCULAR, SM_FS_CONST_RADIUS,
+                                  0.25, NULL, -1.0, -1.0, -1.0, -1.0));
+  SmFilletErrorInfo sReport;
+  if (sFillet.CreateFilletCorners(&sReport) != SM_ERR_INVALID_INPUT ||
+      sFillet.GetFilletCornerOfVertex(pApex) != NULL || sFillet.GetFilletCorners().GetSize() != 2 ||
+      sReport.GetErrorCode() != SM_FILERR_VERTEX_PROBLEM ||
+      SM_STRCMP(sReport.m_cComment, _T("No fillet corner supports the selected edges.")) != 0)
+    return SM_ERR;
+  // Copying the executive's own report onto itself keeps the message.
+  SmFilletErrorInfo &rOwn = *sFillet.GetFilletErrorInfo();
+  rOwn = *sFillet.GetFilletErrorInfo();
+  if (SM_STRCMP(rOwn.m_cComment, sReport.m_cComment) != 0)
+    return SM_ERR;
+  return SM_SUCCESS;
+}
+
+// Fillet the top edges of a cylinder with one notch, at each 45-degree notch position.
+// The notch arc's torus spanned too little when the arc's start angle was nonzero.
+static SmStatus my_test_notched_cylinder_top_fillet_at(ULONG lStep)
+{
+  SmContext sContext;
+  const double dAngle = SM_DEGREES_TO_RADIANS(45.0 * lStep);
+  SmBrep *pBrep  = new (sContext) SmBrep();
+  SmBrep *pNotch = new (sContext) SmBrep();
+  SmObjDelete sCleanBrep(pBrep), sCleanNotch(pNotch);
+  SER(SmPrimitiveCreation(pBrep->GetInfiniteRegion()).CreateCylinder(2.4, 2.6,
+        SmAxis2Placement(SmPoint3d(0, 0, 0), SmVector3d(1, 0, 0), SmVector3d(0, 1, 0))));
+  SER(SmPrimitiveCreation(pNotch->GetInfiniteRegion()).CreateCylinder(3.4, 0.9,
+        SmAxis2Placement(SmPoint3d(3.2 * cos(dAngle), 3.2 * sin(dAngle), -0.5), SmVector3d(1, 0, 0), SmVector3d(0, 1, 0))));
+  SmMerge sMerge(sContext, pBrep, pNotch);
+  SER(sMerge.ManifoldBoolean(SM_BO_DIFFERENCE, pBrep));
+  sCleanNotch.Clear();  // a successful Boolean deletes pNotch
+
+  SmTArray<SmEdge*> sEdges, sTopEdges;
+  pBrep->GetEdges(sEdges);
+  for (ULONG ii = 0; ii < sEdges.GetSize(); ii++)
+    {
+      SmExtent3d sBox;
+      SER(sEdges[ii]->CalculateBoundingBox(&sBox));
+      if (sBox.GetMin().z > 2.0)
+        sTopEdges.Add(sEdges[ii]);
+    }
+  const ULONG lExpectedFaces = pBrep->GetNumFaces() + sTopEdges.GetSize();
+
+  SmFilletExecutive sFillet(sContext, pBrep);
+  sFillet.SetDoGlobalMerge(TRUE);
+  SER(sFillet.SetFilletParameters(pBrep, sTopEdges, SM_FSG_CIRCULAR, SM_FS_CONST_RADIUS,
+                                  0.15, NULL, -1.0, -1.0, -1.0, -1.0));
+  SER(sFillet.DoFillet());
+  SER(pBrep->StitchAndOrient());
+  if (pBrep->GetNumFaces() != lExpectedFaces || !pBrep->IsManifoldSolid()
+      || !pBrep->AssertValid(NULL, SM_LEVEL_2))
+    SER(SM_ERR);
+  return SM_SUCCESS;
+}
+
+// Each notch position is independent, so one failure does not hide the others.
+static SmStatus my_test_notched_cylinder_top_fillet()
+{
+  MYPRINTF(_T("\nmy_test_notched_cylinder_top_fillet"));
+  SmStatus sResult = SM_SUCCESS;
+  for (ULONG lStep = 0; lStep < 8; lStep++)
+    PT_RUN(sResult, my_test_notched_cylinder_top_fillet_at(lStep));
+  return sResult;
+}
+
 PT_EXPORT SmStatus my_test_fillet_regression
 (
   SmFilletSolverType eSolverType   //      SM_FS_CONST_RADIUS    = build constant radius fillets
@@ -3418,11 +3634,38 @@ PT_EXPORT SmStatus my_test_fillet_regression
                                    //      SM_FS_VARIABLE_RADIUS = build variable radius fillets
 )    
 {
+  SmStatus sResult = SM_SUCCESS;
   MYPRINTF(_T("\nEntered my_test_fillet_regression")) ;
+  PT_RUN(sResult, my_test_non_bspline_corner_fallback());
+
+  PT_RUN(sResult, my_test_unsupported_fillet_corner());
+  PT_RUN(sResult, my_test_notched_cylinder_top_fillet());
 
   SmContext sContext;
   SmTArray<SmBrep*> sBreps;
   ULONG lCount     = 0;
+  const auto recordCase = [&sResult, &lCount, eSolverType](SmStatus eStatus)
+  {
+    const SmBoolean bDoFilletingFailed = gDoFilletingFailed;
+    gDoFilletingFailed = FALSE;
+    if (eStatus != SM_SUCCESS)
+    {
+      char sCall[32];
+      snprintf(sCall, sizeof(sCall), "fillet case %lu", lCount);
+      if (eSolverType == SM_FS_CONST_RADIUS && bDoFilletingFailed)
+      {
+        for (ULONG lKnown : gKnownFailingFilletCases)
+        {
+          if (lKnown == lCount)
+          {
+            fprintf(stderr, "PROG_TEST KNOWN FAILURE: %s returned %ld\n", sCall, (long)eStatus);
+            return;
+          }
+        }
+      }
+      prog_test_accumulate_status(sResult, eStatus, sCall, __FILE__, __LINE__);
+    }
+  };
 
   // iterate enough times to exercise each case in each my_test_suite_X function.
   for (ULONG i=0; i<500; i++) 
@@ -3441,12 +3684,12 @@ PT_EXPORT SmStatus my_test_fillet_regression
         {
           case 0:
               bIsDone = FALSE;
-              my_test_suite_0(sContext,sBreps,lCount,eSolverType,bIsDone);
+              recordCase(my_test_suite_0(sContext,sBreps,lCount,eSolverType,bIsDone));
               if (bIsDone) lCount = 100;
               break;
           case 1:
               bIsDone = FALSE;
-              my_test_suite_1(sContext,sBreps,lCount,eSolverType,bIsDone);
+              recordCase(my_test_suite_1(sContext,sBreps,lCount,eSolverType,bIsDone));
               if (bIsDone) lCount = 200;
               break;
           case 2:
@@ -3455,19 +3698,19 @@ PT_EXPORT SmStatus my_test_fillet_regression
                                                      lCount = 400;
                                                      break;
                                                    }
-              my_test_suite_2(sContext,sBreps,lCount,eSolverType,bIsDone);
+              recordCase(my_test_suite_2(sContext,sBreps,lCount,eSolverType,bIsDone));
               if (bIsDone) lCount = 300;
               break;
           case 3:
               bIsDone = FALSE;
-              my_test_suite_3(sContext,sBreps,lCount,bIsDone);
+              recordCase(my_test_suite_3(sContext,sBreps,lCount,bIsDone));
               if (bIsDone) lCount = 400;
               break;
           case 4:
               bIsDone = FALSE;
-              my_test_suite_4(sContext,sBreps,lCount,eSolverType,bIsDone);
+              recordCase(my_test_suite_4(sContext,sBreps,lCount,eSolverType,bIsDone));
               if (bIsDone) 
-                { return SM_SUCCESS; }
+                { return sResult; }
               break;
           default:
               break;
@@ -3484,7 +3727,7 @@ SmBoolean bDebugMe = FALSE;
 
     } // end iter all cases
 
-  return SM_SUCCESS;
+  return sResult;
 
 } // end my_test_fillet_regression
 
@@ -3495,6 +3738,7 @@ USAGE NOTES ---
 ********************************************************/
 PT_EXPORT SmStatus my_local_op_regression()
 {
+    SmStatus sResult = SM_SUCCESS;
     MYPRINTF(_T("\nEntered: my_local_op_regression")) ;
 
     SmContext sContext;
@@ -3503,10 +3747,10 @@ PT_EXPORT SmStatus my_local_op_regression()
     for (ULONG i=0; i<8; i++) {
         SM_SPRINTF(sBuff, _T("\nEntered my_local_op iter: %ld"),i) ;
         MYPRINTF(sBuff);
-        my_local_op(sContext, lCount);
+        PT_RUN(sResult, my_local_op(sContext, lCount));
     }
 
-    return SM_SUCCESS;
+    return sResult;
 
 } // end my_local_op_regression
 

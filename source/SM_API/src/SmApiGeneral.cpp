@@ -104,7 +104,8 @@ SmApiStatus SmApiDraw
     }
   }
 
-  pBrep->Draw( SM_DM_CROSSHATCH );  sm_GraphicsLoop(0);
+  pBrep->Draw( SM_DM_CROSSHATCH );
+  sm_GraphicsLoop(0);
 
   return(SM_SUCCESS);
 
@@ -149,7 +150,8 @@ SmApiStatus SmApiDraw
         }
     }
   
-    pFace->Draw(SM_DM_CROSSHATCH);  sm_GraphicsLoop(0);
+    pFace->Draw(SM_DM_CROSSHATCH);
+    sm_GraphicsLoop(0);
 
     return( SM_SUCCESS );
 
@@ -194,7 +196,8 @@ SmApiStatus SmApiDraw
         }
     }
   
-    pCurve->Draw(); sm_GraphicsLoop(0);
+    pCurve->Draw();
+    sm_GraphicsLoop(0);
 
     return( SM_SUCCESS );
 
@@ -240,7 +243,8 @@ SmApiStatus SmApiDraw
         }
     }
   
-    pSurface->Draw( SM_DM_CROSSHATCH ); sm_GraphicsLoop(0);
+    pSurface->Draw( SM_DM_CROSSHATCH );
+    sm_GraphicsLoop(0);
 
     return( SM_SUCCESS );
 
@@ -287,7 +291,8 @@ SmApiStatus SmApiDraw
     }
 
     for( ULONG ii = 0; ii < pArray.GetSize(); ii++ ) {
-        pArray.GetAt(ii)->Draw();  sm_GraphicsLoop(0);
+        pArray.GetAt(ii)->Draw();
+        sm_GraphicsLoop(0);
     }
            
 
@@ -336,7 +341,8 @@ SmApiStatus SmApiDraw
     }
 
     for( ULONG ii = 0; ii < pArray.GetSize(); ii++ ) {
-        pArray.GetAt(ii).Draw();  sm_GraphicsLoop(0);
+        pArray.GetAt(ii).Draw();
+        sm_GraphicsLoop(0);
     }
            
     return( SM_SUCCESS );

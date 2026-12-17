@@ -4,6 +4,16 @@ Solid modeling for [OpenUSD](https://openusd.org/). USD BRep creates and edits
 boundary-representation (BRep) solids and reads and writes them in USD as
 `BrepArray` prims.
 
+The repo includes a BRep CAD geometry kernel which provides:
+
+- Boolean operations (union, difference, intersection)
+- Fillets, sweeps and offsets
+- Healing of geometric and topological defects
+- Tessellation of BReps into triangle meshes
+- NURBS and analytic geometry (planes, cylinders, cones, spheres, tori, lines, circles, ellipses)
+- OpenCASCADE conversion to and from USD BReps
+- C++ and Python APIs
+
 BRep faces and edges can be NURBS or analytic geometry. Plane, cylinder, cone, sphere
 and torus faces are written to USD as analytic surfaces. Edge curves are written as
 NURBS; analytic line, circle and ellipse edges in USD from other tools are read as

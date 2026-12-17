@@ -4551,7 +4551,7 @@ NOTES: Zero-length first derivatives happen often in Hidden Curve
 Removal: with ProjectedCurves, using (say) a circle, looking edge-on.
 ***********************************************************************/
 static SmStatus sm_UnitizeTangent
- (SmVector3d         rPVV[3],
+ (const SmVector3d (&rPVV)[3],       // in : position, tangent, 2nd derivative
   const SmVector3d & crGapVec,        // vec from this curve to the other
   SmVector3d       & rUnitTan,
   double           * pdLength = NULL) // just for convenience
@@ -4655,9 +4655,14 @@ static SmStatus sm_FilterSolution
   // If we have an inexact answer see if it lies on a boundary
 
   // Get Solution CurvePoints and CurveTangents
-  SmVector3d sPV1[2], sPV2[2];
+  SmVector3d sPV1[3] = {}, sPV2[3] = {}, sPVV[3];
   SER(crCurve1.Evaluate(crSolution.m_vStart[0],1,TRUE,sPV1, TRUE));   // nonZeroTangent values
   SER(crCurve2.Evaluate(crSolution.m_vStart[1],1,TRUE,sPV2, TRUE));   // nonZeroTangent values
+  // sm_UnitizeTangent() needs the 2nd derivative only for a zero tangent; FALSE leaves the tangent above unchanged
+  if (sPV1[1].Length() <= SM_EFF_ZERO)
+    { SER(crCurve1.Evaluate(crSolution.m_vStart[0],2,TRUE,sPVV, FALSE)); sPV1[2] = sPVV[2]; }
+  if (sPV2[1].Length() <= SM_EFF_ZERO)
+    { SER(crCurve2.Evaluate(crSolution.m_vStart[1],2,TRUE,sPVV, FALSE)); sPV2[2] = sPVV[2]; }
 
   // keep answers good to ScaledZero.  [tol value: 080704]
   // dScaledZero needs to be sensitive to parameter values [B628]

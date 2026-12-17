@@ -9,6 +9,24 @@ echo Setting up environment variables for brep_usdschema_validator...
 REM Get the directory where this script is located
 set "SCRIPT_DIR=%~dp0"
 
+REM Release package: use only its own OpenUSD (usdpy, lib, extraLibs) and schema, even inside a source
+REM checkout whose _build has an OpenUSD of its own. It ships no Python, so use %PYTHON% (else python).
+if not exist "%SCRIPT_DIR%..\usdpy\" goto :source_build
+set "PYTHONPATH=%SCRIPT_DIR%..\usdpy;%PYTHONPATH%"
+set "PATH=%SCRIPT_DIR%..\lib;%SCRIPT_DIR%..\extraLibs;%PATH%"
+if not defined OMNISOLID_PLUGIN_PATH set "OMNISOLID_PLUGIN_PATH=%SCRIPT_DIR%..\omniSolid\resources"
+set "SETUP_ENV_PYTHON=python"
+if defined PYTHON set "SETUP_ENV_PYTHON=%PYTHON%"
+"%SETUP_ENV_PYTHON%" -c "import pxr" >nul 2>&1
+if errorlevel 1 goto :package_no_pxr
+echo Environment variables set for the release package at %SCRIPT_DIR%..
+exit /b 0
+
+:package_no_pxr
+echo ERROR: %SETUP_ENV_PYTHON% cannot import the package's OpenUSD; set PYTHON to a Python 3.12.
+exit /b 1
+
+:source_build
 REM Calculate relative paths to USD installation
 set "USD_ROOT=%SCRIPT_DIR%..\..\\_build\target-deps\usd\release"
 
@@ -38,6 +56,11 @@ set "PATH=%USD_ROOT%\bin;%PATH%"
 
 REM Add USD libraries to PATH
 set "PATH=%USD_ROOT%\lib;%PATH%"
+
+REM OpenUSD dependencies
+set "DEPS_ROOT=%USD_ROOT%\..\.."
+if exist "%DEPS_ROOT%\onetbb\release\bin" set "PATH=%DEPS_ROOT%\onetbb\release\bin;%PATH%"
+if exist "%DEPS_ROOT%\materialx\release\bin" set "PATH=%DEPS_ROOT%\materialx\release\bin;%PATH%"
 
 echo Environment variables set successfully!
 echo.

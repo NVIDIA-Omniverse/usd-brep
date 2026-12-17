@@ -733,6 +733,41 @@ static SmStatus my_test_stale_edgeuse_owner()
   return eRtn ;
 }
 
+/*******************************************************************//**
+PURPOSE: Squeezing an isolated strut leaves one vertexuse per loopuse.
+***********************************************************************/
+static SmStatus my_test_squeeze_isolated_strut()
+{
+  SmContext sContext;
+  SmBrep *pBrep = sm_make_xy_sheet(sContext,20.0);
+  NER(pBrep);
+  SmObjDelete sCleanup(pBrep);
+  pBrep->m_bEditingEnabled = TRUE;
+  SmTArray<SmFace*> sFaces;
+  pBrep->GetFaces(sFaces);
+  SmFace   *pFace = sFaces[0];
+  SmLoop   *pLoop = NULL;
+  SmVertex *pStart = NULL, *pEnd = NULL;
+  SER(pBrep->MakeVertexLoop(pFace,SmPoint3d(7,7,0),pLoop,pStart));
+  SER(pBrep->MakeVertexLoop(pFace,SmPoint3d(12,7,0),pLoop,pEnd));
+
+  // Joining two interior point loops makes a strut traversed twice per loopuse.
+  SmBSplineCurve *pLine = NULL;
+  SER(SmBSplineCurve::CreateLineSegment(sContext,3,pStart->GetPoint(),pEnd->GetPoint(),pLine));
+  SmFace *pNewFace = NULL;
+  SmEdge *pStrut   = NULL;
+  SER(pBrep->MakeEdgeInFace (pFace, pStart, pEnd, pLine, NULL, pLine->GetNaturalInterval(),
+                             SM_OT_SAME, pBrep->GetTolerance(), pStrut, pLoop, pNewFace));
+  SER(pBrep->SqueezeEdge(pStrut,pStart));
+
+  SmTArray<SmVertexuse*> sUses;
+  pStart->GetVertexuses(sUses);
+  AERN_MSG(sUses.GetSize() == 2,SM_ERR,_T("A squeezed strut should leave two vertexuses"));
+  AERN_MSG(sUses[0]->IsLoopVertexuse() && sUses[1]->IsLoopVertexuse() && pStart->CheckPointers(),
+           SM_ERR,_T("Each vertexuse should own a reciprocal connection to its point loopuse"));
+  return SM_SUCCESS;
+}
+
 static SmStatus my_test_squeeze_edge_tracks_removal()
 {
   SmContext sContext ;
@@ -3214,6 +3249,155 @@ SmStatus my_topo_regression_test
 } // end my_topo_regression_test
 
 
+/*******************************************************************//**
+PURPOSE: Glue coincident vertices, then imprint a separating closed curve
+         at the shared vertex. An edge loop supersedes a point loop on the
+         same face. Two point loops on one face leave one point loop.
+***********************************************************************/
+static SmStatus my_test_glue_same_face_point_loops
+  (SmBoolean bBoundary,       // in : glue onto the sheet corner or an interior point loop
+   SmBoolean bKeepNewVertex)  // in : retain the newly created vertex or the original vertex
+{
+  SmContext sContext;
+  SmBrep *pBrep = sm_make_xy_sheet(sContext,20.0);
+  NER(pBrep);
+  SmObjDelete sCleanup(pBrep);
+  pBrep->m_bEditingEnabled = TRUE;
+  SmTArray<SmFace*> sFaces;
+  pBrep->GetFaces(sFaces);
+  SmFace *pFace = sFaces[0];
+
+  SmPoint3d sStart = bBoundary ? SmPoint3d(0,0,0) : SmPoint3d(5,5,0);
+  SmLoop *pPointLoop = NULL;
+  SmVertex *pOriginalVertex = NULL;
+  if(bBoundary)
+    {
+      SmTArray<SmVertex*> sVertices;
+      pBrep->GetVertices(sVertices);
+      for(ULONG ii=0; ii<sVertices.GetSize(); ++ii)
+        if(sVertices[ii]->GetPoint().DistanceBetween(sStart) < 1.0e-10)
+          { pOriginalVertex = sVertices[ii]; break; }
+      NER(pOriginalVertex);
+    }
+  else
+    { SER(pBrep->MakeVertexLoop(pFace,sStart,pPointLoop,pOriginalVertex)); }
+
+  SmVertex *pNewVertex = NULL;
+  SER(pBrep->MakeVertexLoop(pFace,sStart,pPointLoop,pNewVertex));
+  SmVertex *pVertex = bKeepNewVertex ? pNewVertex : pOriginalVertex;
+  SER(pBrep->GlueVertices(pVertex,bKeepNewVertex ? pOriginalVertex : pNewVertex));
+
+  // Check the remaining occurrences before the closed-edge insertion uses them.
+  SmTArray<SmLoop*> sLoops;
+  pFace->GetLoops(sLoops);
+  AERN_MSG(sLoops.GetSize() == (bBoundary ? 1u : 2u),SM_ERR,
+           _T("GlueVertices left redundant point loops on the face"));
+  SmTArray<SmVertexuse*> sVertexuses;
+  pVertex->GetVertexuses(sVertexuses);
+  AERN_MSG(sVertexuses.GetSize() == 2,SM_ERR,_T("Expected a mated pair of surviving vertexuses"));
+  for(ULONG ii=0; ii<sVertexuses.GetSize(); ++ii)
+    {
+      AERN_MSG(sVertexuses[ii]->GetFaceuse()->GetFace() == pFace &&
+               sVertexuses[ii]->IsLoopVertexuse() == !bBoundary,SM_ERR,
+               _T("The surviving vertexuse has the wrong face or boundary type"));
+    }
+
+  // This cubic encloses 2.25 square units. Its two tangents lie strictly
+  // inside the corner sector, so both endpoint classifications are unambiguous.
+  SmTArray<SmPoint3d> sPoints;
+  sPoints.Add(sStart);
+  sPoints.Add(sStart+SmVector3d(4,1,0));
+  sPoints.Add(sStart+SmVector3d(1,4,0));
+  sPoints.Add(sStart);
+  SmTArray<ULONG> sMultiplicities;
+  sMultiplicities.Add(4);
+  sMultiplicities.Add(4);
+  SmTArray<double> sKnots;
+  sKnots.Add(0.0);
+  sKnots.Add(1.0);
+  SmBSplineCurve *pCurve = NULL;
+  SER(SmBSplineCurve::CreateCanonical
+    (sContext,                     // in : allocation context
+     3,                            // in : dimension
+     3,                            // in : degree
+     sPoints,                      // in : cubic control polygon
+     SM_CF_UNSPECIFIED,            // in : general curve form
+     sMultiplicities,              // in : clamped ends
+     sKnots,                       // in : knot values
+     SM_KT_PIECEWISE_BEZIER_KNOTS, // in : single Bezier span
+     NULL,                         // in : nonrational curve
+     NULL,                         // in : use the natural interval
+     pCurve));                     // out: closed 3D curve
+  SmEdge *pNewEdge = NULL;
+  SmLoop *pNewLoop = NULL;
+  SmFace *pNewFace = NULL;
+  SER(pBrep->MakeEdgeInFace
+    (pFace,                        // in : sheet face
+     pVertex,                      // in : start vertex
+     pVertex,                      // in : end vertex
+     pCurve,                       // in : consumed 3D curve
+     NULL,                         // in : derive the UV curve
+     pCurve->GetNaturalInterval(), // in : complete cubic
+     SM_OT_SAME,                   // in : follow the 3D curve
+     pBrep->GetTolerance(),        // in : gap tolerance
+     pNewEdge,                     // out: separating edge
+     pNewLoop,                     // out: loop on the new face
+     pNewFace));                   // out: new face
+  AERN_MSG(pNewFace && pNewLoop && pNewEdge && pBrep->GetNumFaces() == 2,SM_ERR,
+           _T("The closed cubic should split the sheet into two faces"));
+  AERN_MSG(pNewEdge->GetStartVertex() == pVertex && pNewEdge->GetEndVertex() == pVertex,SM_ERR,
+           _T("The closed edge should retain the surviving vertex at both ends"));
+
+  pNewEdge->GetFaces(sFaces);
+  AERN_MSG(sFaces.GetSize() == 2,SM_ERR,_T("Both trimmed faces should use the new edge"));
+  double adAreas[2];
+  for(ULONG ii=0; ii<2; ++ii)
+    {
+      double dVolume;
+      SmTArray<SmVector3d> sMoments;
+      SER(sFaces[ii]->ComputePreciseProperties
+        (SM_OT_SAME,  // in : surface orientation
+         1.0e-9,      // in : desired accuracy
+         sStart,      // in : integration origin
+         400.0,       // in : estimated sheet area
+         0.0,         // in : sheet thickness
+         adAreas[ii], // out: trimmed face area
+         dVolume,     // out: unused volume
+         sMoments,    // out: unused moments
+         SM_PPF_AREA)); // in : integrate area only
+    }
+  AERN_MSG(fabs(smos_Min(adAreas[0],adAreas[1])-2.25) < 1.0e-6 &&
+           fabs(smos_Max(adAreas[0],adAreas[1])-397.75) < 1.0e-6,SM_ERR,
+           _T("The cubic should bound a 2.25-area patch in the 400-area sheet"));
+
+  if(bBoundary && bKeepNewVertex)
+    {
+      // Two point loops on opposite faces of the cut must both retain the
+      // shared vertex. Place them just inside their faces, within glue tolerance.
+      SmPoint3d sMid = sStart+SmVector3d(1.875,1.875,0);
+      SmVertex *apPoints[2];
+      SmLoop *apPointLoops[2];
+      for(ULONG ii=0; ii<2; ++ii)
+        {
+          double dOffset = adAreas[ii] < 200.0 ? -1.0e-8 : 1.0e-8;
+          SmPoint3d sPoint = sMid+SmVector3d(dOffset,dOffset,0);
+          SER(pBrep->MakeVertexLoop(sFaces[ii],sPoint,apPointLoops[ii],apPoints[ii]));
+        }
+      SER(pBrep->GlueVertices(apPoints[0],apPoints[1]));
+      for(ULONG ii=0; ii<2; ++ii)
+        {
+          ULONG lIndex;
+          sFaces[ii]->GetLoops(sLoops);
+          AERN_MSG(sLoops.FindElement(apPointLoops[ii],lIndex),SM_ERR,
+                   _T("GlueVertices removed a point loop on a different face"));
+          SmVertexuse *pUse = apPointLoops[ii]->GetLoopuse()->GetVertexuse();
+          AERN_MSG(pUse && pUse->GetVertex() == apPoints[0],SM_ERR,
+                   _T("Both point loops should refer to the surviving vertex"));
+        }
+    }
+  return SM_SUCCESS;
+}
+
 static SmStatus my_test_separating_closed_edges()
 {
   MYPRINTF(_T("\n********** Entered: my_test_separating_closed_edges"));
@@ -3442,6 +3626,189 @@ static SmStatus my_test_combine_protoedge()
 
   MYPRINTF(_T("\nOKAY: CombineProtoEdge keeps every EdgeDefinition and the ProtoFace link")) ;
   return SM_SUCCESS ;
+}
+
+// Counts the lines made and deleted, copies included, and fails the Nth evaluation or copy of any of
+// them, noting whether an edge already owned the failing line.
+struct SmLineTally
+{
+  ULONG lMade = 0, lDeleted = 0, lCalls = 0, lFailAt = 0, lFailedOwned = 0;
+  SmBoolean Fail(const SmCurve * cpLine)
+    {
+      if (++lCalls != lFailAt) { return FALSE; }
+      if (cpLine->GetOwner()) { lFailedOwned++; }
+      return TRUE;
+    }
+};
+
+class SmTalliedLine : public SmLine
+{
+public:
+  SmTalliedLine(const SmPoint3d & crStart, const SmPoint3d & crEnd, const SmContext & crContext, SmLineTally * pTally, ULONG lDim = 3)
+    : SmLine(crStart, crEnd, lDim, &crContext), m_pTally(pTally)
+    {
+      m_pTally->lMade++;
+    }
+  SmTalliedLine(const SmTalliedLine & crOther) : SmLine(crOther), m_pTally(crOther.m_pTally)
+    {
+      m_pTally->lMade++;
+    }
+  ~SmTalliedLine() override
+    {
+      m_pTally->lDeleted++;
+    }
+  using SmLine::Copy;
+  SmStatus Copy(const SmContext & crContext, SmCurve *& rpNewCurve) const override
+    {
+      rpNewCurve = m_pTally->Fail(this) ? NULL : new (crContext) SmTalliedLine(*this);
+      return rpNewCurve ? SM_SUCCESS : SM_ERR;
+    }
+  SmStatus EvaluatePoint(double dParameter, SmPoint3d & rPoint) const override
+    { return m_pTally->Fail(this) ? SM_ERR : SmLine::EvaluatePoint(dParameter, rPoint); }
+private:
+  SmLineTally * m_pTally;
+};
+
+static SmFace * sm_top_face(SmBrep * pBrep)
+{
+  SmTArray<SmFace*> sFaces;
+  pBrep->GetFaces(sFaces);
+  for (ULONG ii = 0; ii < sFaces.GetSize(); ii++)
+    {
+      SmExtent3d sBox;
+      if (sFaces[ii]->CalculateBoundingBox(sBox, TRUE) == SM_SUCCESS && sBox.GetMin().z > 10.0 - 1.0e-6)
+        { return sFaces[ii]; }
+    }
+  return NULL;
+}
+
+/*******************************************************************//**
+PURPOSE: Merging a curve into a face frees every copy no edge took, whichever
+  evaluation or copy fails.
+***********************************************************************/
+static SmStatus my_test_merge_curve_frees_unadopted_copies()
+{
+  SmLineTally sTotals;
+  for (ULONG lFailAt = 0; lFailAt == 0 || lFailAt <= sTotals.lCalls; lFailAt++)  // run 0 counts the evaluations
+    {
+      SmContext sCtx;
+      SmLineTally sTally;
+      sTally.lFailAt = lFailAt;
+      SmBrep * pBrep = sm_combine_protoedge_box(sCtx, 0.0, 0.0, 0.0);
+      NER(pBrep);
+      pBrep->m_bEditingEnabled = TRUE;
+      SmFace * pTop = sm_top_face(pBrep);
+      NER(pTop);
+      SmPlane * pPlane = SM_CAST_PTR(SmPlane, pTop->GetSurface());
+      NER(pPlane);
+      SmPoint2d sUV0, sUV1;
+      pPlane->ProjectPointToUVDomain(SmPoint3d(2,5,10), sUV0);
+      pPlane->ProjectPointToUVDomain(SmPoint3d(8,5,10), sUV1);
+      SmTArray<SmCurve*> sCurves, sUVCurves;
+      sCurves.Add(new (sCtx) SmTalliedLine(SmPoint3d(2,5,10), SmPoint3d(8,5,10), sCtx, &sTally));
+      sUVCurves.Add(new (sCtx) SmTalliedLine(SmPoint3d(sUV0.x,sUV0.y,0), SmPoint3d(sUV1.x,sUV1.y,0), sCtx, &sTally, 2));
+      SmTArray<SmFace*> sNewFaces;
+      SmTArray<SmEdge*> sNewEdges;
+      SmStatus eStat = pBrep->MergeCurvesOnSurface(*pPlane, SM_ZONE_TOL_3D, sCurves, &sUVCurves, sNewFaces, sNewEdges);
+      delete sCurves[0];
+      delete sUVCurves[0];
+      delete pBrep;
+      if (lFailAt == 0)
+        {
+          SER(eStat);
+          sTotals.lCalls = sTally.lCalls;
+        }
+      if (sTally.lMade != sTally.lDeleted)
+        {
+          MSG(_T("curve copy leaked or deleted twice"));
+          return SM_ERR;
+        }
+    }
+
+  MYPRINTF(_T("\nOKAY: merging a curve frees the copies no edge took, on every failure"));
+  return SM_SUCCESS;
+}
+
+/*******************************************************************//**
+PURPOSE: When imprinting an EdgeDefinition fails, the curves an edge took stay on
+  it and the others are freed, whichever evaluation or copy fails, including
+  after Brep1's edge has taken the curve.
+***********************************************************************/
+static SmStatus my_test_imprint_failure_keeps_adopted_curves()
+{
+  SmLineTally sTotals;
+  for (ULONG lFailAt = 0; lFailAt == 0 || lFailAt <= sTotals.lCalls; lFailAt++)  // run 0 counts the evaluations
+    {
+      SmContext sCtx;
+      SmLineTally sTally;
+      sTally.lFailAt = lFailAt;
+      {
+        SmBrep * pA = sm_combine_protoedge_box(sCtx, 0.0, 0.0, 0.0);
+        SmObjDelete sCleanA(pA);
+        SmBrep * pB = sm_combine_protoedge_box(sCtx, 0.0, -5.0, 0.0);
+        SmObjDelete sCleanB(pB);
+        NER(pA);
+        NER(pB);
+        SmFace * pTopA = sm_top_face(pA);
+        SmFace * pTopB = sm_top_face(pB);
+        NER(pTopA);
+        NER(pTopB);
+
+        // a line in both top faces
+        SmTemporaryChangeValue<SmBoolean> sEditA(pA->m_bEditingEnabled, TRUE);
+        SmTemporaryChangeValue<SmBoolean> sEditB(pB->m_bEditingEnabled, TRUE);
+        SmTopologyIntersector sTI(sCtx, pA, pB, 1.0e-6, 0.1);
+        SmProtoTopologyManager * pMgr = new(pA) SmProtoTopologyManager(pA, pB, &sTI, 1.0e-3, 1.0e-6);
+        SmObjDelete sCleanMgr(pMgr);
+        SmProtoVertex * apPV[2];
+        for (ULONG ii = 0; ii < 2; ii++)
+          {
+            SmPoint3d sPos(ii ? 8 : 2, 2, 10);
+            apPV[ii] = new(pMgr) SmProtoVertex(sPos, 1.0e-6, pMgr);
+            pMgr->AddProtoVertex(apPV[ii]);
+            SmVertexDefinition * pVD = NULL;
+            SER(apPV[ii]->AddVertexDefinition(pTopA, pTopB, sPos, pVD));
+            SmLoop * pLoop = NULL;
+            SmVertex * pV1 = NULL;
+            SmVertex * pV2 = NULL;
+            SER(pA->MakeVertexLoop(pTopA, sPos, pLoop, pV1));
+            SER(pB->MakeVertexLoop(pTopB, sPos, pLoop, pV2));
+            pVD->SetFinalVertex(1, pV1);
+            pVD->SetFinalVertex(2, pV2);
+          }
+        SmProtoVertex * pPV0 = apPV[0], * pPV1 = apPV[1];
+        SmTalliedLine * pLine = new (sCtx) SmTalliedLine(SmPoint3d(2,2,10), SmPoint3d(8,2,10), sCtx, &sTally);
+        SmExtent1d sIvl = pLine->GetNaturalInterval();
+        SmProtoEdge * pPE = new(pMgr) SmProtoEdge(pPV0, pPV1, sIvl, pMgr);
+        pMgr->AddProtoEdge(pPE);
+        pPV0->AddProtoEdge(pPE);
+        pPV1->AddProtoEdge(pPE);
+        SmEdgeDefinition * pED = new(pMgr) SmEdgeDefinition(pLine, sIvl, pTopA, pTopB, 1.0e-6, NULL, NULL, pPE);
+        pPE->AddEdgeDefinition(pED);
+
+        SmStatus eStat = pED->Imprint();
+        if (eStat != SM_SUCCESS) { pED->Destruct(); }  // as the callers do
+        if (lFailAt == 0)
+          {
+            SER(eStat);
+            sTotals.lCalls = sTally.lCalls;
+          }
+      } // deletes the manager and both Breps, and the curves their edges took
+      if (sTally.lMade != sTally.lDeleted)
+        {
+          MSG(_T("curve leaked or deleted twice"));
+          return SM_ERR;
+        }
+      sTotals.lFailedOwned += sTally.lFailedOwned;
+    }
+  if (sTotals.lFailedOwned == 0)
+    {
+      MSG(_T("no failure after Brep1's edge took the curve"));
+      return SM_ERR;
+    }
+
+  MYPRINTF(_T("\nOKAY: a failed imprint keeps adopted curves and frees the rest, on every failure"));
+  return SM_SUCCESS;
 }
 
 static SmBoolean sm_box_near(const SmExtent3d & crBox, const SmPoint3d & crMin, const SmPoint3d & crMax)
@@ -3868,6 +4235,89 @@ static SmStatus my_test_edge_geometry_repairs()
   return SM_SUCCESS;
 }
 
+// A trim line that counts its deletions and can fail its Nth point evaluation.
+class SmTrackedTrimLine : public SmLine
+{
+public:
+  SmTrackedTrimLine(const SmPoint3d & crStart, const SmPoint3d & crEnd, const SmContext & crContext,
+                    ULONG * plDeleted, ULONG * plCalls, ULONG lFailAtCall)
+    : SmLine(crStart, crEnd, 3, &crContext), m_plDeleted(plDeleted), m_plCalls(plCalls), m_lFailAtCall(lFailAtCall) {}
+  ~SmTrackedTrimLine() override { (*m_plDeleted)++; }
+  SmStatus EvaluatePoint(double dParameter, SmPoint3d & rPoint) const override
+    { return (m_plCalls && ++(*m_plCalls) == m_lFailAtCall) ? SM_ERR : SmLine::EvaluatePoint(dParameter, rPoint); }
+private:
+  ULONG * m_plDeleted, * m_plCalls;
+  ULONG   m_lFailAtCall;
+};
+
+class SmDegeneratePlane : public SmPlane
+{
+public:
+  using SmPlane::SmPlane;
+  SmBoolean IsDegeneratePoint(double, const SmExtent2d *) const override { return TRUE; }
+};
+
+/*******************************************************************//**
+PURPOSE: MakeFaceWithCurves consumes its trims on every error: each one is
+  deleted exactly once, by the call or by the edge that adopted it.
+***********************************************************************/
+static SmStatus my_test_make_face_with_curves_consumes_trims()
+{
+  // An outer triangle and a clockwise inner one
+  const SmPoint3d asCorners[6] = { SmPoint3d(0.2,0.2,0), SmPoint3d(0.8,0.2,0), SmPoint3d(0.5,0.8,0),
+                                   SmPoint3d(0.4,0.35,0), SmPoint3d(0.5,0.55,0), SmPoint3d(0.6,0.35,0) };
+  SmTArray<ULONG> sLoops; sLoops.Add(3); sLoops.Add(3);
+  SmTArray<SmOrientType> sOrients; sOrients.SetSize(6); sOrients.SetAll(SM_OT_SAME);
+  SmTArray<SmPoint3d> sLoopPoints;
+  SmRegion *pNewRegion; SmShell *pNewShell; SmFace *pNewFace;
+  ULONG lEvaluations = 0, lBeforeAdoption = 0, lAfterAdoption = 0;
+
+  // Run -1: a degenerate surface is rejected on entry, deleting the 3D and UV trims but not the surface.
+  // Run 0 counts the evaluations of the outer loop's closing trim; run N fails its Nth, before or after its
+  // edge adopts it, with the first edges made and the inner loop not yet processed.
+  for (long lRun = -1; lRun <= (long)lEvaluations; lRun++)
+    {
+      SmContext sContext;
+      ULONG lDeleted = 0, lCalls = 0;
+      SmBrep *pBrep = new (sContext) SmBrep();
+      SmPlane *pPlane = lRun < 0 ? new (sContext) SmDegeneratePlane(SmPoint3d(0,0,0), SmVector3d(1,0,0), SmVector3d(0,1,0), SmVector2d(1,1),
+                                                                    SmExtent2d(SmPoint2d(0,0), SmPoint2d(1,1)), &sContext)
+                                 : new (sContext) SmPlane(SmPoint3d(0,0,0), SmVector3d(1,0,0), SmVector3d(0,1,0), SmVector2d(1,1),
+                                                          SmExtent2d(SmPoint2d(0,0), SmPoint2d(1,1)), &sContext);
+      SmTArray<SmCurve*> s3DCurves; SmTArray<SmBSplineCurve*> sUVCurves;
+      for (ULONG ii = 0; ii < 6; ii++)
+        {
+          const SmPoint3d & crEnd = asCorners[ii/3*3 + (ii+1)%3];
+          s3DCurves.Add(new (sContext) SmTrackedTrimLine(asCorners[ii], crEnd, sContext, &lDeleted, ii == 2 ? &lCalls : NULL, lRun < 0 ? 0 : lRun));
+          if (lRun < 0) { sUVCurves.Add(new (sContext) SmTrackedTrimLine(asCorners[ii], crEnd, sContext, &lDeleted, NULL, 0)); }
+        }
+      SmStatus eStat = pBrep->MakeFaceWithCurves(NULL, sLoops, &s3DCurves, lRun < 0 ? &sUVCurves : NULL, sOrients, sLoopPoints,
+                                                 pPlane, pPlane->GetNaturalUVDomain(), SM_OT_SAME, pNewRegion, pNewShell, pNewFace);
+      if (lRun == 0) { SER(eStat); lEvaluations = lCalls; }
+      if (lRun < 0 && (eStat == SM_SUCCESS || lDeleted != 12)) { MSG(_T("degenerate surface: trims not deleted")); return SM_ERR; }
+      if (lRun > 0 && eStat != SM_SUCCESS)
+        {
+          // a trim still in the array is on an edge; the call deleted the others
+          ULONG lLive = 0;
+          for (ULONG ii = 0; ii < 6; ii++)
+            {
+              if (s3DCurves[ii] && s3DCurves[ii]->GetOwner() == NULL) { MSG(_T("trim left without an owner")); return SM_ERR; }
+              lLive += s3DCurves[ii] ? 1 : 0;
+            }
+          if (lDeleted + lLive != 6) { MSG(_T("trim deleted twice or lost")); return SM_ERR; }
+          (s3DCurves[2] ? lAfterAdoption : lBeforeAdoption)++;
+        }
+      // deleting the Brep deletes the adopted trims: each trim is deleted exactly once
+      if (pPlane->GetOwner() == NULL) { delete pPlane; }
+      delete pBrep;
+      if (lRun >= 0 && lDeleted != 6) { MSG(_T("trims not deleted exactly once")); return SM_ERR; }
+    }
+  if (lBeforeAdoption == 0 || lAfterAdoption == 0) { MSG(_T("failures not on both sides of adoption")); return SM_ERR; }
+
+  MYPRINTF(_T("\nOKAY: MakeFaceWithCurves consumes its trims on every failure of a loop's closing trim"));
+  return SM_SUCCESS;
+}
+
 /*******************************************************************//**
 PURPOSE: Join lines whose NURBS and analytic parameter directions differ.
 ***********************************************************************/
@@ -4282,6 +4732,303 @@ static SmStatus my_test_read_brep_rejects_bad_indices()
   return SM_SUCCESS;
 }
 
+
+static SmStatus sm_TestBrepAnalyticMirror(ULONG lShape, SmBoolean bTransform)
+{
+  TCHAR sMessage[256];
+  SM_SPRINTF(sMessage, _T("\nBrep analytic mirror: shape=%lu transform=%d"), lShape, bTransform);
+  MYPRINTF(sMessage);
+  SmContext        sContext;
+  SmAxis2Placement sFrame, sPlane;
+  SER(sFrame.SetCanonical(SmPoint3d(3, -2, 7), SmVector3d(0, 1, 0), SmVector3d(0, 0, 1)));
+  SER(sPlane.SetCanonical(SmPoint3d(2, 1, -3), SmVector3d(1, 2, 0), SmVector3d(-2, 1, 3)));
+  SmBrep *pBrep = new (sContext) SmBrep();
+  SmObjDelete sCleanup(pBrep);
+  SmPrimitiveCreation sPrimitive(pBrep->GetInfiniteRegion());
+  if (lShape == 0)      { SER(sPrimitive.CreateBox(3.0, 4.0, 5.0, sFrame)); }
+  else if (lShape == 1) { SER(sPrimitive.CreateCylinder(10.0, 4.0, sFrame)); }
+  else if (lShape == 2) { SER(sPrimitive.CreateCone(10.0, 4.0, 2.0, 0.0, 360.0, sFrame)); }
+  else if (lShape == 3) { SER(sPrimitive.CreateSphere(4.0, 0.0, 360.0, sFrame)); }
+  else                 { SER(sPrimitive.CreateTorus(6.0, 2.0, 0.0, 360.0, sFrame)); }
+
+  SmTArray<SmFace *> sFaces;
+  pBrep->GetFaces(sFaces);
+  if (lShape == 0)
+    {
+      SmBSplineSurface *pNurb = new (sContext) SmBSplineSurface(*(SmBSplineSurface *)sFaces[0]->GetSurface());
+      SER(pBrep->ReplaceSurface(sFaces[0], pNurb, FALSE));
+    }
+  SmTArray<SM_TYPE>    sTypes;
+  SmTArray<SmExtent2d> sDomains;
+  SmTArray<SmPoint3d>  sPoints;
+  for (ULONG ii = 0; ii < sFaces.GetSize(); ii++)
+    {
+      SmSurface *pSurface = sFaces[ii]->GetSurface();
+      SmExtent2d sDomain  = pSurface->GetNaturalUVDomain();
+      SmPoint3d  sPoint;
+      SER(pSurface->EvaluatePoint(sDomain.Evaluate(0.37, 0.61), sPoint));
+      sTypes.Add(pSurface->GetType());
+      sDomains.Add(sDomain);
+      sPoints.Add(sPoint);
+    }
+  SmMassPropertyBehavior sBehavior;
+  SmTArray<SmVector3d>   sMoments;
+  double dArea, dVolume, dMass, dOriginalVolume;
+  SER(pBrep->ComputePreciseProperties(1.0e-5, sFrame.GetOriginRef(), sBehavior,
+                                      dArea, dOriginalVolume, dMass, sMoments));
+  AERN(dOriginalVolume > 0.0, SM_ERR);
+  for (ULONG lPass = 0; lPass < 2; lPass++)
+    {
+      if (bTransform)
+        {
+          double aMatrix[4][4];
+          double *apRows[4] = {aMatrix[0], aMatrix[1], aMatrix[2], aMatrix[3]};
+          sPlane.GetMirrorMatrix(apRows);
+          // GetMirrorMatrix uses column vectors; SmBrep::Transform uses row vectors.
+          double aTranspose[4][4];
+          for (ULONG ii = 0; ii < 4; ii++)
+            {
+              for (ULONG jj = 0; jj < 4; jj++)
+                {
+                  aTranspose[ii][jj] = aMatrix[jj][ii];
+                }
+            }
+          SER(pBrep->Transform(aTranspose, TRUE));
+        }
+      else { SER(pBrep->Mirror(sPlane)); }
+      AERN(pBrep->AssertValid(NULL, SM_LEVEL_2), SM_ERR);
+      AERN(pBrep->IsManifoldSolid(), SM_ERR);
+      SER(pBrep->ComputePreciseProperties(1.0e-5, sFrame.GetOriginRef(), sBehavior,
+                                          dArea, dVolume, dMass, sMoments));
+      // Independent adaptive integrations need a few multiples of their requested accuracy.
+      if (smos_Fabs(dVolume - dOriginalVolume) >= 5.0e-5 * dOriginalVolume)
+        {
+          SM_SPRINTF(sMessage, _T("\nMirror volume: before=%.15g after=%.15g pass=%lu"),
+                       dOriginalVolume, dVolume, lPass);
+          MYPRINTF(sMessage);
+          return SM_ERR;
+        }
+      for (ULONG ii = 0; ii < sFaces.GetSize(); ii++)
+        {
+          SmSurface *pSurface = sFaces[ii]->GetSurface();
+          AERN(pSurface->GetType() == sTypes[ii], SM_ERR);
+          AERN(pSurface->GetNaturalUVDomain().AreEqual(sDomains[ii]), SM_ERR);
+          SmPoint3d sPoint, sExpected = sPoints[ii];
+          SER(pSurface->EvaluatePoint(sDomains[ii].Evaluate(0.37, 0.61), sPoint));
+          if (lPass == 0) { sPlane.MirrorPoint(sExpected, sExpected); }
+          AERN(sExpected.DistanceBetween(sPoint) < 1.0e-8, SM_ERR);
+        }
+    }
+  return SM_SUCCESS;
+}
+
+static SmStatus my_test_brep_analytic_mirrors()
+{
+  MYPRINTF(_T("\nEntered my_test_brep_analytic_mirrors"));
+  SmStatus sResult = SM_SUCCESS;
+  for (ULONG ii = 0; ii < 5; ii++)
+    {
+      PT_RUN(sResult, sm_TestBrepAnalyticMirror(ii, FALSE));
+      PT_RUN(sResult, sm_TestBrepAnalyticMirror(ii, TRUE));
+    }
+  return sResult;
+}
+
+// The number of edges of pBrep whose curve is of type eType
+static ULONG sm_EdgesOfType(const SmBrep * pBrep, SM_TYPE eType)
+{
+  SmTArray<SmEdge*> sEdges;
+  pBrep->GetEdges(sEdges);
+  ULONG lCount = 0;
+  for (ULONG ii = 0; ii < sEdges.GetSize(); ii++)
+    {
+      if (sEdges[ii]->GetCurve()->GetType() == eType)
+        { lCount++; }
+    }
+  return lCount;
+}
+
+// Mirroring a Brep keeps its SmLine edges as SmLine, and a B-spline edge as a B-spline
+static SmStatus my_test_mirror_keeps_line_edges()
+{
+  MYPRINTF(_T("\n********** Entered: my_test_mirror_keeps_line_edges"));
+
+  // by the reflection matrix SmBrep::Transform sends through Mirror, and by Mirror itself (plane x = 0)
+  for (int ii = 0; ii < 2; ii++)
+    {
+      SmContext sContext;
+      SmBrep * pBox = new(sContext) SmBrep();
+      SmObjDelete sBoxCleanup(pBox);
+      SER(SmPrimitiveCreation(pBox->GetInfiniteRegion()).CreateBox(10.0, 10.0, 10.0, SmAxis2Placement()));
+
+      // one edge made a degree-1 B-spline
+      SmTArray<SmEdge*> sEdges;
+      pBox->GetEdges(sEdges);
+      SmEdge * pEdge = sEdges[0];
+      SmExtent1d sInterval = pEdge->GetCurve()->GetNaturalInterval();
+      SmPoint3d sStart, sEnd;
+      SER(pEdge->GetCurve()->EvaluatePoint(sInterval.GetMin(), sStart));
+      SER(pEdge->GetCurve()->EvaluatePoint(sInterval.GetMax(), sEnd));
+      SmBSplineCurve * pSpline = NULL;
+      SER(SmBSplineCurve::CreateLineSegment(sContext, 3, sStart, sEnd, pSpline));
+      NER(pSpline);
+      SER(pSpline->EditParameterization(sInterval));
+      pEdge->SetCurve(pSpline, TRUE);  // TRUE = delete the edge's SmLine
+      pSpline->SetOwner(pEdge);
+      AERN(sm_EdgesOfType(pBox, SmLine_TYPE) == 11 && sm_EdgesOfType(pBox, SmBSplineCurve_TYPE) == 1, SM_ERR);
+
+      if (ii == 0)
+        {
+          const double aMirror[4][4] = { {-1,0,0,0}, {0,1,0,0}, {0,0,1,0}, {0,0,0,1} };
+          SER(pBox->Transform(aMirror, TRUE));
+        }
+      else
+        {
+          SmAxis2Placement sPlane;
+          SER(sPlane.SetCanonical(SmPoint3d(0,0,0), SmVector3d(0,1,0), SmVector3d(0,0,1)));
+          SER(pBox->Mirror(sPlane));
+        }
+      AERN(sm_EdgesOfType(pBox, SmLine_TYPE) == 11 && sm_EdgesOfType(pBox, SmBSplineCurve_TYPE) == 1, SM_ERR);
+    }
+  return SM_SUCCESS;
+}
+
+// Mirroring a Brep keeps circles as SmCircle and a cylinder as SmCylinder.
+static SmStatus my_test_mirror_keeps_circles_and_cylinders()
+{
+  MYPRINTF(_T("\n********** Entered: my_test_mirror_keeps_circles_and_cylinders"));
+
+  // 0 = cylinder, 1 = cone, 2 = sphere: circle edges and the SurfType of the curved face, before and after
+  for (int shape = 0; shape < 3; shape++)
+    {
+      SmContext sContext;
+      SmAxis2Placement sRefFrame;
+      SER(sRefFrame.SetCanonical(SmPoint3d(3,1,2), SmVector3d(0,0,1), SmVector3d(1,0,0)));
+      SmBrep * pBrep = new(sContext) SmBrep();
+      SmObjDelete sBrepCleanup(pBrep);
+      SmPrimitiveCreation sPrimitive(pBrep->GetInfiniteRegion());
+      if (shape == 0)      { SER(sPrimitive.CreateCylinder(10.0, 4.0, sRefFrame)); }
+      else if (shape == 1) { SER(sPrimitive.CreateCone(10.0, 4.0, 2.0, 0.0, 360.0, sRefFrame)); }
+      else                 { SER(sPrimitive.CreateSphere(5.0, 0.0, 360.0, sRefFrame)); }
+
+      for (int pass = 0; pass < 2; pass++)
+        {
+          AERN(sm_EdgesOfType(pBrep, SmCircle_TYPE) == (shape == 2 ? 1UL : 2UL), SM_ERR);
+
+          SmTArray<SmFace*> sFaces;
+          pBrep->GetFaces(sFaces);
+          SM_TYPE eCurved = (shape == 0) ? SmCylinder_TYPE : (shape == 1) ? SmCone_TYPE : SmSphere_TYPE;
+          ULONG lCurved = 0;
+          for (ULONG ii = 0; ii < sFaces.GetSize(); ii++)
+            { if (sFaces[ii]->GetSurface()->GetType() == eCurved) { lCurved++; } }
+          AERN(lCurved == 1, SM_ERR);
+
+          if (pass == 0)
+            {
+              SmAxis2Placement sPlane;
+              SER(sPlane.SetCanonical(SmPoint3d(0,0,0), SmVector3d(0,1,0), SmVector3d(0,0,1)));  // the plane x = 0
+              SER(pBrep->Mirror(sPlane));
+              AERN(pBrep->AssertValid(), SM_ERR);
+            }
+        }
+    }
+
+  // a circle far from the origin: its axes must survive the reflection
+  {
+    SmContext sContext;
+    SmAxis2Placement sFarFrame, sPlane;
+    SER(sFarFrame.SetCanonical(SmPoint3d(1.0e16,1.0e16,0), SmVector3d(1,0,0), SmVector3d(0,1,0)));
+    SER(sPlane.SetCanonical(SmPoint3d(0,0,0), SmVector3d(0,1,0), SmVector3d(0,0,1)));  // the plane x = 0
+    SmCircle * pFarCircle = NULL;
+    SER(SmCircle::CreateCanonical(sContext, sFarFrame, 1024.0, pFarCircle));
+    NER(pFarCircle);
+    SmObjDelete sFarCleanup(pFarCircle);
+    SmCurve * pMirrored = NULL;
+    SER(pFarCircle->CreateMirrorCurve(sContext, sPlane, pMirrored));
+    NER(pMirrored);
+    SmObjDelete sMirroredCleanup(pMirrored);
+    AERN(pMirrored->GetType() == SmCircle_TYPE, SM_ERR);
+  }
+
+  return SM_SUCCESS;
+}
+
+// Mirroring a line keeps its copyable attributes: SmFace::SwapUV mirrors the UV trim lines of a box face
+static SmStatus my_test_mirrored_line_keeps_attributes()
+{
+  MYPRINTF(_T("\n********** Entered: my_test_mirrored_line_keeps_attributes"));
+
+  SmContext sContext;
+  SmBrep * pBox = new(sContext) SmBrep();
+  SmObjDelete sBoxCleanup(pBox);
+  SER(SmPrimitiveCreation(pBox->GetInfiniteRegion()).CreateBox(1.0, 2.0, 3.0, SmAxis2Placement()));
+  SmTArray<SmFace*> sFaces;
+  pBox->GetFaces(sFaces);
+  SmTArray<SmLoop*> sLoops;
+  sFaces[0]->GetLoops(sLoops);
+  SmTArray<SmEdgeuse*> sEdgeuses;
+  sLoops[0]->GetEdgeuses(sEdgeuses);
+  ULONG lTagged = 0;
+  for (ULONG ii = 0; ii < sEdgeuses.GetSize(); ii++)
+    {
+      SmBSplineCurve * pUV = sEdgeuses[ii]->GetUVTrimCurve();
+      if (pUV && pUV->IsKindOf(SmLine_TYPE))
+        {
+          pUV->AddAttribute(new(sContext) SmLongAttribute(SM_AI_USER_1, 42));
+          lTagged++;
+        }
+    }
+  AERN(lTagged > 0, SM_ERR);
+  SER(sFaces[0]->SwapUV());
+  ULONG lKept = 0;
+  for (ULONG ii = 0; ii < sEdgeuses.GetSize(); ii++)
+    {
+      SmBSplineCurve * pUV = sEdgeuses[ii]->GetUVTrimCurve();
+      SmLongAttribute * pUVAttr = pUV ? (SmLongAttribute *)pUV->FindAttribute(SM_AI_USER_1) : NULL;
+      if (pUVAttr && pUVAttr->GetValue() == 42)
+        { lKept++; }
+    }
+  AERN(lKept == lTagged, SM_ERR);
+  return SM_SUCCESS;
+}
+
+// Mirroring a cylinder patch with its own NURBS domain keeps that domain, and each UV maps to the mirrored point,
+// also with swapped UV and inside out
+static SmStatus my_test_mirrored_cylinder_keeps_domain()
+{
+  MYPRINTF(_T("\n********** Entered: my_test_mirrored_cylinder_keeps_domain"));
+
+  SmAxis2Placement sPlane;
+  SER(sPlane.SetCanonical(SmPoint3d(0,0,0), SmVector3d(0,1,0), SmVector3d(0,0,1)));   // plane x = 0
+  const SmExtent2d sDomain(SmExtent1d(2.0, 4.0), SmExtent1d(5.0, 8.0));
+  for (int iFlags = 0; iFlags < 4; iFlags++)
+    {
+      SmContext sContext;
+      SmBrep * pBrep = new(sContext) SmBrep();
+      SmObjDelete sBrepCleanup(pBrep);
+      SmCylinder * pCyl = new(sContext) SmCylinder(SmPoint3d(3,1,2), SmVector3d(1,0,0), SmVector3d(0,1,0), 4.0,
+                                                   -30.0, 210.0, 10.0, (iFlags & 1) ? TRUE : FALSE,
+                                                   (iFlags & 2) ? TRUE : FALSE, FALSE, &sContext);
+      SER(pCyl->Reparameterize(sDomain));
+      SmFace * pFace = NULL;
+      SER(pBrep->CreateFaceFromSurface(pCyl, sDomain, pFace));
+      SmPoint3d sBefore;
+      SER(pCyl->EvaluatePoint(SmPoint2d(3.0, 6.5), sBefore));
+
+      SER(pBrep->Mirror(sPlane));
+
+      SmTArray<SmFace*> sFaces;
+      pBrep->GetFaces(sFaces);
+      AERN(sFaces.GetSize() == 1 && sFaces[0]->GetSurface()->IsKindOf(SmCylinder_TYPE), SM_ERR);
+      const SmExtent2d sAfter = sFaces[0]->GetSurface()->GetNaturalUVDomain();
+      AERN(sAfter.AreEqual(sDomain), SM_ERR);
+      SmPoint3d sPoint;
+      SER(sFaces[0]->GetSurface()->EvaluatePoint(SmPoint2d(3.0, 6.5), sPoint));
+      AERN((sPoint - SmPoint3d(-sBefore.x, sBefore.y, sBefore.z)).Length() < 1.0e-9, SM_ERR);
+    }
+  return SM_SUCCESS;
+}
+
 // A transformed torus keeps positive tolerances. A torus has a single vertex, so the model size cannot come
 // from the vertices alone.
 static SmStatus my_test_transform_torus_tolerance()
@@ -4445,6 +5192,10 @@ SmStatus my_test_topology()
 
   PT_RUN(sResult, my_test_delete_face_wire_shell_transition());
   PT_RUN(sResult, my_test_separating_closed_edges());
+  PT_RUN(sResult, my_test_glue_same_face_point_loops(TRUE,TRUE));
+  PT_RUN(sResult, my_test_glue_same_face_point_loops(TRUE,FALSE));
+  PT_RUN(sResult, my_test_glue_same_face_point_loops(FALSE,TRUE));
+  PT_RUN(sResult, my_test_glue_same_face_point_loops(FALSE,FALSE));
 
   PT_RUN(sResult, my_test_stale_edgeuse_owner());
   PT_RUN(sResult, my_test_brep_data_attribute_cleanup());
@@ -4454,19 +5205,28 @@ SmStatus my_test_topology()
   PT_RUN(sResult, my_test_read_brep_rejects_bad_data());
   PT_RUN(sResult, my_test_read_brep_rejects_value_too_big());
   PT_RUN(sResult, my_test_read_part_rejects_oversized_counts());
+  PT_RUN(sResult, my_test_squeeze_isolated_strut());
   PT_RUN(sResult, my_test_squeeze_edge_tracks_removal());
   PT_RUN(sResult, my_test_tracks_changed_objects());
   PT_RUN(sResult, my_test_tracks_nested_geometry_and_resets());
   PT_RUN(sResult, my_test_coaxial_cylinder_merge());
   PT_RUN(sResult, my_test_combine_protoedge());
+  PT_RUN(sResult, my_test_merge_curve_frees_unadopted_copies());
+  PT_RUN(sResult, my_test_imprint_failure_keeps_adopted_curves());
   PT_RUN(sResult, my_test_overlap_group_on_two_protofaces());
   PT_RUN(sResult, my_test_coaxial_merge_domain());
   PT_RUN(sResult, my_test_surface_cover_domains());
   PT_RUN(sResult, my_test_edge_geometry_repairs());
   PT_RUN(sResult, my_test_reversed_line_join());
+  PT_RUN(sResult, my_test_make_face_with_curves_consumes_trims());
   PT_RUN(sResult, my_test_coaxial_merge_orientation());
   PT_RUN(sResult, my_test_copy_crvonsurf_edges());
   PT_RUN(sResult, my_test_read_brep_rejects_bad_indices());
+  PT_RUN(sResult, my_test_brep_analytic_mirrors());
+  PT_RUN(sResult, my_test_mirror_keeps_line_edges());
+  PT_RUN(sResult, my_test_mirror_keeps_circles_and_cylinders());
+  PT_RUN(sResult, my_test_mirrored_line_keeps_attributes());
+  PT_RUN(sResult, my_test_mirrored_cylinder_keeps_domain());
   PT_RUN(sResult, my_test_transform_torus_tolerance());
   PT_RUN(sResult, my_test_deleted_owner_calls_remove_user());
 
@@ -4620,7 +5380,7 @@ SmStatus my_test_trim_surfaces()
 
     if (TRUE) {
         SmBrep *pBrep;
-        my_test_trimming_tools(sContext,pBrep);
+        SER(my_test_trimming_tools(sContext,pBrep));
         // dumped in the test routine:    pBrep->Dump();
         SM_ASSERT(pBrep != NULL) ; delete pBrep; pBrep = NULL ;
     }

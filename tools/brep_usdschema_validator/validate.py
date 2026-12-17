@@ -10,6 +10,7 @@ to a CLI and hand-rolling plugin/environment setup; the CLI ``validate_usd.py`` 
 around this module so the run/pass-fail logic lives in exactly one place.
 """
 
+import heapq
 import importlib.util
 import multiprocessing as mp
 import os
@@ -100,6 +101,40 @@ def register_omnisolid_schema(plugin_path: "Optional[str]" = None) -> bool:
     return False
 
 
+_BREP_TYPES = ("BrepArray",)
+
+
+def brep_array_prim_paths(stage: Usd.Stage) -> List[str]:
+    """Paths of the BrepArray prims to validate, sorted: those ``Usd.Stage.Traverse`` visits, and those inside
+    instances once per prototype, named below the instance with the smallest path, as the C++ geometry
+    validator's ``SmApiUsdFindGeometryPrims`` names them. ``stage.GetPrimAtPath`` gives such a path's instance proxy.
+    """
+    paths = set()
+    pending = {}  # instance path -> prototype
+    visited = set()
+    for prim in stage.Traverse():
+        if prim.IsInstance():
+            pending[prim.GetPath()] = prim.GetPrototype()
+        if prim.GetTypeName() in _BREP_TYPES:
+            paths.add(prim.GetPath())
+    heap = list(pending)  # smallest instance path first
+    heapq.heapify(heap)
+    while heap:
+        key = heapq.heappop(heap)
+        prototype = pending[key]
+        if not prototype or prototype.GetPath() in visited:
+            continue
+        visited.add(prototype.GetPath())
+        for prim in Usd.PrimRange(prototype):
+            path = key.AppendPath(prim.GetPath().MakeRelativePath(prototype.GetPath()))
+            if prim.IsInstance() and path not in pending:
+                pending[path] = prim.GetPrototype()
+                heapq.heappush(heap, path)
+            if prim.GetTypeName() in _BREP_TYPES:
+                paths.add(path)
+    return [str(path) for path in sorted(paths)]
+
+
 def _brep_array_paths(identifier: str) -> List[str]:
     layer = Sdf.Layer.FindOrOpen(identifier)
     if not layer:
@@ -107,7 +142,7 @@ def _brep_array_paths(identifier: str) -> List[str]:
     stage = Usd.Stage.Open(layer)
     if not stage:
         return []
-    return [str(prim.GetPath()) for prim in stage.TraverseAll() if prim.GetTypeName() == "BrepArray"]
+    return brep_array_prim_paths(stage)
 
 
 def _issue_type_key(issue) -> str:

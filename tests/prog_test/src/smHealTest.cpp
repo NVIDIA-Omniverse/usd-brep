@@ -13,6 +13,7 @@
 #include <SmAssertArray.h>
 #include <SmCrvOnSurf.h>
 #include <SmFaceProps.h>
+#include <SmEdgeProps.h>
 #include <SmPrimitiveCreation.h>
 #include <SmTrimmingTools.h>
 #include <SmTrackTopologyChanges.h>
@@ -1368,6 +1369,711 @@ static SmStatus my_test_torus_seams_with_vertex_loops()
   return SM_SUCCESS;
 }
 
+static SmStatus sm_MakeUnstitchedSeams
+ (const SmContext &crContext,          // in : owning context
+  SmBrep         *&rpBrep,             // out: unstitched brep
+  SmFace         *&rpFace,             // out: closed-surface face
+  SmBoolean        bTorus,             // in : create a torus instead of a sphere
+  SmBoolean        bHole = FALSE,      // in : use a collapsed non-seam spherical loop
+  SmBoolean        bSegmented = FALSE, // in : split both spherical boundaries at a shared equatorial vertex
+  SmBoolean        bNurbs = TRUE)      // in : convert the supporting analytic to NURBS
+{
+    SmSurface* pSurface = NULL;
+    if (bTorus)
+    {
+        SmTorus* pAnalytic = NULL;
+        SER(SmTorus::CreateCanonical(crContext, SmAxis2Placement(), 3., 1., pAnalytic));
+        if(bNurbs)
+          {
+            SmObjDelete sCleanup(pAnalytic);
+            SER(pAnalytic->CopyAnalyticAsNurb(crContext,pSurface));
+          }
+        else { pSurface = pAnalytic; }
+    }
+    else
+    {
+        SmSphere* pAnalytic = NULL;
+        SER(SmSphere::CreateCanonical(crContext, SmAxis2Placement(), 5., pAnalytic));
+        if(bNurbs)
+          {
+            SmObjDelete sCleanup(pAnalytic);
+            SER(pAnalytic->CopyAnalyticAsNurb(crContext,pSurface));
+          }
+        else { pSurface = pAnalytic; }
+    }
+    NER(pSurface);
+    SmBrepConstructor sBuilder;
+    rpBrep = sBuilder.StartBrep(crContext);
+    rpBrep->SetTolerance(1e-6, FALSE);
+    SmShell *pOuter = NULL, *pInner = NULL;
+    SER(sBuilder.StartShell(pOuter, pInner));
+    rpFace = sBuilder.StartFace(SM_OT_SAME);
+    SmExtent2d sDomain = pSurface->GetNaturalUVDomain();
+    SER(sBuilder.SetFaceSurface(pSurface, sDomain));
+    NER(sBuilder.StartLoop(SM_OT_SAME));
+    SmVertex *pFirst = NULL, *pLast = NULL, *pMiddle = NULL;
+    const ULONG lCount = (bTorus || bSegmented) ? 4 : 2;
+    for (ULONG lEdge = 0; lEdge < lCount; ++lEdge)
+    {
+        SmSurfParamType eDirection = bTorus ? (lEdge % 2 ? SM_SP_U : SM_SP_V) : (bHole ? SM_SP_V : SM_SP_U);
+        double dParameter = eDirection == SM_SP_U ? sDomain.GetMin().x : (bHole ? sDomain.GetMid().y : sDomain.GetMin().y);
+        SmBSplineCurve* pCurve = NULL;
+        SER(pSurface->CreateIsoParametricCurve
+          (crContext,           // in : owning context
+           eDirection,          // in : fixed surface parameter
+           dParameter,          // in : parameter at the boundary
+           SmApproxTol3d(1e-8), // in : approximation tolerance
+           pCurve));            // out: independent boundary curve
+        SmExtent1d sInterval = pCurve->GetNaturalInterval();
+        if (bTorus ? lEdge >= 2 : (bSegmented ? lEdge < 2 : lEdge == 0))
+        {
+            SER(pCurve->ReverseParameterization(sInterval, sInterval));
+        }
+        if(bSegmented)
+          { sInterval = (lEdge % 2) ? SmExtent1d(sInterval.GetMid(),sInterval.GetMax())
+                                   : SmExtent1d(sInterval.GetMin(),sInterval.GetMid()); }
+        SmPoint3d sStart, sEnd;
+        SER(pCurve->EvaluatePoint(sInterval.GetMin(), sStart));
+        SER(pCurve->EvaluatePoint(sInterval.GetMax(), sEnd));
+        if (!pFirst)
+        {
+            pFirst = pLast = sBuilder.StartVertexOfLoop(sStart);
+        }
+        SmVertex* pNext = (bTorus || bHole || lEdge == lCount - 1) ? pFirst
+                          : (bSegmented && lEdge == 2) ? pMiddle : sBuilder.StartVertex(sEnd);
+        if(bSegmented && lEdge == 0) { pMiddle = pNext; }
+        NER(sBuilder.StartEdge(SM_OT_SAME, NULL, pLast, pNext));
+        SER(sBuilder.SetEdgeCurve(pCurve, FALSE));
+        SER(sBuilder.SetLimits(SmVertexNode(sInterval.GetMin()), SmVertexNode(sInterval.GetMax())));
+        SER(sBuilder.EndEdge());
+        pLast = pNext;
+    }
+    SER(sBuilder.EndLoop());
+    SER(sBuilder.EndFace());
+    SER(sBuilder.EndShell(FALSE));
+    SER(sBuilder.EndBrep());
+    return SM_SUCCESS;
+}
+
+// Exercise classification before gluing, including a deliberately wrong UV branch.
+static SmStatus my_test_classification_driven_seam_glue()
+{
+  MYPRINTF(_T("\n********** Entered: my_test_classification_driven_seam_glue"));
+  SmContext sContext;
+  SmStatus sResult = SM_SUCCESS;
+  for(ULONG lCase=0; lCase<8; ++lCase)
+    {
+      SmBrep *pBrep = NULL;
+      SmFace *pFace = NULL;
+      SER(sm_MakeUnstitchedSeams
+        (sContext,                 // in : owning context
+         pBrep,                    // out: unstitched brep
+         pFace,                    // out: closed-surface face
+         lCase == 1 || lCase == 5 || lCase == 7, // in : torus instead of sphere
+         FALSE,                    // in : no collapsed non-seam loop
+         lCase == 3,               // in : segmented spherical seams
+         lCase < 4));              // in : NURBS or native analytic surface
+      SmObjDelete sCleanup(pBrep);
+      if(lCase >= 6)
+        {
+          // Reverse one curve and its uses together, preserving the face.
+          // Its seam pair now has SAME relative curve orientation. Cover both
+          // a sphere's distinct endpoints and a torus's single seam vertex.
+          SmTArray<SmEdge*> sEdges;
+          pFace->GetEdges(sEdges);
+          sEdges[0]->ReverseOrientation();
+        }
+      if(lCase == 2)
+        {
+          SmTArray<SmEdgeuse*> sUses;
+          pFace->GetUpwardFaceuse()->GetEdgeuses(sUses);
+          SmExtent2d sDomain = pFace->GetSurface()->GetNaturalUVDomain();
+          for(ULONG lUse=0; lUse<sUses.GetSize(); ++lUse)
+            {
+              SmEdge *pEdge = sUses[lUse]->GetEdge();
+              SmPoint3d sStart(sDomain.GetUMin(),sDomain.GetVMin(),0);
+              SmPoint3d sEnd(sDomain.GetUMin(),sDomain.GetVMax(),0);
+              if(pEdge->GetStartVertex()->GetPoint().z > pEdge->GetEndVertex()->GetPoint().z)
+                { double dSwap = sStart.y; sStart.y = sEnd.y; sEnd.y = dSwap; }
+              SmBSplineCurve *pTrim = NULL;
+              SER(SmBSplineCurve::CreateLineSegment
+                (sContext, // in : owning context
+                 2,        // in : UV curve dimension
+                 sStart,   // in : start on the minimum U boundary
+                 sEnd,     // in : end on the minimum U boundary
+                 pTrim));  // out: deliberately wrong-side trim
+              SER(pTrim->EditParameterization(pEdge->GetInterval()));
+              sUses[lUse]->SetUVTrimCurve(pTrim,0.,TRUE);
+            }
+        }
+      SmBrep *pHealed = new(sContext) SmBrep(*pBrep);
+      SmObjDelete sCleanHealed(pHealed);
+      SmFaceProps sProps(pFace,0,&sContext);
+      SmStatus sClassify = sProps.SetProps(SM_PROPSTAGE_3,pFace,0,SM_HO_FIX_BADSHEETS);
+      ULONG lExpectedPairs = (lCase == 1 || lCase == 3 || lCase == 5 || lCase == 7) ? 2 : 1;
+      TCHAR sMessage[SM_TBLOCK_SIZE];
+      SM_SPRINTF(sMessage,_T("\nSeam classification case %lu: status %ld, reason %d, candidate pairs %lu"),
+                 lCase,sClassify,sProps.m_eNotYetFaceType,sProps.m_sCoincidentSeamEdges.GetSize()/2);
+      MYPRINTF(sMessage);
+      if(sClassify != SM_SUCCESS
+         || sProps.m_eNotYetFaceType != SM_HNF_NO_PROBS
+         || !sProps.HasProps(SM_PROPSTAGE_3,pFace)
+         || sProps.HasProps(SM_PROPSTAGE_4,pFace)
+         || sProps.m_pLooptreeRoot != NULL
+         || !sProps.HasProblems(4)
+         || sProps.m_sCoincidentSeamEdges.GetSize() != 2*lExpectedPairs) { sResult = SM_ERR; }
+
+      // A containment request before repair fails without losing Stage 3.
+      // Repeating it must retry, rather than treating an in-progress marker as success.
+      for(ULONG lAttempt=0; lAttempt<2; ++lAttempt)
+        {
+          SmStatus sContainment = sProps.SetProps(SM_PROPSTAGE_4,pFace,0,SM_HO_ALL);
+          if(   sContainment != SM_ERR_NOTYET_HEAL_FACE
+             || sProps.m_ePropStage != SM_PROPSTAGE_3
+             || sProps.HasProps(SM_PROPSTAGE_4,pFace)
+             || sProps.m_sCoincidentSeamEdges.GetSize() != 2*lExpectedPairs) { sResult = SM_ERR; }
+        }
+      ULONG lClosedLoops = sProps.m_lClosedLoopCnt;
+      sProps.ReSet(SM_PROPSTAGE_4);
+      if(   !sProps.HasProps(SM_PROPSTAGE_3,pFace) || sProps.HasNotYetProblems()
+         || sProps.m_lClosedLoopCnt != lClosedLoops
+         || !sProps.m_bNeedsCoincidentSeamRepair
+         || sProps.m_sCoincidentSeamEdges.GetSize() != 2*lExpectedPairs) { sResult = SM_ERR; }
+      sProps.ReSet(SM_PROPSTAGE_3);
+      if(   sProps.m_ePropStage != SM_PROPSTAGE_2 || sProps.m_sLoopProps.GetSize()
+         || sProps.m_sCoincidentSeamEdges.GetSize() || sProps.m_bNeedsCoincidentSeamRepair) { sResult = SM_ERR; }
+      PT_RUN(sResult,sProps.SetProps(SM_PROPSTAGE_3,pFace,0,SM_HO_FIX_BADSHEETS));
+      if(lCase != 2)
+        {
+          SmTArray<SmEdgeuse*> sUses;
+          pFace->GetUpwardFaceuse()->GetEdgeuses(sUses);
+          for(ULONG lUse=0; lUse<sUses.GetSize(); ++lUse)
+            { if(sUses[lUse]->GetUVTrimCurve()) { sResult = SM_ERR; } }
+        }
+      if(lCase == 2)
+        {
+          SmBoolean bDegenerate = pFace->IsDegenerate(FALSE);
+          SM_SPRINTF(sMessage,_T("\nWrong-side sphere before glue: IsDegenerate(FALSE)=%d"),bDegenerate);
+          MYPRINTF(sMessage);
+          if(!bDegenerate) { sResult = SM_ERR; }
+        }
+      SmHealData sHealer;
+      SmStatus sHealed = sHealer.HealBrep(pHealed,SM_HO_ALL);
+      SM_SPRINTF(sMessage,_T("\nSeam classification case %lu after healing: status %ld, faces %lu, edges %lu, unsupported %lu"),
+                 lCase,sHealed,pHealed->GetNumFaces(),pHealed->GetNumEdges(),sHealer.m_sNotYetFaceProps.GetSize());
+      MYPRINTF(sMessage);
+      if(sHealed != SM_SUCCESS || pHealed->GetNumFaces() != 1
+         || pHealed->GetNumEdges() != lExpectedPairs || sHealer.m_sNotYetFaceProps.GetSize()
+         || sHealer.m_sTgtFaceProps.GetSize() != 1
+         || sHealer.m_sTgtFaceProps[0]->m_ePropStage != SM_PROPSTAGE_4)
+        { sResult = SM_ERR; continue; }
+      SmTArray<SmFace*> sFaces;
+      pHealed->GetFaces(sFaces);
+      PT_RUN(sResult,SmTrimmingTools::CreateUVTrimCurves(sFaces[0]));
+      SmAssertArray sReports;
+      PT_RUN(sResult,pHealed->ValidatePointers(&sReports));
+      if(!pHealed->AssertValid(&sReports,SM_LEVEL_2,SM_WALK) || sReports.GetSize())
+        { sReports.Dump(); sResult = SM_ERR; }
+      if(sFaces[0]->IsDegenerate(FALSE)) { sResult = SM_ERR; }
+      PT_RUN(sResult,sHealer.HealBrep(pHealed,SM_HO_ALL));
+      if(pHealed->GetNumFaces() != 1 || pHealed->GetNumEdges() != lExpectedPairs) { sResult = SM_ERR; }
+    }
+  if(sResult == SM_SUCCESS) { MYPRINTF(_T("\nClassification-driven seam glue: all controls passed")); }
+  return sResult;
+}
+
+/*******************************************************************//**
+PURPOSE: Discard disproved seam pairs without losing unresolved coincidences.
+***********************************************************************/
+static SmStatus my_test_rejected_seam_pair_cache()
+{
+  MYPRINTF(_T("\n********** Entered: my_test_rejected_seam_pair_cache"));
+  SmContext sContext;
+  for(ULONG lCase=0; lCase<2; ++lCase)
+    {
+      SmBrep *pBrep = NULL;
+      SmFace *pFace = NULL;
+      SER(sm_MakeUnstitchedSeams(sContext,pBrep,pFace,FALSE));
+      SmObjDelete sCleanup(pBrep);
+      SmHealData  sHealer;
+      SER(sHealer.HealBrep(pBrep,SM_HO_CACHE_COIN_EDGES));
+      if(sHealer.m_sBadEdgeProps_CoinEdges.GetSize() != 2) { return SM_ERR; }
+      SmEdgeProps *pFirstProps  = sHealer.m_sBadEdgeProps_CoinEdges[0];
+      SmEdgeProps *pSecondProps = sHealer.m_sBadEdgeProps_CoinEdges[1];
+
+      // Keep the old problem-list entry, but refresh the face findings after
+      // the geometry edit, as tracked edits do before the next repair.
+      SmAxis2Placement sMove;
+      sMove.Translate(lCase ? SmVector3d(0,0,1) : SmVector3d(100,0,0));
+      SER(pFirstProps->m_pEdge->GetCurve()->Transform(sMove));
+      SmBoolean       bAdditionalWork = FALSE;
+      SmSolutionArray sSolutions;
+      SER(pFirstProps->m_pEdge->GetCurve()->GlobalCoincidenceChecker
+        (pFirstProps->m_pEdge->GetInterval(),                                  // in : first modeled interval
+         *pSecondProps->m_pEdge->GetCurve(),                                   // in : second curve
+         pSecondProps->m_pEdge->GetInterval(),                                 // in : second modeled interval
+         SmTol::GetXSectTol3d(pFirstProps->m_pEdge,pSecondProps->m_pEdge).val, // in : separation tolerance
+         bAdditionalWork,                                                      // out: coincidence check is incomplete
+         sSolutions,                                                           // out: coincident segments
+         FALSE));                                                              // in : do not snap interval endpoints
+      if(bAdditionalWork != (lCase != 0)) { return SM_ERR; }
+      for(ULONG lSolution=0; lSolution<sSolutions.GetSize(); ++lSolution)
+        {
+          if(sSolutions[lSolution].m_eSolutionType == SM_ST_RANGE_OF_VALUES)
+            { return SM_ERR; }
+        }
+      SmFaceProps *pFaceProps = sHealer.m_sTgtFaceProps[0];
+      pFaceProps->ReSet(SM_PROPSTAGE_3);
+      SER(pFaceProps->SetProps(SM_PROPSTAGE_3,pFace,0,SM_HO_CACHE_COIN_EDGES));
+      SER(sHealer.Fix_CoinEdges(pBrep,SM_HO_FIX_COIN_EDGES));
+      ULONG lExpectedPairs = lCase ? 1 : 0;
+      if(   sHealer.m_sBadEdgeProps_CoinEdges.GetSize() != 2*lExpectedPairs
+         || sHealer.m_sBadEdgeProps_CoinEdges.Dump(SM_HO_FIX_COIN_EDGES) != lExpectedPairs
+         || pFirstProps->m_bBadCoincidentEdge != lExpectedPairs
+         || pSecondProps->m_bBadCoincidentEdge != lExpectedPairs
+         || sHealer.m_sBadEdgeProps_CoinEdges.m_lOrigCoinPairCnt != 1
+         || pBrep->GetNumFaces() != 1 || pBrep->GetNumEdges() != 2)
+        { return SM_ERR; }
+      SER(sHealer.Fix_CoinEdges(pBrep,SM_HO_FIX_COIN_EDGES));
+      if(sHealer.m_sBadEdgeProps_CoinEdges.GetSize() != 2*lExpectedPairs) { return SM_ERR; }
+    }
+
+  // One object can participate in several pairs. Removing one finding must
+  // retain its other problem and any trailing resolved singleton history.
+  SmEdgeProps sFirst(&sContext),sSecond(&sContext),sThird(&sContext),sResolved(&sContext);
+  SmPairProbArray<SmEdgeProps> sPairs;
+  sPairs.Setup(SM_HO_CACHE_COIN_EDGES,&SmEdgeProps::m_bBadCoincidentEdge);
+  sPairs.Add(&sFirst); sPairs.Add(&sSecond);
+  sPairs.Add(&sFirst); sPairs.Add(&sThird);
+  sResolved.m_bBadCoincidentEdge = FALSE;
+  sPairs.Add(&sResolved,FALSE);
+  sPairs.SetOrigCoinPairCnt(2);
+  if(   !sPairs.RemovePair(&sSecond,&sFirst)
+     || sPairs.GetSize() != 3 || sPairs[2] != &sResolved
+     || !sFirst.m_bBadCoincidentEdge || sSecond.m_bBadCoincidentEdge
+     || !sThird.m_bBadCoincidentEdge || sResolved.m_bBadCoincidentEdge
+     || sPairs.Dump(SM_HO_FIX_COIN_EDGES) != 1 || sPairs.m_lOrigCoinPairCnt != 2)
+    { return SM_ERR; }
+  if(   sPairs.RemovePair(&sFirst,&sSecond)
+     || !sPairs.RemovePair(&sFirst,&sThird)
+     || sPairs.GetSize() != 1 || sPairs[0] != &sResolved
+     || sFirst.m_bBadCoincidentEdge || sThird.m_bBadCoincidentEdge
+     || sPairs.Dump(SM_HO_FIX_COIN_EDGES) != 0 || sPairs.m_lOrigCoinPairCnt != 2)
+    { return SM_ERR; }
+  MYPRINTF(_T("\nOKAY: rejected seam pairs retain only unresolved findings"));
+  return SM_SUCCESS;
+}
+
+/*******************************************************************//**
+PURPOSE: Build an unstitched patch from its directed parameter rectangle.
+***********************************************************************/
+static SmStatus sm_MakeDegeneracyPatch
+ (SmContext       &rContext, // in : owning context
+  SmSurface       *pSurface, // in : surface transferred to the face
+  const SmExtent2d &crPatch, // in : retained parameter rectangle
+  SmBrep         *&rpBrep,   // out: unstitched sheet
+  SmFace         *&rpFace)   // out: retained face
+{
+  SmBrepConstructor sBuilder;
+  rpBrep = sBuilder.StartBrep(rContext);
+  rpBrep->SetTolerance(1e-6,FALSE);
+  SmShell *pOuter = NULL, *pInner = NULL;
+  SER(sBuilder.StartShell(pOuter,pInner));
+  rpFace = sBuilder.StartFace(SM_OT_SAME);
+  SER(sBuilder.SetFaceSurface(pSurface,pSurface->GetNaturalUVDomain()));
+  NER(sBuilder.StartLoop(SM_OT_SAME));
+  SmPoint2d asCorners[4] = { crPatch.GetMin(), SmPoint2d(crPatch.GetUMax(),crPatch.GetVMin()),
+                            crPatch.GetMax(), SmPoint2d(crPatch.GetUMin(),crPatch.GetVMax()) };
+  SmVertex *pFirst = NULL, *pPrevious = NULL;
+  for(ULONG lEdge=0; lEdge<4; ++lEdge)
+    {
+      SmLine *pUVLine = NULL;
+      SER(SmLine::CreateLineSegment
+        (rContext,               // in : owning context
+         2,                      // in : UV curve dimension
+         asCorners[lEdge],       // in : first corner
+         asCorners[(lEdge+1)%4], // in : next corner
+         pUVLine));              // out: directed UV boundary
+      SmObjDelete sCleanLine(pUVLine);
+      SmCrvOnSurf *pCurve = new(rContext) SmCrvOnSurf
+        (*pUVLine,   // in : directed parameter-space boundary
+         *pSurface,  // in : supporting surface
+         NULL,       // in : natural surface domain
+         2,          // in : own independent curve and surface copies
+         &rContext); // in : owning context
+      if(pCurve->IsDegenerate(SmZoneTol3d(1e-12))) { delete pCurve; continue; }
+      SmExtent1d sInterval = pCurve->GetNaturalInterval();
+      SmPoint3d sStart, sEnd;
+      SER(pCurve->EvaluatePoint(sInterval.GetMin(),sStart));
+      SER(pCurve->EvaluatePoint(sInterval.GetMax(),sEnd));
+      if(!pFirst) { pFirst = pPrevious = sBuilder.StartVertexOfLoop(sStart); }
+      SmVertex *pNext = sEnd.DistanceBetween(pFirst->GetPoint()) < 1e-12 ? pFirst : sBuilder.StartVertex(sEnd);
+      NER(sBuilder.StartEdge(SM_OT_SAME,NULL,pPrevious,pNext));
+      SER(sBuilder.SetEdgeCurve(pCurve,FALSE));
+      SER(sBuilder.SetLimits(SmVertexNode(sInterval.GetMin()),SmVertexNode(sInterval.GetMax())));
+      SER(sBuilder.EndEdge());
+      pPrevious = pNext;
+    }
+  SER(sBuilder.EndLoop());
+  SER(sBuilder.EndFace());
+  SER(sBuilder.EndShell(FALSE));
+  SER(sBuilder.EndBrep());
+  return SM_SUCCESS;
+}
+
+/*******************************************************************//**
+PURPOSE: Preserve duplicate seams during early degeneracy checks, then repair
+         only after loop classification has recorded the coincident pairs.
+***********************************************************************/
+static SmStatus my_test_early_seam_deferral_stages()
+{
+  MYPRINTF(_T("\n********** Entered: my_test_early_seam_deferral_stages"));
+  SmContext sContext;
+  const SmHealerOpType aeStages[] = { SM_HO_CACHE_DEGEN_FACES, SM_HO_FIX_DEGEN_FACES,
+    SM_HO_CACHE_FACEPROPS_3, SM_HO_CACHE_COIN_EDGES, SM_HO_FIX_COIN_EDGES, SM_HO_CACHE_FACEPROPS_4 };
+  for(ULONG lShape=0; lShape<2; ++lShape)
+    {
+      for(ULONG lStage=0; lStage<6; ++lStage)
+        {
+          SmBrep *pBrep = NULL;
+          SmFace *pFace = NULL;
+          SER(sm_MakeUnstitchedSeams(sContext,pBrep,pFace,lShape == 1));
+          SmObjDelete sCleanup(pBrep);
+          SmHealData  sHealer;
+          SmHealerOpType eStage = aeStages[lStage];
+          SER(sHealer.HealBrep(pBrep,eStage));
+          ULONG lPairCount = lShape == 1 ? 2 : 1;
+          ULONG lEdgeCount = eStage < SM_HO_FIX_COIN_EDGES ? 2*lPairCount : lPairCount;
+          if(   sHealer.m_eDoneHealOp != eStage || pBrep->GetNumFaces() != 1
+             || pBrep->GetNumEdges() != lEdgeCount
+             || sHealer.m_sBadFaceProps_DegenFaces.GetSize() != 0)
+            { return SM_ERR; }
+          if(eStage <= SM_HO_FIX_DEGEN_FACES)
+            {
+              if(   sHealer.m_sTgtFaceProps.GetSize() != 1
+                 || sHealer.m_sTgtFaceProps[0]->m_bBadDegenFace != UNSURE
+                 || sHealer.m_sTgtFaceProps[0]->m_ePropStage != SM_PROPSTAGE_GAPS)
+                { return SM_ERR; }
+              SmTArray<SmEdgeuse*> sUses;
+              pFace->GetUpwardFaceuse()->GetEdgeuses(sUses);
+              for(ULONG lUse=0; lUse<sUses.GetSize(); ++lUse)
+                { if(sUses[lUse]->GetUVTrimCurve()) { return SM_ERR; } }
+            }
+          if(eStage >= SM_HO_CACHE_FACEPROPS_3)
+            {
+              SmFaceProps *pProps = sHealer.m_sTgtFaceProps[0];
+              if(!pProps->HasProps(SM_PROPSTAGE_3,pProps->m_pFace)) { return SM_ERR; }
+              SmBoolean bContainment = eStage == SM_HO_CACHE_FACEPROPS_4;
+              if(pProps->HasProps(SM_PROPSTAGE_4,pProps->m_pFace) != bContainment) { return SM_ERR; }
+              if(!bContainment && pProps->m_pLooptreeRoot != NULL) { return SM_ERR; }
+            }
+          if(eStage == SM_HO_CACHE_COIN_EDGES)
+            {
+              if(sHealer.m_sBadEdgeProps_CoinEdges.GetSize() != 2*lPairCount) { return SM_ERR; }
+              SmBoolean bNewProblems = FALSE;
+              SER(sHealer.Cache_CoinEdges(pBrep,&bNewProblems,SM_HO_CACHE_COIN_EDGES));
+              if(bNewProblems || sHealer.m_sBadEdgeProps_CoinEdges.GetSize() != 2*lPairCount)
+                { return SM_ERR; }
+            }
+        }
+    }
+  MYPRINTF(_T("\nEarly seam deferral and requested stop stages: passed"));
+  return SM_SUCCESS;
+}
+
+/*******************************************************************//**
+PURPOSE: A spherical sliver away from the seam must not receive the exemption.
+***********************************************************************/
+static SmStatus my_test_early_seam_sliver_controls()
+{
+  MYPRINTF(_T("\n********** Entered: my_test_early_seam_sliver_controls"));
+  SmContext sContext;
+  SmSphere *pSphere = NULL;
+  SER(SmSphere::CreateCanonical(sContext,SmAxis2Placement(),5.0,pSphere));
+  SmExtent2d sDomain = pSphere->GetNaturalUVDomain();
+  double dU = sDomain.GetUInterval().Evaluate(.2);
+  SmExtent2d sPatch
+    (dU, sDomain.GetVInterval().Evaluate(.3),
+     dU+1e-8*sDomain.XLength(),
+     sDomain.GetVInterval().Evaluate(.7));
+  SmBrep *pBrep = NULL;
+  SmFace *pFace = NULL;
+  SER(sm_MakeDegeneracyPatch(sContext,pSphere,sPatch,pBrep,pFace));
+  SmObjDelete sCleanup(pBrep);
+  SmFaceProps sProps(pFace,0,&sContext);
+  SmTArray<SmEdge*> sPairs;
+  SmBoolean bNeedsSeamRepair = FALSE;
+  SER(pFace->FindCoincidentSeamEdges(sProps,sPairs,&bNeedsSeamRepair));
+  if(bNeedsSeamRepair || sPairs.GetSize()) { return SM_ERR; }
+  SmHealData sHealer;
+  SER(sHealer.HealBrep(pBrep,SM_HO_FIX_DEGEN_FACES));
+  if(pBrep->GetNumFaces() != 0) { return SM_ERR; }
+  MYPRINTF(_T("\nEarly spherical sliver away from seam: passed"));
+  return SM_SUCCESS;
+}
+
+/*******************************************************************//**
+PURPOSE: Seam coverage uses physical tolerance independently of curve parameters.
+***********************************************************************/
+static SmStatus my_test_seam_coverage_tolerance()
+{
+  MYPRINTF(_T("\n********** Entered: my_test_seam_coverage_tolerance"));
+  SmContext sContext;
+  SmStatus  sResult = SM_SUCCESS;
+  const double adScales[3] = { .001,1.,1000. };
+  const double adOffsets[4] = { .01,.5,.99,2. };
+  for(ULONG lScale=0; lScale<3; ++lScale)
+    {
+      for(ULONG lOffset=0; lOffset<4; ++lOffset)
+        {
+          SmBrep *pBrep = NULL;
+          SmFace *pFace = NULL;
+          SER(sm_MakeUnstitchedSeams(sContext,pBrep,pFace,FALSE));
+          SmObjDelete sCleanup(pBrep);
+          SmTArray<SmEdge*> sEdges;
+          pFace->GetEdges(sEdges);
+          double dTolerance = sEdges[0]->GetTolerance().val;
+          SmAxis2Placement sMove;
+          sMove.Translate(SmVector3d(0,0,adOffsets[lOffset]*dTolerance));
+          for(ULONG lEdge=0; lEdge<sEdges.GetSize(); ++lEdge)
+            {
+              SmCurve *pCurve = sEdges[lEdge]->GetCurve();
+              SER(pCurve->Transform(sMove));
+              SmExtent1d sInterval(0.,adScales[lScale]);
+              SER(pCurve->EditParameterization(sInterval));
+              sEdges[lEdge]->SetInterval(sInterval);
+            }
+          SmFaceProps       sProps(pFace,0,&sContext);
+          SmTArray<SmEdge*> sPairs;
+          SmBoolean         bNeedsSeamRepair = FALSE;
+          SER(pFace->FindCoincidentSeamEdges(sProps,sPairs,&bNeedsSeamRepair));
+          TCHAR sMessage[SM_TBLOCK_SIZE];
+          SM_SPRINTF(sMessage,_T("\nSeam coverage scale %g offset %g tolerance %g: defer %d pairs %lu"),
+                     adScales[lScale],adOffsets[lOffset],dTolerance,bNeedsSeamRepair,sPairs.GetSize()/2);
+          MYPRINTF(sMessage);
+          SmBoolean bExpected      = adOffsets[lOffset] < 1.;
+          ULONG     lExpectedEdges = bExpected ? 2 : 0;
+          if(bNeedsSeamRepair != bExpected || sPairs.GetSize() != lExpectedEdges)
+            { sResult = SM_ERR; }
+        }
+    }
+  // The endpoints and midpoint of these two coincident polylines lie on
+  // the seam, but their chords leave it. The edge-to-seam distance must
+  // reject these boundaries despite the three samples lying on the seam.
+  SmBrep *pBrep = NULL;
+  SmFace *pFace = NULL;
+  SER(sm_MakeUnstitchedSeams(sContext,pBrep,pFace,FALSE));
+  SmObjDelete sCleanup(pBrep);
+  SmTArray<SmEdge*> sEdges;
+  pFace->GetEdges(sEdges);
+  for(ULONG lEdge=0; lEdge<sEdges.GetSize(); ++lEdge)
+    {
+      SmTArray<SmPoint3d> sPoints;
+      SmTArray<double>    sKnots;
+      SmTArray<ULONG>     sMultiplicities;
+      for(ULONG lPoint=0; lPoint<3; ++lPoint)
+        {
+          SmPoint3d sPoint;
+          SER(sEdges[lEdge]->GetCurve()->EvaluatePoint(sEdges[lEdge]->GetInterval().Evaluate(.5*lPoint),sPoint));
+          sPoints.Add(sPoint);
+          sKnots.Add(.5*lPoint);
+          sMultiplicities.Add(lPoint == 1 ? 1 : 2);
+        }
+      SmBSplineCurve *pCurve = NULL;
+      SER(SmBSplineCurve::CreateCanonical
+        (sContext,            // in : owning context
+         3,                   // in : spatial curve
+         1,                   // in : linear segments
+         sPoints,             // in : south pole, equator, north pole (or reverse)
+         SM_CF_POLYLINE_FORM, // in : joined straight segments
+         sMultiplicities,     // in : clamped endpoints and one internal knot
+         sKnots,              // in : uniform parameter spacing
+         SM_KT_UNSPECIFIED,   // in : explicit knot data
+         NULL,                // in : nonrational curve
+         NULL,                // in : keep the full interval
+         pCurve));            // out: coincident chord boundary
+      SER(sEdges[lEdge]->Replace3DCurve(pCurve));
+    }
+  SmFaceProps sProps(pFace,0,&sContext);
+  SmTArray<SmEdge*> sPairs;
+  SmBoolean bNeedsSeamRepair = FALSE;
+  SER(pFace->FindCoincidentSeamEdges(sProps,sPairs,&bNeedsSeamRepair));
+  TCHAR sMessage[SM_TBLOCK_SIZE];
+  SM_SPRINTF(sMessage,_T("\nOff-seam chord boundaries: defer %d pairs %lu"),bNeedsSeamRepair,sPairs.GetSize()/2);
+  MYPRINTF(sMessage);
+  if(bNeedsSeamRepair || sPairs.GetSize()) { sResult = SM_ERR; }
+  return sResult;
+}
+
+// Instrument seam measurements without changing ordinary curve evaluation.
+class SmSeamDistanceTestCurve : public SmBSplineCurve
+  {
+  public:
+    SmBoolean      m_bFailDistance          = TRUE;
+    const SmCurve *m_cpOtherCurve           = NULL;
+    mutable ULONG  m_lBoundaryDistanceCalls = 0;
+    SmSeamDistanceTestCurve(const SmBSplineCurve &crCurve) : SmBSplineCurve(crCurve) { }
+    SmStatus CurveMaxDistanceBetween
+      (const SmExtent1d &crInterval,       // in : interval on this curve
+       const SmCurve    &crOtherCurve,     // in : comparison curve
+       double            dOtherStart,     // in : corresponding start parameter
+       double            dOtherEnd,       // in : corresponding end parameter
+       ULONG             lNumSamples,     // in : minimum sample count; zero for precise measurement
+       double           *pdMaxNeeded,     // in : optional early-exit distance
+       double           &rdMaxFound,      // out: measured maximum distance
+       double           *pdCurveT,        // out: optional parameter on this curve
+       double           *pdOtherT,        // out: optional parameter on comparison curve
+       SmBoolean        *pbIncorrectDir)  // out: optional correspondence-order finding
+      const override
+      {
+        if(&crOtherCurve == m_cpOtherCurve) { ++m_lBoundaryDistanceCalls; }
+        if(m_bFailDistance && (!m_cpOtherCurve || &crOtherCurve == m_cpOtherCurve))
+          {
+            rdMaxFound = SM_UNDEF_DOUBLE;
+            return SM_ERR;
+          }
+        return SmBSplineCurve::CurveMaxDistanceBetween
+          (crInterval,      // in : interval on this curve
+           crOtherCurve,    // in : comparison curve
+           dOtherStart,     // in : corresponding start parameter
+           dOtherEnd,       // in : corresponding end parameter
+           lNumSamples,     // in : minimum sample count; zero for precise measurement
+           pdMaxNeeded,     // in : optional early-exit distance
+           rdMaxFound,      // out: measured maximum distance
+           pdCurveT,        // out: optional parameter on this curve
+           pdOtherT,        // out: optional parameter on comparison curve
+           pbIncorrectDir); // out: optional correspondence-order finding
+      }
+  };
+
+/*******************************************************************//**
+PURPOSE: Preserve loop findings when coincident seam detection cannot finish.
+***********************************************************************/
+static SmStatus my_test_faceprops_seam_failure()
+{
+  MYPRINTF(_T("\n********** Entered: my_test_faceprops_seam_failure (expected seam-query diagnostics)"));
+
+  for(ULONG lGapCase=0; lGapCase<2; ++lGapCase)
+    {
+      SmContext   sContext;
+      SmBrep     *pBrep = NULL;
+      SmFace     *pFace = NULL;
+      SER(sm_MakeUnstitchedSeams(sContext,pBrep,pFace,TRUE));
+      SmObjDelete sCleanup(pBrep);
+      SmHealData  sHealData;
+      SER(sHealData.HealBrep(pBrep,SM_HO_FIX_SPLITEDGE_ATSEAM));
+      AERN_MSG(sHealData.m_sTgtFaceProps.GetSize() == 1,SM_ERR,_T("Expected one torus face before seam detection"));
+      SmFaceProps       *pProps = sHealData.m_sTgtFaceProps[0];
+      SmTArray<SmEdge*>  sPairs;
+      SER(pFace->FindCoincidentSeamEdges(*pProps,sPairs));
+      AERN_MSG(sPairs.GetSize() == 4,SM_ERR,_T("Expected two complete torus seam pairs before the injected failure"));
+      SmBoolean bNewProblems = FALSE;
+      if(lGapCase)
+        {
+          // A later property refresh can fail while earlier edge-pair entries
+          // remain. Keep those entries unresolved and skip their repair.
+          SER(pProps->SetProps(SM_PROPSTAGE_3,pFace,0,SM_HO_ALL));
+          SER(sHealData.Cache_CoinEdges(pBrep,&bNewProblems,SM_HO_CACHE_COIN_EDGES));
+          AERN_MSG(bNewProblems && sHealData.m_sBadEdgeProps_CoinEdges.GetSize() == 4,SM_ERR,_T("Expected two cached seam pairs before testing a later query failure"));
+        }
+      pProps->ReSet(SM_PROPSTAGE_3);
+      SmEdge *pFailedEdge = sPairs[2];
+      AERN_MSG(pFailedEdge->GetCurve()->IsKindOf(SmBSplineCurve_TYPE),SM_ERR,_T("Expected a NURBS seam curve for the failure fixture"));
+      SmSeamDistanceTestCurve *pFailedCurve = new(sContext) SmSeamDistanceTestCurve(*(SmBSplineCurve*)pFailedEdge->GetCurve());
+      pFailedEdge->SetCurve(pFailedCurve,TRUE);
+      pFailedCurve->SetOwner(pFailedEdge);
+      SmExtent1d sOriginalInterval = pFailedEdge->GetInterval();
+      if(lGapCase)
+        { pFailedEdge->SetInterval(SmExtent1d(sOriginalInterval.Evaluate(.01),sOriginalInterval.GetMax())); }
+
+      // Prove that this failure leaves partial output, which must not be
+      // mistaken for a complete seam-candidate cache.
+      SmStatus sQuery = pFace->FindCoincidentSeamEdges(*pProps,sPairs);
+      AERN_MSG(sQuery == SM_ERR && sPairs.GetSize() == 2,SM_ERR,_T("Expected seam detection to fail after collecting one pair"));
+      bNewProblems = FALSE;
+      SER(sHealData.Cache_FaceProps_Stage3(pBrep,&bNewProblems,SM_HO_CACHE_FACEPROPS_3));
+      AERN_MSG(sHealData.m_sTgtFaceProps.GetSize() == 1 && sHealData.m_sNotYetFaceProps.GetSize() == 0,SM_ERR,_T("Seam detection failure must not discard completed loop facts"));
+      AERN_MSG(pProps->HasProps(SM_PROPSTAGE_3,pFace) && pProps->m_sCoincidentSeamStatus == SM_ERR,SM_ERR,_T("Completed loop facts must retain the separate seam-query failure"));
+      AERN_MSG(pProps->m_sLoopProps.GetSize() == 1 && pProps->m_lClosedLoopCnt == 1,SM_ERR,_T("The torus loop facts must remain available after seam detection fails"));
+      AERN_MSG(pProps->m_lBadClosed3d_LoopCnt == lGapCase && pProps->m_lBadClosedPtr_LoopCnt == 0,SM_ERR,_T("Seam detection failure must preserve physical closure findings"));
+      AERN_MSG(bNewProblems && pProps->m_bBadLoopProblems == TRUE && sHealData.m_sBadFaceProps_LoopProblems.GetSize() == 1,SM_ERR,_T("Completed loop findings and seam-query failure must be registered"));
+      AERN_MSG(sHealData.m_sBadFaceProps_Closed3dLoop.GetSize() == lGapCase,SM_ERR,_T("A physical closure discrepancy must remain in its problem list"));
+      AERN_MSG(pProps->m_sCoincidentSeamEdges.GetSize() == 0,SM_ERR,_T("Incomplete seam-query output must discard candidate pairs"));
+      SER(sHealData.Cache_CoinEdges(pBrep,&bNewProblems,SM_HO_CACHE_COIN_EDGES));
+      AERN_MSG(!bNewProblems && sHealData.m_sBadEdgeProps_CoinEdges.GetSize() == 4*lGapCase,SM_ERR,_T("A failed seam query must not add new glue candidates"));
+      SER(sHealData.Fix_CoinEdges(pBrep,SM_HO_FIX_COIN_EDGES));
+      AERN_MSG(pBrep->GetNumEdges() == 4 && sHealData.m_sBadEdgeProps_CoinEdges.GetSize() == 4*lGapCase,SM_ERR,_T("Previously cached pairs must remain unresolved after seam detection fails"));
+      pProps->DumpProblems_Stage3();
+
+      pProps->ReSet(SM_PROPSTAGE_4);
+      AERN_MSG(pProps->m_sCoincidentSeamStatus == SM_ERR && pProps->m_bBadLoopProblems == TRUE,SM_ERR,_T("Resetting containment must retain the seam-query failure"));
+      pProps->ReSet(SM_PROPSTAGE_3);
+      AERN_MSG(!pProps->HasProps(SM_PROPSTAGE_3,pFace) && pProps->m_sCoincidentSeamStatus == SM_SUCCESS,SM_ERR,_T("Resetting loop facts must allow seam detection to be retried"));
+
+      // Restore the query and boundary, then repeat property calculation and
+      // full healing. A previous failure must not suppress a later valid repair.
+      pFailedCurve->m_bFailDistance = FALSE;
+      pFailedEdge->SetInterval(sOriginalInterval);
+      SER(pProps->SetProps(SM_PROPSTAGE_3,pFace,0,SM_HO_ALL));
+      AERN_MSG(pProps->m_sCoincidentSeamStatus == SM_SUCCESS && pProps->m_sCoincidentSeamEdges.GetSize() == 4,SM_ERR,_T("Successful recomputation must replace the failed seam result"));
+      SER(pBrep->HealBrep(SM_HO_ALL));
+      AERN_MSG(pBrep->GetNumFaces() == 1 && pBrep->GetNumEdges() == 2,SM_ERR,_T("The torus must heal after seam measurement recovers"));
+      AERN_MSG(pBrep->AssertValid(NULL,SM_LEVEL_2,SM_WALK),SM_ERR,_T("The recovered torus must remain valid"));
+    }
+  return SM_SUCCESS;
+}
+
+/*******************************************************************//**
+PURPOSE: Consume cached seam pairs and continue after a pair measurement fails.
+***********************************************************************/
+static SmStatus my_test_seam_cache_best_effort()
+{
+  MYPRINTF(_T("\n********** Entered: my_test_seam_cache_best_effort (expected measurement diagnostics)"));
+  for(ULONG lFailure=0; lFailure<2; ++lFailure)
+    {
+      SmContext sContext;
+      SmBrep   *pBrep = NULL;
+      SmFace   *pFace = NULL;
+      SER(sm_MakeUnstitchedSeams(sContext,pBrep,pFace,TRUE));
+      SmObjDelete sCleanup(pBrep);
+      SmHealData  sHealer;
+      SER(sHealer.HealBrep(pBrep,SM_HO_CACHE_COIN_EDGES));
+      AERN_MSG(sHealer.m_sBadEdgeProps_CoinEdges.GetSize() == 4,SM_ERR,_T("Expected two torus seam pairs before repair"));
+      SmEdge *pFirstEdge  = sHealer.m_sBadEdgeProps_CoinEdges[0]->m_pEdge;
+      SmEdge *pSecondEdge = sHealer.m_sBadEdgeProps_CoinEdges[1]->m_pEdge;
+      AERN_MSG(pFirstEdge->GetCurve()->IsKindOf(SmBSplineCurve_TYPE),SM_ERR,_T("Expected a NURBS boundary curve for measurement instrumentation"));
+      SmSeamDistanceTestCurve *pCurve = new(sContext) SmSeamDistanceTestCurve(*(SmBSplineCurve*)pFirstEdge->GetCurve());
+      pCurve->m_cpOtherCurve = pSecondEdge->GetCurve();
+      pCurve->m_bFailDistance = lFailure != 0;
+      // Identical geometry preserves the cached finding. Only the measurement
+      // implementation changes, to count queries or inject a local failure.
+      pFirstEdge->SetCurve(pCurve,TRUE);
+      pCurve->SetOwner(pFirstEdge);
+
+      SER(sHealer.Fix_CoinEdges(pBrep,SM_HO_FIX_COIN_EDGES));
+      AERN_MSG(pBrep->GetNumFaces() == 1 && pBrep->GetNumEdges() == 2+lFailure,SM_ERR,_T("An unsuccessful pair measurement must not prevent gluing the other torus seam"));
+      if(!lFailure)
+        {
+          // One measurement supplies GlueEdgesGeneral's gap. Repeating the
+          // full seam query would measure this same pair again before gluing.
+          AERN_MSG(pCurve->m_lBoundaryDistanceCalls == 1,SM_ERR,_T("Seam repair must consume the cached candidates without repeating their geometric classification"));
+        }
+      else
+        {
+          AERN_MSG(pFirstEdge->IsLamina() && pSecondEdge->IsLamina(),SM_ERR,_T("The failed pair must remain unglued"));
+          AERN_MSG(sHealer.m_sBadEdgeProps_CoinEdges.Dump(SM_HO_FIX_COIN_EDGES) == 1,SM_ERR,_T("The failed pair must remain an unresolved coincidence"));
+          // Successful target refresh permits the other repair to complete,
+          // even if recomputing this face's seam query still fails locally.
+          AERN_MSG(sHealer.m_sTgtFaceProps.GetSize() == 1 && sHealer.m_sTgtFaceProps[0]->m_sCoincidentSeamStatus != SM_SUCCESS,SM_ERR,_T("Refresh must retain the local seam-query failure while keeping completed loop properties"));
+          pCurve->m_bFailDistance = FALSE;
+        }
+      SER(sHealer.HealBrep(pBrep,SM_HO_ALL));
+      AERN_MSG(pBrep->GetNumFaces() == 1 && pBrep->GetNumEdges() == 2,SM_ERR,_T("Both torus seams must heal when measurements succeed"));
+      AERN_MSG(pBrep->AssertValid(NULL,SM_LEVEL_2,SM_WALK),SM_ERR,_T("The repaired torus must remain valid"));
+    }
+  return SM_SUCCESS;
+}
+
 /*******************************************************************//**
 PURPOSE: Copy face properties with nonempty U/V seam-touch lists safely.
 ***********************************************************************/
@@ -1580,8 +2286,15 @@ SmStatus my_test_healing()
   PT_RUN(sResult,my_test_faceprops_reset());
   PT_RUN(sResult,my_test_faceprops_copy_seam_touches());
   PT_RUN(sResult,my_test_faceprops_failure_isolation());
+  PT_RUN(sResult,my_test_faceprops_seam_failure());
+  PT_RUN(sResult,my_test_seam_cache_best_effort());
 
   // Seam completion, degenerate boundaries, and stability through another pass.
+  PT_RUN(sResult,my_test_seam_coverage_tolerance());
+  PT_RUN(sResult,my_test_classification_driven_seam_glue());
+  PT_RUN(sResult,my_test_early_seam_deferral_stages());
+  PT_RUN(sResult,my_test_early_seam_sliver_controls());
+  PT_RUN(sResult,my_test_rejected_seam_pair_cache());
   PT_RUN(sResult, my_test_missing_seams_from_loop_orientation());
   PT_RUN(sResult, my_test_torus_seams_with_vertex_loops());
   PT_RUN(sResult, my_test_missing_torus_seam_at_coincidence());

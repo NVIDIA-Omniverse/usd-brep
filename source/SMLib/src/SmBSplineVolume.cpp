@@ -3551,7 +3551,7 @@ void SmBSplineVolume::Dump
   TCHAR sBuff[SM_TBLOCK_SIZE], sBuffForFile[SM_TBLOCK_SIZE], sIndent[32] = {};
 
   // build prefix
-  for(i=0;i<lIndentCnt;i++) 
+  for(i=0;i<lIndentCnt && i+1<std::size(sIndent);i++) 
     { SM_STRCAT(sIndent, _T(" ")) ; }
   
   // header

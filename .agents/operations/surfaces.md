@@ -4,11 +4,11 @@
 # Surface Creation and Operations
 
 **Source:** `source/SM_API/inc/SmApiSurfaces.h`, `source/SM_API/inc/SmApiTrimmedSurfaces.h`
-**Python:** `_omni_solid.create_surface_from_points`, `create_surface_from_corner_points`, `create_surface_from_ordered_points`, `create_surface_from_random_points`, `create_ruled_surface`, `create_surface_revolution`, `create_offset_surface`, `create_extrude_surface`, `create_sweep_surface`, `create_skin_surface`, `create_planar_faces`
+**Python:** [`_omni_solid`](../docs/OVERVIEW.md#what-it-is)`.create_surface_from_points`, `create_surface_from_corner_points`, `create_surface_from_ordered_points`, `create_surface_from_random_points`, `create_ruled_surface`, `create_surface_revolution`, `create_offset_surface`, `create_extrude_surface`, `create_sweep_surface`, `create_skin_surface`, `create_planar_faces`
 
 ## Overview
 
-Surfaces are standalone NURBS surface objects, distinct from faces within a BRep. They are used as building blocks — you can create surfaces from control points, curves, or other surfaces, then combine them into BReps via trimming and stitching operations.
+Surfaces are standalone [NURBS](../docs/OVERVIEW.md#nurbs-geometry) surface objects, distinct from faces within a [BRep](../docs/OVERVIEW.md#brep-boundary-representation). They are used as building blocks — you can create surfaces from control points, curves, or other surfaces, then combine them into BReps via trimming and stitching operations.
 
 Surfaces have a (u, v) parameter space. Points on the surface are evaluated by providing (u, v) coordinates. Each surface has well-defined partial derivatives, normals, and curvature.
 
@@ -30,6 +30,8 @@ Create a B-spline surface from a grid of control points.
 - Points are in row-major order: the first `cols` points are row 0, next `cols` are row 1, etc.
 
 ```python
+import usd_brep as sm
+
 pts = [
     (0, 0, 0),  (5, 0, 0),  (10, 0, 0),  (15, 0, 0),
     (0, 5, 1),  (5, 5, 3),  (10, 5, 3),  (15, 5, 1),
@@ -53,6 +55,8 @@ Create a surface that linearly interpolates between two curves.
 - Useful for creating connecting surfaces between two profiles.
 
 ```python
+import usd_brep as sm
+
 arc1 = sm.create_arc((0, 0, 0), 5.0, 0, 180)
 arc2 = sm.create_arc((0, 0, 10), 8.0, 0, 180)
 srf = sm.create_ruled_surface(arc1, arc2)
@@ -76,6 +80,8 @@ Create a surface of revolution by rotating a curve around an axis.
 - Only the first surface of the revolved result is returned. The revolve splits the curve at interior tangent discontinuities (kinks) and revolves each piece separately, so for a kinked curve use `rotational_sweep`.
 
 ```python
+import usd_brep as sm
+
 arc = sm.create_arc((5, 0, 0), 2.0, 0, 180)
 srf = sm.create_surface_revolution(arc, origin=(0, 0, 0), axis=(0, 0, 1), angle_deg=360)
 ```
@@ -95,6 +101,8 @@ Create a surface offset from an existing surface by a distance.
 - An offset that collapses the surface (a sphere's radius, a torus's minor radius, or both cone radii shrinking to zero) produces no surface and raises `RuntimeError`.
 
 ```python
+import usd_brep as sm
+
 srf = sm.create_surface_from_points(pts, 4, 4)
 offset_srf = sm.create_offset_surface(srf, distance=1.0)
 ```
@@ -111,12 +119,15 @@ Build a `Brep` made of planar faces from one or more closed planar curve loops.
 **Design notes:**
 - The plane of the result is inferred from the input curves; do not pass a plane normal.
 - The input curves are consumed on success (the new faces use them); do not reuse them afterwards. On failure, the curves remain owned by the caller.
+- A curve that belongs to a Brep (`Edge.curve()`) is copied, not consumed.
 - Multiple closed loops on the same plane produce one face per loop (or with-holes faces if loops nest), all packed into a single `Brep`.
 - Returns a sheet body (open shell), not a manifold solid. Use `linear_sweep` or stitching to extrude/close into a solid.
 - Endpoint matching uses the new Brep's default tolerance; it cannot be set.
 - Wraps `SmApiCreatePlanarFaces` from `SmApiTrimmedSurfaces.h`. Lives with the surface creators rather than the trimming ops because it is a creation primitive — it constructs a Brep from scratch given curve loops.
 
 ```python
+import usd_brep as sm
+
 loop = [
     sm.create_line_segment((0, 0, 0), (10, 0, 0)),
     sm.create_line_segment((10, 0, 0), (10, 10, 0)),

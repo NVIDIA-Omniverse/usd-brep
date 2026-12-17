@@ -77,6 +77,21 @@ class TestSchemaRegistrationOrder(unittest.TestCase):
             )
         self.assertIn("known: True", stdout)
 
+    def test_api_schemas_apply_only_to_brep_array(self):
+        # apiSchemaCanOnlyApplyTo used to name OmniSolidBrepArray, the C++ type name, so CanApplyAPI raised.
+        stdout = run(
+            """
+            import usd_brep
+            from pxr import Usd
+            stage = Usd.Stage.CreateInMemory()
+            nurb = Usd.SchemaRegistry.GetTypeFromSchemaTypeName("BrepSurfaceNurbAPI")
+            for type_name in ("BrepArray", "Xform"):
+                print(type_name, bool(stage.DefinePrim("/" + type_name, type_name).CanApplyAPI(nurb)))
+            """
+        )
+        self.assertIn("BrepArray True", stdout)
+        self.assertIn("Xform False", stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,6 +15,8 @@
 #include <SmSurfTypes.h>
 #include <SmCoreTypes.h>
 
+PT_EXPORT SmStatus my_test_analytic_surface_mirrors();
+PT_EXPORT SmStatus sm_TestAnalyticSurfaceMirror(ULONG lShape, ULONG lFlags);
 PT_EXPORT SmStatus my_test_analytic_surfaces(void);
 PT_EXPORT SmStatus my_test_bsplinesurface(void);
 PT_EXPORT SmStatus my_test_csi_analy(void);

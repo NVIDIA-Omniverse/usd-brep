@@ -6,8 +6,20 @@ REM Run validate_usd.py with repo Python and paths. Use from repo root:
 REM   tools\brep_usdschema_validator_cli\validate_usd.bat path\to\file.usda
 
 set "SCRIPT_DIR=%~dp0"
-set "REPO_ROOT=%SCRIPT_DIR%..\.."
-pushd "%REPO_ROOT%" && set "REPO_ROOT=%CD%" && popd
+
+REM Release package: use its OpenUSD and schema, and %PYTHON% (else python), since it ships no Python.
+REM for/%%~f resolves the roots; %CD% after pushd on one line is read before the pushd runs.
+for %%I in ("%SCRIPT_DIR%..") do set "PACKAGE_ROOT=%%~fI"
+if not exist "%PACKAGE_ROOT%\usdpy\" goto repo_layout
+set "PYTHONPATH=%PACKAGE_ROOT%\usdpy;%PYTHONPATH%"
+set "PATH=%PACKAGE_ROOT%\lib;%PACKAGE_ROOT%\extraLibs;%PATH%"
+if not defined OMNISOLID_PLUGIN_PATH set "OMNISOLID_PLUGIN_PATH=%PACKAGE_ROOT%\omniSolid\resources"
+if not defined PYTHON set "PYTHON=python"
+"%PYTHON%" "%SCRIPT_DIR%validate_usd.py" %*
+exit /b %errorlevel%
+
+:repo_layout
+for %%I in ("%SCRIPT_DIR%..\..") do set "REPO_ROOT=%%~fI"
 
 set "PYTHONPATH=%REPO_ROOT%\tools;%PYTHONPATH%"
 
@@ -28,7 +40,7 @@ if not defined OMNISOLID_PLUGIN_PATH (
 REM USD/pxr: must use usd/release/lib/python (pxr lives there) and put USD bin/lib on PATH for DLLs
 if exist "%REPO_ROOT%\_build\target-deps\usd\release\lib\python" (
     set "PYTHONPATH=%REPO_ROOT%\_build\target-deps\usd\release\lib\python;%PYTHONPATH%"
-    set "PATH=%REPO_ROOT%\_build\target-deps\usd\release\bin;%REPO_ROOT%\_build\target-deps\usd\release\lib;%PATH%"
+    set "PATH=%REPO_ROOT%\_build\target-deps\usd\release\bin;%REPO_ROOT%\_build\target-deps\usd\release\lib;%REPO_ROOT%\_build\target-deps\onetbb\release\bin;%REPO_ROOT%\_build\target-deps\materialx\release\bin;%PATH%"
 )
 
 REM Use target-deps Python (matches USD/omni build); fall back to packman Python

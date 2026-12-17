@@ -736,20 +736,24 @@ void bind_types(py::module_& m)
            "the face's outer loop, not the natural surface domain.")
         .def("edges", [](SmFace& self) {
             SmTArray<SmEdge*> arr;
-            self.GetEdges(arr);
+            CHECK_STATUS(SmApiFaceGetEdges(&self, arr));
             std::vector<SmEdge*> v;
             for (ULONG i = 0; i < arr.GetSize(); i++) v.push_back(arr[i]);
             return v;
         }, py::return_value_policy::reference,
-           "Every edge bounding this face, across all loops.")
+           "Every edge bounding this face, across all loops.\n"
+           "\n"
+           "Wraps: SmApiFaceGetEdges")
         .def("vertices", [](SmFace& self) {
             SmTArray<SmVertex*> arr;
-            self.GetVertices(arr);
+            CHECK_STATUS(SmApiFaceGetVertices(&self, arr));
             std::vector<SmVertex*> v;
             for (ULONG i = 0; i < arr.GetSize(); i++) v.push_back(arr[i]);
             return v;
         }, py::return_value_policy::reference,
-           "Every vertex on this face's boundary, across all loops.")
+           "Every vertex on this face's boundary, across all loops.\n"
+           "\n"
+           "Wraps: SmApiFaceGetVertices")
         .def("outer_loop_edges", [](SmFace& self) {
             SmTArray<SmEdge*> arr;
             self.GetOuterLoopEdges(arr);
@@ -908,9 +912,10 @@ void bind_types(py::module_& m)
         .def("closest_point", [](SmFace& self, py::tuple point) {
             SmPoint3d p = to_point(point);
             SmPoint3d closest;
+            SmPoint2d uv;
             double dist = 0;
-            CHECK_STATUS(SmApiFaceClosestPoint(&self, p, closest, dist));
-            return py::make_tuple(point_to_tuple(closest), dist);
+            CHECK_STATUS(SmApiFaceClosestPoint(&self, p, closest, uv, dist));
+            return py::make_tuple(point_to_tuple(closest), py::make_tuple(uv.x, uv.y), dist);
         }, py::arg("point"),
            "Pure: returns tuple; inputs unchanged.\n"
            "\n"
@@ -920,11 +925,13 @@ void bind_types(py::module_& m)
            "    point: Query point as ``(x, y, z)``.\n"
            "\n"
            "Returns:\n"
-           "    tuple[tuple, float]: ``(closest_point, distance)`` where\n"
-           "    ``closest_point`` is ``(x, y, z)`` and always lies within\n"
-           "    this face's trim boundary (never on a hole or off the\n"
-           "    outer loop), unlike a plain closest point on the\n"
-           "    underlying (untrimmed) ``surface()``.\n"
+           "    tuple[tuple, tuple, float]: ``(closest_point, (u, v),\n"
+           "    distance)`` where ``closest_point`` is ``(x, y, z)`` and always\n"
+           "    lies within this face's trim boundary (never on a hole or off\n"
+           "    the outer loop), unlike a plain closest point on the\n"
+           "    underlying (untrimmed) ``surface()``. ``surface().evaluate(u,\n"
+           "    v)`` gives ``closest_point``, to within the Brep's tolerance\n"
+           "    when it is on the boundary.\n"
            "\n"
            "Wraps: SmApiFaceClosestPoint")
         .def("centroid", [](SmFace& self, double relative_accuracy) {
@@ -978,11 +985,13 @@ void bind_types(py::module_& m)
              "Vertex at the high-parameter end of this edge.")
         .def("vertices", [](SmEdge& self) {
             SmVertex *vs = nullptr, *ve = nullptr;
-            self.GetVertices(vs, ve);
+            CHECK_STATUS(SmApiEdgeGetVertices(&self, vs, ve));
             return py::make_tuple(vs, ve);
         }, py::return_value_policy::reference,
            "``(start_vertex, end_vertex)`` as a 2-tuple. Equivalent to "
-           "``(edge.start_vertex(), edge.end_vertex())`` but in one call.")
+           "``(edge.start_vertex(), edge.end_vertex())`` but in one call.\n"
+           "\n"
+           "Wraps: SmApiEdgeGetVertices")
         .def("other_vertex", &SmEdge::GetOtherVertex, py::return_value_policy::reference,
              py::arg("vertex"),
              "Whichever endpoint of this edge is *not* ``vertex``. Useful "
@@ -990,14 +999,54 @@ void bind_types(py::module_& m)
              "Returns ``None`` if ``vertex`` is not an endpoint of this edge.")
         .def("faces", [](SmEdge& self) {
             SmTArray<SmFace*> arr;
-            self.GetFaces(arr);
+            CHECK_STATUS(SmApiEdgeGetFaces(&self, arr));
             std::vector<SmFace*> v;
             for (ULONG i = 0; i < arr.GetSize(); i++) v.push_back(arr[i]);
             return v;
         }, py::return_value_policy::reference,
            "All faces sharing this edge. For a manifold edge in a closed "
            "solid this is exactly two faces; lamina edges have one, "
-           "non-manifold edges have three or more.")
+           "non-manifold edges have three or more.\n"
+           "\n"
+           "Wraps: SmApiEdgeGetFaces")
+        .def("loop_edges", [](SmEdge& self, SmFace* face) {
+            SmTArray<SmEdge*> arr;
+            CHECK_STATUS(SmApiEdgeGetLoopEdges(&self, face, arr));
+            std::vector<SmEdge*> v;
+            for (ULONG i = 0; i < arr.GetSize(); i++) v.push_back(arr[i]);
+            return v;
+        }, py::return_value_policy::reference, py::arg("face"),
+           "Pure: returns list; inputs unchanged.\n"
+           "\n"
+           "The edges of the loop of ``face`` that contains this edge, this\n"
+           "edge included. Raises if this edge does not bound ``face``.\n"
+           "\n"
+           "Wraps: SmApiEdgeGetLoopEdges")
+        .def("tangent_edge_string", [](SmEdge& self, double angle_tol_deg) {
+            SmTArray<SmEdge*> edges;
+            SmTArray<SmOrientType> orientations;
+            CHECK_STATUS(SmApiEdgeGetTangentEdgeString(&self, angle_tol_deg, edges, orientations));
+            py::list result;
+            for (ULONG i = 0; i < edges.GetSize(); i++)
+                result.append(py::make_tuple(py::cast(edges[i], py::return_value_policy::reference),
+                                             orientations[i] == SM_OT_SAME));
+            return result;
+        }, py::arg("angle_tol_deg"),
+           "Pure: returns list; inputs unchanged.\n"
+           "\n"
+           "The string of edges tangent-continuous with this edge.\n"
+           "\n"
+           "Args:\n"
+           "    angle_tol_deg: Largest angle, in degrees, between tangents of\n"
+           "        edges that count as tangent-continuous.\n"
+           "\n"
+           "Returns:\n"
+           "    list[tuple[Edge, bool]]: ``(edge, forward)`` in order along this\n"
+           "    edge's curve, this edge included with ``forward`` True.\n"
+           "    ``forward`` is False for an edge whose curve runs against the\n"
+           "    string. A closed edge returns only itself.\n"
+           "\n"
+           "Wraps: SmApiEdgeGetTangentEdgeString")
         .def("point_at", [](SmEdge& self, double t) {
             // SmApiEvaluateCurve writes through caller-provided storage:
             // pass non-null pointers to opt in to point/d1/d2.
@@ -1108,21 +1157,25 @@ void bind_types(py::module_& m)
         // -- Topology accessors -------------------------------------------
         .def("edges", [](SmVertex& self) {
             SmTArray<SmEdge*> arr;
-            self.GetEdges(arr);
+            CHECK_STATUS(SmApiVertexGetEdges(&self, arr));
             std::vector<SmEdge*> v;
             for (ULONG i = 0; i < arr.GetSize(); i++) v.push_back(arr[i]);
             return v;
         }, py::return_value_policy::reference,
            "All edges incident on this vertex. Empty for an isolated "
-           "shell vertex.")
+           "shell vertex.\n"
+           "\n"
+           "Wraps: SmApiVertexGetEdges")
         .def("faces", [](SmVertex& self) {
             SmTArray<SmFace*> arr;
-            self.GetFaces(arr);
+            CHECK_STATUS(SmApiVertexGetFaces(&self, arr));
             std::vector<SmFace*> v;
             for (ULONG i = 0; i < arr.GetSize(); i++) v.push_back(arr[i]);
             return v;
         }, py::return_value_policy::reference,
-           "All faces incident on this vertex (via its edges).")
+           "All faces incident on this vertex (via its edges).\n"
+           "\n"
+           "Wraps: SmApiVertexGetFaces")
         .def("brep", &SmVertex::GetBrep, py::return_value_policy::reference,
              "Parent Brep that owns this vertex.")
         .def("__repr__", [](SmVertex& self) {

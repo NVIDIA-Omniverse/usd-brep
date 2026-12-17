@@ -498,6 +498,51 @@ SmStatus SmSurfOfExtrusion::Copy
 } // end SmSurfOfExtrusion::Copy
 
 /*******************************************************************//**
+PURPOSE: Mirror a SurfOfExtrusion without changing its concrete type or NURBS parameters.
+
+NOTES: Reflect the generator and extrusion vector at unchanged parameters. A cached
+    generator-plane normal reverses sign relative to an ordinary reflected vector.
+***********************************************************************/
+SmStatus SmSurfOfExtrusion::CreateMirrorSurface
+  (const SmContext        & crContext,       // in : context for the new surface
+   const SmAxis2Placement & crMirrorPlane,   // in : mirror plane
+   SmSurface             *& rpMirrorSurface) // out: new surface, same type as this
+  const
+{
+  rpMirrorSurface = NULL;
+  SmSurface *pCopy = NULL;
+  SER(Copy(crContext, pCopy));
+  NER(pCopy);
+  SmObjDelete        sCleanup(pCopy);
+  SmSurfOfExtrusion *pMirror = (SmSurfOfExtrusion *)pCopy;
+  SER(pMirror->MirrorNurb(crMirrorPlane));
+  NER(m_pGenCurve);
+  SmCurve *pGenerator = NULL;
+  SER(m_pGenCurve->CreateMirrorCurve(crContext, crMirrorPlane, pGenerator));
+  NER(pGenerator);
+  SmObjDelete sGeneratorCleanup(pGenerator);
+  AERN_MSG(pGenerator->IsKindOf(SmBSplineCurve_TYPE), SM_ERR,
+           _T("Mirrored extrusion generator must remain a B-spline curve"));
+  delete pMirror->m_pGenCurve;
+  pMirror->m_pGenCurve = (SmBSplineCurve *)pGenerator;
+  pGenerator->SetOwner(pMirror);
+  sGeneratorCleanup.Clear();
+
+  SmPoint3d sVector;
+  crMirrorPlane.MirrorPoint(m_vOrigin, pMirror->m_vOrigin);
+  crMirrorPlane.MirrorVector(m_vExtrusionVec, sVector);
+  pMirror->m_vExtrusionVec = SmVector3d(sVector.x, sVector.y, sVector.z);
+  crMirrorPlane.MirrorPoint(m_vCurvePoint, pMirror->m_vCurvePoint);
+  crMirrorPlane.MirrorVector(m_vCurveVec, sVector);
+  pMirror->m_vCurveVec = SmVector3d(sVector.x, sVector.y, sVector.z);
+  if (m_eOrientation != SM_CO_LINEAR && m_eOrientation != SM_CO_NOT_PLANAR)
+    { pMirror->m_vCurveVec = -pMirror->m_vCurveVec; }
+  sCleanup.Clear();
+  rpMirrorSurface = pMirror;
+  return SM_SUCCESS;
+} // end SmSurfOfExtrusion::CreateMirrorSurface
+
+/*******************************************************************//**
 PURPOSE: Reparameterize the NURB domain of a B-Spline Surface
 
 NOTES: This method is only available for users with NLib

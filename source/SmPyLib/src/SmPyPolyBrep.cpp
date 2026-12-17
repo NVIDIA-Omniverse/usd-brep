@@ -59,6 +59,8 @@ struct MeshArrays
     std::vector<float> normals;
     std::vector<int32_t> faces;
     std::vector<float> faceNormals;
+    std::vector<int32_t> faceIds;
+    std::vector<double> uvs;
 };
 
 SmVector3d unit_normal(const SmVector3d& normal, const SmVector3d& fallback)
@@ -72,20 +74,31 @@ SmVector3d unit_normal(const SmVector3d& normal, const SmVector3d& fallback)
 SmVector3d vertex_normal(SmPolyVertex* vertex, SmFace* original)
 {
     const auto& normals = vertex->GetNormalsRef();
-    const auto& faces = vertex->GetFacesRef();
-    SmVector3d average(0, 0, 0);
-    for (ULONG i = 0; i < normals.GetSize(); ++i)
-        average += normals[i];
-    average = unit_normal(average, SmVector3d(0, 0, 1));
+    const ULONG nNormals = normals.GetSize();
     // Source-face pointers are labels only; the source Brep may be gone.
     if (original)
-        for (ULONG i = 0; i < faces.GetSize() && i < normals.GetSize(); ++i)
+    {
+        const auto& faces = vertex->GetFacesRef();
+        const ULONG nMatch = (faces.GetSize() < nNormals) ? faces.GetSize() : nNormals;
+        for (ULONG i = 0; i < nMatch; ++i)
+        {
             if (faces[i] == static_cast<SmTopology*>(original))
-                return unit_normal(normals[i], average);
-    return average;
+            {
+                const SmVector3d& n = normals[i];
+                const double length = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+                if (std::isfinite(length) && length > 1e-30)
+                    return n / length;
+                break;
+            }
+        }
+    }
+    SmVector3d average(0, 0, 0);
+    for (ULONG i = 0; i < nNormals; ++i)
+        average += normals[i];
+    return unit_normal(average, SmVector3d(0, 0, 1));
 }
 
-MeshArrays extract_mesh_arrays(SmPolyBrep& self, bool faceVaryingNormals)
+MeshArrays extract_mesh_arrays(SmPolyBrep& self, bool faceVaryingNormals, bool includeFaceIds, bool includeUvs)
 {
     MeshArrays data;
 
@@ -96,18 +109,47 @@ MeshArrays extract_mesh_arrays(SmPolyBrep& self, bool faceVaryingNormals)
 
     const ULONG nVerts = polyVerts.GetSize();
     const ULONG nFaces = polyFaces.GetSize();
+    if (nVerts > static_cast<ULONG>(std::numeric_limits<int32_t>::max()))
+        throw std::overflow_error("PolyBrep has too many vertices for int32 mesh indices");
+
     data.points.reserve(static_cast<size_t>(nVerts) * 3);
-    data.normals.reserve(static_cast<size_t>(nVerts) * 3);
+    data.normals.reserve(faceVaryingNormals ? static_cast<size_t>(nFaces) * 9 : static_cast<size_t>(nVerts) * 3);
     data.faces.reserve(static_cast<size_t>(nFaces) * 4);
     data.faceNormals.reserve(static_cast<size_t>(nFaces) * 3);
+    if (includeFaceIds)
+        data.faceIds.reserve(static_cast<size_t>(nFaces));
+    if (includeUvs)
+        data.uvs.reserve(static_cast<size_t>(nFaces) * 6);
 
-    std::unordered_map<SmPolyVertex*, ULONG> vertIdx;
-    vertIdx.reserve(nVerts);
+    // Source-face pointers are opaque labels only; the source Brep may be gone.
+    std::unordered_map<const SmFace*, int32_t> origFaceIdx;
+    if (includeFaceIds)
+    {
+        const auto& origFaces = self.GetOriginalFaces();
+        const ULONG nOrig = origFaces.GetSize();
+        if (nOrig > static_cast<ULONG>(std::numeric_limits<int32_t>::max()))
+            throw std::overflow_error("PolyBrep source face count overflows int32");
+        origFaceIdx.reserve(nOrig);
+        for (ULONG i = 0; i < nOrig; ++i)
+            origFaceIdx.emplace(origFaces[i], static_cast<int32_t>(i));
+    }
+    const SmFace* lastFace = nullptr;
+    int32_t lastFaceId = -1;
+
+    struct VertexIndexGuard
+    {
+        SmTArray<SmPolyVertex*>& verts;
+        ~VertexIndexGuard()
+        {
+            for (ULONG i = 0; i < verts.GetSize(); ++i)
+                verts[i]->UnInitIndexValue();
+        }
+    } vertIndexGuard{ polyVerts };
 
     for (ULONG i = 0; i < nVerts; ++i)
     {
         SmPolyVertex* pv = polyVerts[i];
-        vertIdx[pv] = i;
+        pv->SetIndexValue(i);
 
         const SmPoint3d& pt = pv->GetPoint();
         data.points.push_back(static_cast<float>(pt.x));
@@ -117,10 +159,17 @@ MeshArrays extract_mesh_arrays(SmPolyBrep& self, bool faceVaryingNormals)
         if (!faceVaryingNormals)
         {
             const SmVector3d normal = vertex_normal(pv, nullptr);
-            data.normals.insert(data.normals.end(), {
-                static_cast<float>(normal.x), static_cast<float>(normal.y), static_cast<float>(normal.z)});
+            data.normals.push_back(static_cast<float>(normal.x));
+            data.normals.push_back(static_cast<float>(normal.y));
+            data.normals.push_back(static_cast<float>(normal.z));
         }
     }
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    std::vector<SmPolyEdge*> edges;
+    std::vector<int32_t> faceVerts;
+    edges.reserve(8);
+    faceVerts.reserve(8);
 
     for (ULONG i = 0; i < nFaces; ++i)
     {
@@ -131,51 +180,86 @@ MeshArrays extract_mesh_arrays(SmPolyBrep& self, bool faceVaryingNormals)
             continue;
         }
 
-        SmTArray<SmPolyEdge*> edges;
-        pLoop->GetPolyEdges(edges);
-        const ULONG nEdges = edges.GetSize();
-        if (nEdges == 0)
+        SmPolyEdge* pFirstEdge = pLoop->GetFirstPolyEdge();
+        const ULONG maxEdges = pLoop->GetSize();
+        if (!pFirstEdge || maxEdges == 0)
         {
             continue;
         }
-        if (nEdges > static_cast<ULONG>(std::numeric_limits<int32_t>::max()))
-        {
-            throw std::overflow_error("PolyBrep face has too many vertices for an int32 mesh stream");
-        }
 
-        std::vector<int32_t> faceVerts;
-        faceVerts.reserve(nEdges);
+        edges.clear();
+        faceVerts.clear();
         bool badFace = false;
-        for (ULONG j = 0; j < nEdges; ++j)
+        SmPolyEdge* pEdge = pFirstEdge;
+        do
         {
-            SmPolyVertex* pv = edges[j]->GetStartPolyVertex();
-            const auto it = vertIdx.find(pv);
-            if (it == vertIdx.end())
+            if (edges.size() >= maxEdges)
             {
                 badFace = true;
                 break;
             }
-            if (it->second > static_cast<ULONG>(std::numeric_limits<int32_t>::max()))
+            SmPolyVertex* pv = pEdge->GetStartPolyVertex();
+            const ULONG vidx = (pv && pv->IsIndexValueInit()) ? pv->GetIndexValue() : nVerts;
+            if (vidx >= nVerts || polyVerts[vidx] != pv)
             {
-                throw std::overflow_error("PolyBrep has too many vertices for int32 mesh indices");
+                badFace = true;
+                break;
             }
-            faceVerts.push_back(static_cast<int32_t>(it->second));
-        }
+            edges.push_back(pEdge);
+            faceVerts.push_back(static_cast<int32_t>(vidx));
+            pEdge = static_cast<SmPolyEdge*>(pEdge->GetNext());
+        } while (pEdge && pEdge != pFirstEdge);
         if (badFace)
         {
             continue;
         }
+        if (edges.size() > static_cast<size_t>(std::numeric_limits<int32_t>::max()))
+        {
+            throw std::overflow_error("PolyBrep face has too many vertices for an int32 mesh stream");
+        }
 
-        data.faces.push_back(static_cast<int32_t>(nEdges));
+        data.faces.push_back(static_cast<int32_t>(edges.size()));
         data.faces.insert(data.faces.end(), faceVerts.begin(), faceVerts.end());
 
         if (faceVaryingNormals)
         {
-            for (ULONG j = 0; j < nEdges; ++j)
+            SmFace* origFace = pf->GetOriginalFace();
+            for (SmPolyEdge* e : edges)
             {
-                const SmVector3d normal = vertex_normal(edges[j]->GetStartPolyVertex(), pf->GetOriginalFace());
-                data.normals.insert(data.normals.end(), {
-                    static_cast<float>(normal.x), static_cast<float>(normal.y), static_cast<float>(normal.z)});
+                const SmVector3d normal = vertex_normal(e->GetStartPolyVertex(), origFace);
+                data.normals.push_back(static_cast<float>(normal.x));
+                data.normals.push_back(static_cast<float>(normal.y));
+                data.normals.push_back(static_cast<float>(normal.z));
+            }
+        }
+
+        if (includeFaceIds)
+        {
+            const SmFace* origFace = pf->GetOriginalFace();
+            if (origFace != lastFace)
+            {
+                lastFace = origFace;
+                const auto it = origFace ? origFaceIdx.find(origFace) : origFaceIdx.end();
+                lastFaceId = (it != origFaceIdx.end()) ? it->second : -1;
+            }
+            data.faceIds.push_back(lastFaceId);
+        }
+
+        if (includeUvs)
+        {
+            for (SmPolyEdge* e : edges)
+            {
+                const SmPolyVertAuxData* aux = e->GetAuxData();
+                double u = nan;
+                double v = nan;
+                if (aux && aux->m_vUV.x != SM_UNDEF_DOUBLE && aux->m_vUV.y != SM_UNDEF_DOUBLE &&
+                    std::isfinite(aux->m_vUV.x) && std::isfinite(aux->m_vUV.y))
+                {
+                    u = aux->m_vUV.x;
+                    v = aux->m_vUV.y;
+                }
+                data.uvs.push_back(u);
+                data.uvs.push_back(v);
             }
         }
 
@@ -188,9 +272,9 @@ MeshArrays extract_mesh_arrays(SmPolyBrep& self, bool faceVaryingNormals)
     return data;
 }
 
-py::dict polybrep_to_mesh_list_arrays(SmPolyBrep& self, bool faceVaryingNormals)
+py::dict polybrep_to_mesh_list_arrays(SmPolyBrep& self, bool faceVaryingNormals, bool includeFaceIds, bool includeUvs)
 {
-    const MeshArrays data = extract_mesh_arrays(self, faceVaryingNormals);
+    const MeshArrays data = extract_mesh_arrays(self, faceVaryingNormals, includeFaceIds, includeUvs);
 
     py::list pyPoints;
     py::list pyNormals;
@@ -226,14 +310,28 @@ py::dict polybrep_to_mesh_list_arrays(SmPolyBrep& self, bool faceVaryingNormals)
     out["normals"] = pyNormals;
     out["faces"] = pyFaces;
     out["face_normals"] = pyFaceNormals;
+    if (includeFaceIds)
+    {
+        py::list pyFaceIds;
+        for (int32_t faceId : data.faceIds)
+            pyFaceIds.append(faceId);
+        out["face_ids"] = pyFaceIds;
+    }
+    if (includeUvs)
+    {
+        py::list pyUvs;
+        for (size_t o = 0; o < data.uvs.size(); o += 2)
+            pyUvs.append(py::make_tuple(data.uvs[o], data.uvs[o + 1]));
+        out["uvs"] = pyUvs;
+    }
     return out;
 }
 
-py::dict polybrep_to_numpy_arrays(SmPolyBrep& self, bool faceVaryingNormals)
+py::dict polybrep_to_numpy_arrays(SmPolyBrep& self, bool faceVaryingNormals, bool includeFaceIds, bool includeUvs)
 {
     // NumPy views take shared ownership of the contiguous buffers through the
     // capsule below, so no Python list or follow-up NumPy copy is needed.
-    auto data = std::make_unique<MeshArrays>(extract_mesh_arrays(self, faceVaryingNormals));
+    auto data = std::make_unique<MeshArrays>(extract_mesh_arrays(self, faceVaryingNormals, includeFaceIds, includeUvs));
 
     MeshArrays* owned = data.release();
     py::capsule owner(
@@ -263,6 +361,20 @@ py::dict polybrep_to_numpy_arrays(SmPolyBrep& self, bool faceVaryingNormals)
         { faceNormalRows, static_cast<py::ssize_t>(3) },
         { static_cast<py::ssize_t>(3 * sizeof(float)), static_cast<py::ssize_t>(sizeof(float)) },
         owned->faceNormals.data(), owner);
+    if (includeFaceIds)
+    {
+        out["face_ids"] = py::array_t<int32_t>(
+            { static_cast<py::ssize_t>(owned->faceIds.size()) },
+            { static_cast<py::ssize_t>(sizeof(int32_t)) },
+            owned->faceIds.data(), owner);
+    }
+    if (includeUvs)
+    {
+        out["uvs"] = py::array_t<double>(
+            { static_cast<py::ssize_t>(owned->uvs.size() / 2), static_cast<py::ssize_t>(2) },
+            { static_cast<py::ssize_t>(2 * sizeof(double)), static_cast<py::ssize_t>(sizeof(double)) },
+            owned->uvs.data(), owner);
+    }
     return out;
 }
 
@@ -284,17 +396,17 @@ void bind_polybrep(py::module_& m)
         .def("get_point", [](const SmPolyVertex& self) { return point_to_tuple(self.GetPoint()); },
              "Vertex coordinates as (x, y, z).")
         .def("get_poly_brep", &SmPolyVertex::GetPolyBrep,
-             py::return_value_policy::reference_internal);
+             py::return_value_policy::reference);
 
     py::class_<SmPolyFace, std::unique_ptr<SmPolyFace, py::nodelete>>(m, "PolyFace")
         .def("get_poly_brep", &SmPolyFace::GetPolyBrep,
-             py::return_value_policy::reference_internal)
+             py::return_value_policy::reference)
         .def("get_normal", [](SmPolyFace& self) { return vec_to_tuple(self.GetNormal()); },
              "Evaluated face normal as (nx, ny, nz).");
 
     py::class_<SmPolyEdge, std::unique_ptr<SmPolyEdge, py::nodelete>>(m, "PolyEdge")
         .def("get_poly_brep", &SmPolyEdge::GetPolyBrep,
-             py::return_value_policy::reference_internal)
+             py::return_value_policy::reference)
         .def("get_start_vertex", &SmPolyEdge::GetStartPolyVertex,
              py::return_value_policy::reference_internal)
         .def("get_end_vertex", &SmPolyEdge::GetEndPolyVertex,
@@ -309,7 +421,7 @@ void bind_polybrep(py::module_& m)
             for (ULONG i = 0; i < f.GetSize(); ++i)
                 v.push_back(f[i]);
             return v;
-        }, "Return all ``PolyFace`` references (order is kernel-defined).")
+        }, py::return_value_policy::reference_internal, "Return all ``PolyFace`` references (order is kernel-defined).")
         .def("get_vertices", [](SmPolyBrep& self) {
             SmTArray<SmPolyVertex*> pv;
             self.GetPolyVertices(pv);
@@ -318,7 +430,7 @@ void bind_polybrep(py::module_& m)
             for (ULONG i = 0; i < pv.GetSize(); ++i)
                 v.push_back(pv[i]);
             return v;
-        }, "Return all ``PolyVertex`` references.")
+        }, py::return_value_policy::reference_internal, "Return all ``PolyVertex`` references.")
         .def("get_edges", [](SmPolyBrep& self) {
             SmTArray<SmPolyEdge*> e;
             self.GetPolyEdges(e);
@@ -327,7 +439,7 @@ void bind_polybrep(py::module_& m)
             for (ULONG i = 0; i < e.GetSize(); ++i)
                 v.push_back(e[i]);
             return v;
-        }, "Return all ``PolyEdge`` references.")
+        }, py::return_value_policy::reference_internal, "Return all ``PolyEdge`` references.")
         .def("get_points", [](SmPolyBrep& self) {
             SmTArray<SmPoint3d> pts;
             self.GetPolyPoints(pts);
@@ -340,11 +452,15 @@ void bind_polybrep(py::module_& m)
             "to_mesh_arrays",
             &polybrep_to_mesh_list_arrays,
             py::arg("face_varying_normals") = false,
+            py::arg("include_face_ids") = false,
+            py::arg("include_uvs") = false,
             "Walk the mesh topology and return a dict of flat arrays:\n"
             "  ``points``       : list of ``(x, y, z)`` per PolyVertex\n"
             "  ``normals``      : unit normal per vertex, or per corner when requested, as ``(nx, ny, nz)``\n"
             "  ``faces``        : flat polygon stream ``[n, i0, ..., i(n-1), n, ...]``\n"
             "  ``face_normals`` : unit per-face normal as ``(nx, ny, nz)``\n"
+            "  ``face_ids``     : optional 0-based source Brep face index per polygon (``-1`` if none)\n"
+            "  ``uvs``          : optional per-corner surface ``(u, v)`` parameters in polygon order\n"
             "Same data shape as ``smtess_usd``'s JSON output, but with no USD or "
             "JSON round-trip; suitable for direct consumption by ``UsdGeom.Mesh`` "
             "(``faceVertexCounts`` / ``faceVertexIndices``) or PyVista. Shares the "
@@ -355,31 +471,48 @@ void bind_polybrep(py::module_& m)
             "face that shares the point, so they blend across sharp edges: use them for\n"
             "smooth surfaces only, and ``face_varying_normals=True`` to render CAD edges\n"
             "sharp. To check a triangle's orientation, use ``face_normals``.\n"
-            "Missing or degenerate normals use the vertex average, then (0, 0, 1)."
+            "Missing or degenerate normals use the vertex average, then (0, 0, 1).\n"
+            "``include_face_ids=True`` adds ``face_ids`` aligned with ``face_normals``,\n"
+            "matching the source ``brep.faces()`` order even after the source Brep is\n"
+            "deleted.\n"
+            "``include_uvs=True`` adds face-varying ``uvs`` in the source surface's\n"
+            "parametric domain, with ``(nan, nan)`` for corners without UV data.\n"
+            "Neither ``face_ids`` nor ``uvs`` are preserved across ``PolyBrep.copy()``."
         )
         .def(
             "to_numpy_arrays",
             &polybrep_to_numpy_arrays,
             py::arg("face_varying_normals") = false,
+            py::arg("include_face_ids") = false,
+            py::arg("include_uvs") = false,
             "Return contiguous NumPy arrays for rendering and bulk processing.\n"
             "\n"
             "Args:\n"
             "    face_varying_normals: Return source-face corner normals instead of\n"
             "        averaged vertex normals, which blend across sharp edges; defaults\n"
             "        to False.\n"
+            "    include_face_ids: Include a per-polygon ``face_ids`` ``int32`` array\n"
+            "        giving the 0-based source ``brep.faces()`` index (``-1`` when a\n"
+            "        polygon has no source Brep face); defaults to False.\n"
+            "    include_uvs: Include a face-varying ``uvs`` ``float64`` array shaped\n"
+            "        ``(c, 2)`` giving each polygon corner's surface ``(u, v)``\n"
+            "        parameter (``(nan, nan)`` when unavailable); defaults to False.\n"
             "\n"
             "Returns:\n"
             "    dict[str, numpy.ndarray]: ``points`` and ``normals`` are\n"
             "        ``float32`` arrays with three columns; normal rows correspond\n"
             "        to vertices or polygon corners. ``faces`` is a flat\n"
             "        ``int32`` polygon stream; ``face_normals`` is a ``float32``\n"
-            "        array shaped ``(m, 3)``.\n"
+            "        array shaped ``(m, 3)``. When requested, ``face_ids`` is an\n"
+            "        ``int32`` array shaped ``(m,)`` and ``uvs`` is a ``float64``\n"
+            "        array shaped ``(c, 2)``.\n"
             "\n"
             "Notes:\n"
             "    The arrays own binding-managed contiguous buffers and remain\n"
             "    valid independently of later operations on this ``PolyBrep``.\n"
-            "    Same normal layout and fallbacks as ``to_mesh_arrays``, which\n"
-            "    returns Python lists instead."
+            "    Neither ``face_ids`` nor ``uvs`` are preserved across\n"
+            "    ``PolyBrep.copy()``. Same layout and fallbacks as\n"
+            "    ``to_mesh_arrays``, which returns Python lists instead."
         )
         .def("calculate_bounding_box", [](const SmPolyBrep& self) {
             SmExtent3d box;
@@ -524,7 +657,8 @@ void bind_polybrep(py::module_& m)
                     SmPolyFace* pHitFace = SM_CAST_PTR(SmPolyFace, sol.m_apObjects[0]);
                     if (pHitFace)
                         h["face"] = py::cast(pHitFace,
-                                             py::return_value_policy::reference_internal);
+                                             py::return_value_policy::reference_internal,
+                                             py::cast(&self, py::return_value_policy::reference));
                 }
                 hits.append(h);
             }

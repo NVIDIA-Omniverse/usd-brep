@@ -220,6 +220,41 @@ SmBoolean bDebugMe = FALSE ;
 } // end SmParabola::Copy
 
 /*******************************************************************//**
+PURPOSE: Mirror a parabola while preserving its analytic and NURBS parameters.
+***********************************************************************/
+SmStatus SmParabola::CreateMirrorCurve
+  (const SmContext        & crContext,     // in : context for the new curve
+   const SmAxis2Placement & crMirrorPlane, // in : mirror plane
+   SmCurve               *& rpMirrorCurve) // out: new curve, same type as this
+{
+  rpMirrorCurve = NULL;
+  SmCurve *pNurb = NULL;
+  SER(SmBSplineCurve::CreateMirrorCurve(crContext, crMirrorPlane, pNurb));
+  NER(pNurb);
+  SmObjDelete sNurbCleanup(pNurb);
+
+  SmCurve *pCopy = NULL;
+  SER(Copy(crContext, pCopy));
+  NER(pCopy);
+  SmObjDelete sCleanup(pCopy);
+  SmParabola *pMirror = (SmParabola *)pCopy;
+
+  // Reflect origin and X/Y; derived Z opposes reflected Z, unused by this planar geometry.
+  SmPoint3d  sOrigin;
+  SmVector3d sXAxis, sYAxis;
+  crMirrorPlane.MirrorPoint(m_vPosition.GetOriginRef(), sOrigin);
+  crMirrorPlane.MirrorVector(m_vPosition.GetXAxisRef(), sXAxis);
+  crMirrorPlane.MirrorVector(m_vPosition.GetYAxisRef(), sYAxis);
+  SER(pMirror->m_vPosition.SetCanonical(sOrigin, sXAxis, sYAxis));
+
+  SER(pMirror->SetFromGwNurb(GetDim(), ((SmBSplineCurve *)pNurb)->GetOrCreateGwNurbPointer()));
+
+  sCleanup.Clear();
+  rpMirrorCurve = pMirror;
+  return SM_SUCCESS;
+} // end SmParabola::CreateMirrorCurve
+
+/*******************************************************************//**
 PURPOSE: Method to create a canonical Parabola object.
 
 NOTES: 

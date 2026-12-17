@@ -24,6 +24,7 @@
 #include <SmTArray.h>
 #endif
 
+PT_EXPORT SmStatus my_test_analytic_curve_mirrors();
 PT_EXPORT SmStatus my_test_analytic_curves(void);
 PT_EXPORT SmStatus my_test_object(void);
 PT_EXPORT SmStatus my_test_array(void);
@@ -36,6 +37,7 @@ PT_EXPORT SmStatus my_test_extent1d(void);
 PT_EXPORT SmStatus my_test_extent2d(void);
 PT_EXPORT SmStatus my_test_extent3d(void);
 PT_EXPORT SmStatus my_test_pseudobox(void);
+PT_EXPORT SmStatus my_test_pointset_centroid(void);
 PT_EXPORT SmStatus my_test_solution(void);
 
 PT_EXPORT SmStatus my_test_bsplinecurve(void);

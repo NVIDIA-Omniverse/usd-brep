@@ -8,7 +8,7 @@
 
 ## Overview
 
-Fillets and chamfers smooth or bevel the sharp edges of a solid. They modify the BRep in-place by replacing edges with new surface patches. The choice of fillet type affects both the appearance and functional properties of the resulting shape.
+Fillets and chamfers smooth or bevel the sharp edges of a solid. They modify the [BRep](../docs/OVERVIEW.md#brep-boundary-representation) in-place by replacing edges with new surface patches. The choice of fillet type affects both the appearance and functional properties of the resulting shape.
 
 - **Circular fillet** — replaces an edge with a smooth circular arc cross-section (constant radius blend)
 - **Chamfer** — replaces an edge with a flat cut (linear cross-section)
@@ -32,6 +32,8 @@ Apply a circular fillet to ALL edges of a BRep.
 - Modifies the BRep in-place — new faces are created for each fillet surface.
 
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 10, 10)
 sm.circular_fillet(box, radius=1.0)
 # box now has >6 faces due to fillet surfaces
@@ -50,6 +52,8 @@ Apply a chamfer (flat bevel) to ALL edges of a BRep.
 - `radius` is the chamfer width, not the setback along each face. On a 90° edge each face is cut back by `radius / √2` (0.707 for `radius=1.0`).
 
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 10, 10)
 sm.chamfer_fillet(box, radius=1.0)
 ```
@@ -76,6 +80,8 @@ Apply a fillet to selected edges with control over cross-section type and contin
 - `thumbweight` controls the fullness of the blend. Values > 1.0 make a fuller blend, < 1.0 make it thinner. Only applies to blend type (xsect_type=2).
 
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 10, 10)
 top_edges = box.edges()[:4]  # first 4 edges
 sm.fillet_edges(box, top_edges, radius=2.0, xsect_type=1, continuity=1)
@@ -98,6 +104,8 @@ Apply a fillet with varying radius from start to end of each edge.
 - Useful for aesthetically shaped transitions or functional requirements where a fillet needs to taper.
 
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 10, 10)
 edges = box.edges()[:1]
 sm.variable_radius_fillet(box, edges, start_radius=0.5, end_radius=2.0)

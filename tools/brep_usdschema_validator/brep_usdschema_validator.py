@@ -2483,7 +2483,7 @@ class BrepUsdSchemaValidator(BaseRuleChecker):
             tol = float(intersect_tols[brep_idx])
         except (TypeError, ValueError):
             return None, None, None
-        if not math.isfinite(tol) or tol < BrepConstants.NUMERICAL_TOLERANCE:
+        if not math.isfinite(tol) or tol <= 0.0:
             return None, None, None
 
         if brep_region_counts is None:
@@ -2806,7 +2806,7 @@ class BrepUsdSchemaValidator(BaseRuleChecker):
 
     def _validate_brep_tols(self, brep_array: Usd.Prim) -> None:
         """
-        Validate the brep:intersectTol3d attribute, ensuring values are positive.
+        Validate the brep:intersectTol3d attribute, ensuring values are positive and finite.
         """
         intersect_tol = brep_array.GetAttribute("brep:intersectTol3d")
         brep_region_counts = BrepConstants.safe_get_attribute(brep_array, "brep:regionCount") or []
@@ -2815,11 +2815,11 @@ class BrepUsdSchemaValidator(BaseRuleChecker):
         if tol_values is None:
             tol_values = []
         for brep_idx, tol in enumerate(tol_values):
-            if tol is None or tol < BrepConstants.NUMERICAL_TOLERANCE:
+            if tol is None or not math.isfinite(tol) or tol <= 0.0:
                 brep_id = BrepConstants.get_brep_id(brep_region_counts, brep_idx)
                 self._AddFailedCheck(
                     requirement=cap.BrepArrayRequirements.BA_010,
-                    message=f"brep:intersectTol3d[{brep_id}] must be a positive value.",
+                    message=f"brep:intersectTol3d[{brep_id}] must be a positive finite value.",
                     at=brep_array,
                 )
 
@@ -6741,7 +6741,7 @@ class BrepUsdSchemaValidator(BaseRuleChecker):
                                 message=(
                                     f"Line edge #{edge_idx} {endpoint_name} point evaluated at t={t_val:.6f} is "
                                     f"({px:.6f}, {py:.6f}, {pz:.6f}), but vertex #{v0_idx if endpoint_name == 'start' else v1_idx} "
-                                    f"is at ({v_pos[0]:.6f}, {v_pos[1]:.6f}, {v_pos[2]:.6f}), distance={dist:.6f} "
+                                    f"is at ({v_pos[0]:.6f}, {v_pos[1]:.6f}, {v_pos[2]:.6f}), distance={dist:.6g} "
                                     f"exceeds brep:intersectTol3d[{brep_id}] = {tol}."
                                 ),
                                 at=brep_array,
@@ -6783,7 +6783,7 @@ class BrepUsdSchemaValidator(BaseRuleChecker):
                                 message=(
                                     f"Circle edge #{edge_idx} {endpoint_name} point evaluated at t={t_val:.6f} is "
                                     f"({px:.6f}, {py:.6f}, {pz:.6f}), but vertex #{v0_idx if endpoint_name == 'start' else v1_idx} "
-                                    f"is at ({v_pos[0]:.6f}, {v_pos[1]:.6f}, {v_pos[2]:.6f}), distance={dist:.6f} "
+                                    f"is at ({v_pos[0]:.6f}, {v_pos[1]:.6f}, {v_pos[2]:.6f}), distance={dist:.6g} "
                                     f"exceeds brep:intersectTol3d[{brep_id}] = {tol}."
                                 ),
                                 at=brep_array,
@@ -6827,7 +6827,7 @@ class BrepUsdSchemaValidator(BaseRuleChecker):
                                 message=(
                                     f"Ellipse edge #{edge_idx} {endpoint_name} point evaluated at t={t_val:.6f} is "
                                     f"({px:.6f}, {py:.6f}, {pz:.6f}), but vertex #{v0_idx if endpoint_name == 'start' else v1_idx} "
-                                    f"is at ({v_pos[0]:.6f}, {v_pos[1]:.6f}, {v_pos[2]:.6f}), distance={dist:.6f} "
+                                    f"is at ({v_pos[0]:.6f}, {v_pos[1]:.6f}, {v_pos[2]:.6f}), distance={dist:.6g} "
                                     f"exceeds brep:intersectTol3d[{brep_id}] = {tol}."
                                 ),
                                 at=brep_array,
@@ -6899,7 +6899,7 @@ class BrepUsdSchemaValidator(BaseRuleChecker):
                         message=(
                             f"Circle edge #{edge_idx} {endpoint_name} vertex #{v_idx} is at distance "
                             f"{dist:.6f} from center ({center[0]:.6f}, {center[1]:.6f}, {center[2]:.6f}), "
-                            f"but radius is {radius:.6f}. Difference = {abs(dist - radius):.6f} "
+                            f"but radius is {radius:.6f}. Difference = {abs(dist - radius):.6g} "
                             f"exceeds brep:intersectTol3d[{brep_id}] = {tol}."
                         ),
                         at=brep_array,

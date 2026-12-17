@@ -192,22 +192,28 @@ void bind_cut_project_trim(BoundModule& m)
     m.def("trim_surface_with_3d_curves", [](SmSurface* srf,
                                             std::vector<unsigned long>& curveLoops,
                                             std::vector<SmCurve*>& curves) {
+        if (!srf) throw std::invalid_argument("surface must not be None");
+        SmPyStandaloneCopies standalone;
+        SmSurface* surface = standalone(srf);
         SmTArray<ULONG> loops;
         SmTArray<SmCurve*> carr;
         for (auto v : curveLoops) loops.Add(v);
-        for (auto* c : curves) carr.Add(c);
+        for (auto* c : curves) carr.Add(standalone(c));
+        standalone.release(); // the call takes them even if it fails
         SmBrep* r = nullptr;
-        CHECK_STATUS(SmApiTrimSurfaceWith3dCurves(srf, loops, carr, r));
+        CHECK_STATUS(SmApiTrimSurfaceWith3dCurves(surface, loops, carr, r));
         return r;
     }, py::return_value_policy::reference,
        py::arg("surface"), py::arg("curve_loops"), py::arg("curves"),
        "Consumes: surface, curves; returns new Brep.\n"
        "\n"
        "Trim a standalone surface with 3D curve loops to produce a Brep face body.\n"
+       "A surface or curve that belongs to a Brep (``Face.surface()``,\n"
+       "``Edge.curve()``) is copied, not consumed.\n"
        "\n"
        "Args:\n"
        "    surface: Untrimmed surface to trim. Consumed by the call, even\n"
-       "        if it raises.\n"
+       "        if it raises. ``None`` raises ``ValueError``.\n"
        "    curve_loops: List giving the count of curves in each loop. The\n"
        "        sum of all entries must equal ``len(curves)``. For example,\n"
        "        ``[4, 3]`` means the first four curves form the outer loop\n"

@@ -53,74 +53,74 @@ class SmSweepOptions;
 ///  - rpResult is NULL on failure.
 SMAPI_EXPORT SmApiStatus SmApiBoolean( 
     SmBrep*  pBrep1,                      ///< [in/out]: Modified in place and returned as rpResult on success;     <br>
-                                           ///<           remains allocated but may be modified on failure          <br>
+                                          ///<           remains allocated but may be modified on failure           <br>
     SmBrep*  pBrep2,                      ///< [in ]: Deleted on success; remains allocated but may be modified     <br>
-                                           ///<        on failure                                                    <br>
+                                          ///<        on failure                                                    <br>
     SmBooleanOperationType lOperation,    ///< [in ]: specify boolean operation                                     <br>
-    SmBrep*& rpResult                    ///< [out]: Aliases pBrep1 on success; NULL on failure                     <br>
+    SmBrep*& rpResult                     ///< [out]: Aliases pBrep1 on success; NULL on failure                    <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiBooleanUnion( 
-    SmBrep*  pBrep1,                      ///< [in/out]: Modified in place and returned as rpResult on success;      <br>
-                                           ///<           remains allocated but may be modified on failure           <br>
-    SmBrep*  pBrep2,                      ///< [in ]: Deleted on success; remains allocated but may be modified      <br>
+    SmBrep*  pBrep1,                       ///< [in/out]: Modified in place and returned as rpResult on success;      <br>
+                                           ///<           remains allocated but may be modified on failure            <br>
+    SmBrep*  pBrep2,                       ///< [in ]: Deleted on success; remains allocated but may be modified      <br>
                                            ///<        on failure                                                     <br>
-    SmBrep*& rpResult                    ///< [out]: Aliases pBrep1 on success; NULL on failure                      <br>
+    SmBrep*& rpResult                      ///< [out]: Aliases pBrep1 on success; NULL on failure                     <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiBooleanDifference( 
-    SmBrep*  pBrep1,                      ///< [in/out]: Modified in place and returned as rpResult on success;      <br>
-                                           ///<           remains allocated but may be modified on failure           <br>
-    SmBrep*  pBrep2,                      ///< [in ]: Deleted on success; remains allocated but may be modified      <br>
+    SmBrep*  pBrep1,                       ///< [in/out]: Modified in place and returned as rpResult on success;      <br>
+                                           ///<           remains allocated but may be modified on failure            <br>
+    SmBrep*  pBrep2,                       ///< [in ]: Deleted on success; remains allocated but may be modified      <br>
                                            ///<        on failure                                                     <br>
-    SmBrep*& rpResult                    ///< [out]: Aliases pBrep1 on success; NULL on failure                      <br>
+    SmBrep*& rpResult                      ///< [out]: Aliases pBrep1 on success; NULL on failure                     <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiBooleanIntersection( 
-    SmBrep*  pBrep1,                       ///< [in/out]: Modified in place and returned as rpResult on success;      <br>
-                                            ///<           remains allocated but may be modified on failure           <br>
-    SmBrep*  pBrep2,                       ///< [in ]: Deleted on success; remains allocated but may be modified      <br>
+    SmBrep*  pBrep1,                        ///< [in/out]: Modified in place and returned as rpResult on success;      <br>
+                                            ///<           remains allocated but may be modified on failure            <br>
+    SmBrep*  pBrep2,                        ///< [in ]: Deleted on success; remains allocated but may be modified      <br>
                                             ///<        on failure                                                     <br>
-    SmBrep*& rpResult                     ///< [out]: Aliases pBrep1 on success; NULL on failure                      <br>
+    SmBrep*& rpResult                       ///< [out]: Aliases pBrep1 on success; NULL on failure                     <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiBooleanMerge( 
-    SmBrep*  pBrep1,                        ///< [in/out]: Modified in place and returned as rpResult on success;     <br>
-                                             ///<           remains allocated but may be modified on failure          <br>
-    SmBrep*  pBrep2,                        ///< [in ]: Deleted on success; remains allocated but may be modified     <br>
+    SmBrep*  pBrep1,                         ///< [in/out]: Modified in place and returned as rpResult on success;     <br>
+                                             ///<           remains allocated but may be modified on failure           <br>
+    SmBrep*  pBrep2,                         ///< [in ]: Deleted on success; remains allocated but may be modified     <br>
                                              ///<        on failure                                                    <br>
-    SmBrep*& rpResult                      ///< [out]: Aliases pBrep1 on success; NULL on failure                     <br>
+    SmBrep*& rpResult                        ///< [out]: Aliases pBrep1 on success; NULL on failure                    <br>
 );                                          
                                             
 SMAPI_EXPORT SmApiStatus SmApiMergeBreps(                                           
     SmTArray<SmBrep*>& rBreps,              ///< [in/out]: Two or more unique, non-NULL Breps; consumed after validation <br>
-    SmBooleanOperationType lOperation,      ///< [in ]: UNION, INTERSECTION, DIFFERENCE, or MERGE                       <br>
-    SmBrep*& rpResult                      ///< [out]: Resulting SmBrep; NULL on failure                               <br>
+    SmBooleanOperationType lOperation,      ///< [in ]: UNION, INTERSECTION, DIFFERENCE, or MERGE                        <br>
+    SmBrep*& rpResult                       ///< [out]: Resulting SmBrep; NULL on failure                                <br>
 ); 
 
 SMAPI_EXPORT SmApiStatus SmApiBooleanWithCurves(
     SmBrep*  pBrep1,                      ///< [in/out]: Modified in place and returned as rpResult on success;     <br>
-                                           ///<           remains allocated but may be modified on failure          <br>
+                                          ///<           remains allocated but may be modified on failure           <br>
     SmBrep*  pBrep2,                      ///< [in ]: Deleted on success; remains allocated but may be modified     <br>
-                                           ///<        on failure                                                    <br>
+                                          ///<        on failure                                                    <br>
     SmBooleanOperationType lOperation,    ///< [in ]: specify boolean operation                                     <br>
-    SmBrep*& rpResult,                    ///< [out]: Aliases pBrep1 on success; NULL on failure                     <br>
-    SmTArray<SmEdge*>& rIntersectionEdges ///< [out]: Intersection edges from the boolean (on first brep)         <br>
+    SmBrep*& rpResult,                    ///< [out]: Aliases pBrep1 on success; NULL on failure                    <br>
+    SmTArray<SmEdge*>& rIntersectionEdges ///< [out]: Intersection edges from the boolean (on first brep)           <br>
 );
 
 /// If either input has zero faces, returns SM_SUCCESS without assigning
 /// rpResult or deleting pBrep2. NULL or identical operands return
 /// SM_ERR_INVALID_INPUT without touching either Brep.
 SMAPI_EXPORT SmApiStatus SmApiBoolean2d(
-  SmBrep*  pBrep1,                        ///< [in/out]: Primary Brep; modified and returned on non-empty success    <br>
-  SmBrep*  pBrep2,                        ///< [in ]: Second Brep; deleted on non-empty success                      <br>
-  Sm2DBooleanOperationType eOpType,       ///< [in ]: Operation Type                                                    <br>
+  SmBrep*  pBrep1,                        ///< [in/out]: Primary Brep; modified and returned on non-empty success   <br>
+  SmBrep*  pBrep2,                        ///< [in ]: Second Brep; deleted on non-empty success                     <br>
+  Sm2DBooleanOperationType eOpType,       ///< [in ]: Operation Type                                                <br>
                                           ///<      : SM_2D_UNION,        = Union of 2D regions A and B             <br>
                                           ///<      : SM_2D_INTERSECTION, = Intersection of 2D regions A and B      <br>
                                           ///<      : SM_2D_DIFFERENCE,   = Difference - A minus B                  <br>
-                                          ///<      : SM_2D_EXCLUSIVE_OR, = XOR = (A union B) - (A intersect B)     <br> 
+                                          ///<      : SM_2D_EXCLUSIVE_OR, = XOR = (A union B) - (A intersect B)     <br>
                                           ///<      :  SM_2D_MERGE         = Merge Operation  <br>                  <br>
-  SmBrep*& rpResult                      ///< [out]: Modified pBrep1 on non-empty success; otherwise unchanged      <br>
+  SmBrep*& rpResult                       ///< [out]: Modified pBrep1 on non-empty success; otherwise unchanged     <br>
 );
 
 /// Tessellate a brep into a SmPolyBrep mesh using the supplied quality controls.
@@ -128,12 +128,12 @@ SMAPI_EXPORT SmApiStatus SmApiBoolean2d(
 /// Output errors always fail. The caller owns successful output; errors leave it null.
 /// pFailures is cleared on entry and retained on error, using input GetFaces() indices.
 SMAPI_EXPORT SmApiStatus SmApiTessellate(
-    SmBrep* pBrep,                          ///< [in ]: Pointer to brep
-    SmPolyBrep*& rpResult,                  ///< [out]: Resulting SmPolyBrep
+    SmBrep* pBrep,                                                ///< [in ]: Pointer to brep
+    SmPolyBrep*& rpResult,                                        ///< [out]: Resulting SmPolyBrep
     const SmTessellationParams& rParams = SmTessellationParams(), ///< [in ]: Quality controls
-    SmBoolean bAllowPartial = FALSE,        ///< [in ]: Retain partial meshes when some faces fail
-    SmTArray<SmTessellationFailure>* pFailures = nullptr, ///< [out]: First failure per original face
-    SmTessellationReport* pReport = nullptr ///< [out]: Nonfatal output topology diagnostics
+    SmBoolean bAllowPartial = FALSE,                              ///< [in ]: Retain partial meshes when some faces fail
+    SmTArray<SmTessellationFailure>* pFailures = nullptr,         ///< [out]: First failure per original face
+    SmTessellationReport* pReport = nullptr                       ///< [out]: Nonfatal output topology diagnostics
 );
 
 /// Sample trimmed edges; finite, positive angle in degrees. Brep is unchanged.
@@ -166,37 +166,37 @@ SMAPI_EXPORT SmApiStatus SmApiTurnToNurbs(
 SMAPI_EXPORT SmApiStatus SmApiProjectBrepOntoPlane(
     SmBrep*  pBrep,                         ///< [in ]: Pointer to brep                                               <br>
     const SmVector3d& rPlanePt,             ///< [in ]: Point to define position of plane                             <br>
-    const SmVector3d& rPlaneNormal,         ///< [in ]: Direction of projection; must be non-zero, need not be unit    <br>
-    SmTArray<SmCurve*>& rProjectionCurves  ///< [out]: Resulting projected curves, appended; on failure the array    <br>
-                                           ///<        is left as it was on entry                                    <br>
+    const SmVector3d& rPlaneNormal,         ///< [in ]: Direction of projection; must be non-zero, need not be unit   <br>
+    SmTArray<SmCurve*>& rProjectionCurves   ///< [out]: Resulting projected curves, appended; on failure the array    <br>
+                                            ///<        is left as it was on entry                                    <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCut(
     SmBrep*  pBrep,                         ///< [in/out]: Pointer to brep                                           <br>
     const SmVector3d& rPlanePt,             ///< [in ]: Point to define position of plane                            <br>
-    const SmVector3d& rPlaneNormal         ///< [in ]: Plane normal; must be non-zero, need not be unit             <br>
+    const SmVector3d& rPlaneNormal          ///< [in ]: Plane normal; must be non-zero, need not be unit             <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiProjectAndTrim( 
     SmBrep*  pBrep,                         ///< [in/out]: Pointer to brep                                           <br>
     SmBSplineCurve* rCurveToProject,        ///< [in ]:                                                              <br>
     const SmVector3d& rProjectionDir,       ///< [in ]: Direction of projection; must be non-zero, need not be unit  <br>
-    const SmPoint3d& rRefPt                ///< [in ]: Point on the side of the trim to keep                        <br>
+    const SmPoint3d& rRefPt                 ///< [in ]: Point on the side of the trim to keep                        <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCreateSilhouetteCurves(
     SmBrep*  pBrep,                         ///< [in/out]: Pointer to brep
     const SmVector3d& rPlanePt,             ///< [in ]: Unused (debug draw only); silhouette uses rPlaneNormal
     const SmVector3d& rPlaneNormal,         ///< [in ]: Direction of projection; must be non-zero, need not be unit
-    SmTArray<SmCurve*>& rProjectionCurves  ///< [in/out]: New caller-owned curves appended on success; unchanged on failure
+    SmTArray<SmCurve*>& rProjectionCurves   ///< [in/out]: New caller-owned curves appended on success; unchanged on failure
 );
 
 SMAPI_EXPORT SmApiStatus SmApiProjectCurve(
     SmBrep* pBrep,                          ///< [in ]: Pointer to brep                                             <br>
     SmBSplineCurve* pCurveToProject,        ///< [in ]: Pointer to curve to project                                 <br>
-    const SmVector3d& projectionVector,    ///< [in ]: Non-zero projection direction; need not be unit             <br>
-    SmTArray<SmCurve*> & r3DCurves         ///< [in/out]: New caller-owned curves appended on success. Unchanged   <br>
-                                         ///<           on failure, including a projection producing no curves.  <br>
+    const SmVector3d& projectionVector,     ///< [in ]: Non-zero projection direction; need not be unit             <br>
+    SmTArray<SmCurve*> & r3DCurves          ///< [in/out]: New caller-owned curves appended on success. Unchanged   <br>
+                                            ///<           on failure, including a projection producing no curves.  <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiStitch(
@@ -205,7 +205,7 @@ SMAPI_EXPORT SmApiStatus SmApiStitch(
 
 SMAPI_EXPORT SmApiStatus SmApiStitch(
     SmBrep* pBrep,                          ///< [in/out]: Pointer to brep                                          <br>
-    SmFace* pFaceToStitch                  ///< [in ]: Face of pBrep to stitch to the rest of pBrep                <br>
+    SmFace* pFaceToStitch                   ///< [in ]: Face of pBrep to stitch to the rest of pBrep                <br>
 );
 
 // Family of Sweep Functions
@@ -219,9 +219,9 @@ SMAPI_EXPORT SmApiStatus SmApiStitch(
 SMAPI_EXPORT SmApiStatus SmApiCreateLinearSweep( 
     const SmTArray<SmCurve*>& rCurvesToSweep,  ///< [in ]: Curves to sweep                                           <br>
     const SmVector3d& rSweepDir,               ///< [in ]: Sweep direction                                           <br>
-    double dSweepDist,                   ///< [in ]: Sweep distance                                            <br>
-    SmBoolean bCapEnds,                  ///< [in ]: Cap the ends of the result                                <br>
-    SmBrep*& rpResult                   ///< [out]: Resulting SmBrep                                          <br>
+    double dSweepDist,                         ///< [in ]: Sweep distance                                            <br>
+    SmBoolean bCapEnds,                        ///< [in ]: Cap the ends of the result                                <br>
+    SmBrep*& rpResult                          ///< [out]: Resulting SmBrep                                          <br>
 ) ;
 
 
@@ -231,25 +231,25 @@ SMAPI_EXPORT SmApiStatus SmApiCreateRotationalSweep(
     const SmTArray<SmCurve*>& rCurvesToSweep,  ///< [in ]: Curves to sweep                                            <br>
     const SmPoint3d& rBasePt,                  ///< [in ]: Base point of axis                                         <br>
     const SmVector3d& rAxis,                   ///< [in ]: Direction of axis                                          <br>
-    double dAngleDeg,                    ///< [in ]: Angle of rotation                                          <br>
-    SmBoolean bCapEnds,                  ///< [in ]: Cap the ends of the result                                 <br>
-    SmBrep*& rpResult                   ///< [out]: Resulting SmBrep                                           <br>
+    double dAngleDeg,                          ///< [in ]: Angle of rotation                                          <br>
+    SmBoolean bCapEnds,                        ///< [in ]: Cap the ends of the result                                 <br>
+    SmBrep*& rpResult                          ///< [out]: Resulting SmBrep                                           <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCreateDraftSweep( 
     const SmTArray<SmCurve*>& rCurvesToSweep, ///< [in ]: Curves to sweep                                           <br>
-    double dHeight,                     ///< [in ]: Height of sweep or extrusion                              <br>
-    double dAngleDeg,                   ///< [in ]: Draft Angle                                               <br>
-    SmBoolean bCornerType,              ///< [in ]: 0 = SM_OC_LINEAR_EXTENSION, 1 = SM_OC_FILLET_CORNER       <br>
-    int iCapEnds,                       ///< [in ]: 0 = none, 1 = at curves, 2 = at offset, 3 = both ends     <br>
-    SmBrep*& rpResult                  ///< [out]: Resulting SmBrep                                          <br>
+    double dHeight,                           ///< [in ]: Height of sweep or extrusion                              <br>
+    double dAngleDeg,                         ///< [in ]: Draft Angle                                               <br>
+    SmBoolean bCornerType,                    ///< [in ]: 0 = SM_OC_LINEAR_EXTENSION, 1 = SM_OC_FILLET_CORNER       <br>
+    int iCapEnds,                             ///< [in ]: 0 = none, 1 = at curves, 2 = at offset, 3 = both ends     <br>
+    SmBrep*& rpResult                         ///< [out]: Resulting SmBrep                                          <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCreatePipeSweep( 
     double              dPipeRadius,    ///< [in ]: Radius                                             <br>
     SmBSplineCurve    * pPathCurve,     ///< [in ]: Path Curve                                         <br>
-    SmBoolean           bCapEnds,       ///< [in ]: 
-    SmBrep*&            rpResult        ///< [out]: Resulting SmBrep                                          <br>
+    SmBoolean           bCapEnds,       ///< [in ]:
+    SmBrep*&            rpResult        ///< [out]: Resulting SmBrep                                   <br>
 );  
 
 /**
@@ -263,17 +263,21 @@ SMAPI_EXPORT SmApiStatus SmApiCreatePipeSweep(
  * inward, alternating bounded material and void regions at each shell.
  * Open profile wires remain sheet geometry.  Tangent-discontinuous path joins
  * use sharp, mitered transitions; this function does not add rounded corners.
+ * A solid whose sharp corner next to an arc does not join returns SM_ERR.
+ * Path curves are used in the given order and direction: if a curve does not
+ * start where the previous one ends (within SM_ZONE_TOL_3D), the function
+ * returns SM_ERR_INVALID_INPUT.
  */
 SMAPI_EXPORT SmApiStatus SmApiCreateSweepAlongPlanarPath( 
-    SmTArray<SmCurve*>& rProfileCurves, ///< [in ]: Coplanar profile boundary curves                         <br>
+    SmTArray<SmCurve*>& rProfileCurves, ///< [in ]: Coplanar profile boundary curves                          <br>
     SmTArray<SmCurve*>& rPathCurves,    ///< [in ]: Ordered, endpoint-connected curves forming an open or     <br>
-                                        ///<        closed planar path                                         <br>
+                                        ///<        closed planar path                                        <br>
     SmBoolean           bMoveProfile,   ///< [in ]: TRUE anchors the profile bounding-box center to the path  <br>
-                                        ///<        start; FALSE anchors the first profile-curve point there   <br>
+                                        ///<        start; FALSE anchors the first profile-curve point there  <br>
     int iCapEnds,                       ///< [in ]: 0 = none, 1 = profile/start, 2 = far/path, 3 = both ends; <br>
                                         ///<        ignored for closed paths; other values return             <br>
                                         ///<        SM_ERR_INVALID_INPUT                                      <br>
-    SmBrep*& rpResult                  ///< [out]: New SmBrep; inputs unchanged; NULL on failure               <br>
+    SmBrep*& rpResult                   ///< [out]: New SmBrep; inputs unchanged; NULL on failure             <br>
 );
 
 // Advanced Sweep Functions
@@ -290,97 +294,97 @@ SMAPI_EXPORT SmApiStatus SmApiCreateCurveSweep(
     SmBSplineCurve* pScaleCurve,          ///< [in ]: Scale curve (NULL for none)                               <br>
     SmSweepOptions* pOptions,             ///< [in ]: Sweep options (NULL for defaults)                         <br>
     SmBrep*& rpResult,                    ///< [out]: Resulting SmBrep                                          <br>
-    SmTArray<SmFace*>* pOptStartFaces,    ///< [opt]: Start cap faces (NULL to ignore)                         <br>
-    SmTArray<SmFace*>* pOptSideFaces,     ///< [opt]: Side faces (NULL to ignore)                              <br>
-    SmTArray<SmFace*>* pOptEndFaces      ///< [opt]: End cap faces (NULL to ignore)                           <br>
+    SmTArray<SmFace*>* pOptStartFaces,    ///< [opt]: Start cap faces (NULL to ignore)                          <br>
+    SmTArray<SmFace*>* pOptSideFaces,     ///< [opt]: Side faces (NULL to ignore)                               <br>
+    SmTArray<SmFace*>* pOptEndFaces       ///< [opt]: End cap faces (NULL to ignore)                            <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCreateCurveSweepFromFaces(
-    SmTArray<SmFace*>& rFaces,            ///< [in ]: Faces whose edge loops to sweep                          <br>
+    SmTArray<SmFace*>& rFaces,            ///< [in ]: Faces whose edge loops to sweep                           <br>
     SmBSplineCurve* pPathCurve,           ///< [in ]: Path curve                                                <br>
     SmBSplineCurve* pScaleReference,      ///< [in ]: Scale reference curve (NULL for none)                     <br>
     SmBSplineCurve* pScaleCurve,          ///< [in ]: Scale curve (NULL for none)                               <br>
     SmSweepOptions* pOptions,             ///< [in ]: Sweep options (NULL for defaults)                         <br>
     SmBrep*& rpResult,                    ///< [out]: Resulting SmBrep                                          <br>
-    SmTArray<SmFace*>* pOptStartFaces,    ///< [opt]: Start cap faces (NULL to ignore)                         <br>
-    SmTArray<SmFace*>* pOptSideFaces,     ///< [opt]: Side faces (NULL to ignore)                              <br>
-    SmTArray<SmFace*>* pOptEndFaces      ///< [opt]: End cap faces (NULL to ignore)                           <br>
+    SmTArray<SmFace*>* pOptStartFaces,    ///< [opt]: Start cap faces (NULL to ignore)                          <br>
+    SmTArray<SmFace*>* pOptSideFaces,     ///< [opt]: Side faces (NULL to ignore)                               <br>
+    SmTArray<SmFace*>* pOptEndFaces       ///< [opt]: End cap faces (NULL to ignore)                            <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCreateCurveSweepFromEdges(
-    SmTArray<SmEdge*>& rEdges,            ///< [in ]: Edges whose curves to sweep                              <br>
+    SmTArray<SmEdge*>& rEdges,            ///< [in ]: Edges whose curves to sweep                               <br>
     SmBSplineCurve* pPathCurve,           ///< [in ]: Path curve                                                <br>
     SmBSplineCurve* pScaleReference,      ///< [in ]: Scale reference curve (NULL for none)                     <br>
     SmBSplineCurve* pScaleCurve,          ///< [in ]: Scale curve (NULL for none)                               <br>
     SmSweepOptions* pOptions,             ///< [in ]: Sweep options (NULL for defaults)                         <br>
     SmBrep*& rpResult,                    ///< [out]: Resulting SmBrep                                          <br>
-    SmTArray<SmFace*>* pOptStartFaces,    ///< [opt]: Start cap faces (NULL to ignore)                         <br>
-    SmTArray<SmFace*>* pOptSideFaces,     ///< [opt]: Side faces (NULL to ignore)                              <br>
-    SmTArray<SmFace*>* pOptEndFaces      ///< [opt]: End cap faces (NULL to ignore)                           <br>
+    SmTArray<SmFace*>* pOptStartFaces,    ///< [opt]: Start cap faces (NULL to ignore)                          <br>
+    SmTArray<SmFace*>* pOptSideFaces,     ///< [opt]: Side faces (NULL to ignore)                               <br>
+    SmTArray<SmFace*>* pOptEndFaces       ///< [opt]: End cap faces (NULL to ignore)                            <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCreateTaperExtrude(
-    const SmTArray<SmCurve*>& rCurves,          ///< [in ]: Coplanar curves to extrude                               <br>
+    const SmTArray<SmCurve*>& rCurves,    ///< [in ]: Coplanar curves to extrude                               <br>
     double dHeight,                       ///< [in ]: Extrusion height (+/- for direction)                     <br>
     double dDraftAngleDeg,                ///< [in ]: Draft angle: 0-90 inner, 90-180 outer                    <br>
     int iEndCaps,                         ///< [in ]: 0=none, 1=at curves, 2=at offset, 3=both ends            <br>
-    SmBoolean bFilletCorner,              ///< [in ]: TRUE = fillet corners, FALSE = linear extension           <br>
-    SmBrep*& rpResult                    ///< [out]: Resulting SmBrep                                          <br>
+    SmBoolean bFilletCorner,              ///< [in ]: TRUE = fillet corners, FALSE = linear extension          <br>
+    SmBrep*& rpResult                     ///< [out]: Resulting SmBrep                                         <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCreateLinearSweepWithRepetitions(
-    const SmTArray<SmCurve*>& rCurvesToSweep,   ///< [in ]: Curves to sweep                                         <br>
-    const SmVector3d& rSweepDir,                ///< [in ]: Sweep direction                                          <br>
-    double dSweepDist,                    ///< [in ]: Sweep distance                                           <br>
-    ULONG nRepetitions,                   ///< [in ]: Number of end-to-end sweeps                              <br>
-    SmBoolean bCapEnds,                   ///< [in ]: Cap the ends of the result                               <br>
-    SmBrep*& rpResult                    ///< [out]: Resulting SmBrep                                         <br>
+    const SmTArray<SmCurve*>& rCurvesToSweep, ///< [in ]: Curves to sweep                                          <br>
+    const SmVector3d& rSweepDir,              ///< [in ]: Sweep direction                                          <br>
+    double dSweepDist,                        ///< [in ]: Sweep distance                                           <br>
+    ULONG nRepetitions,                       ///< [in ]: Number of end-to-end sweeps                              <br>
+    SmBoolean bCapEnds,                       ///< [in ]: Cap the ends of the result                               <br>
+    SmBrep*& rpResult                         ///< [out]: Resulting SmBrep                                         <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiCreateRotationalSweepWithRepetitions(
-    const SmTArray<SmCurve*>& rCurvesToSweep,   ///< [in ]: Curves to sweep                                         <br>
+    const SmTArray<SmCurve*>& rCurvesToSweep,   ///< [in ]: Curves to sweep                                          <br>
     const SmPoint3d& rBasePt,                   ///< [in ]: Base point of axis                                       <br>
     const SmVector3d& rAxis,                    ///< [in ]: Direction of axis                                        <br>
-    double dAngleDeg,                     ///< [in ]: Angle of rotation                                        <br>
-    ULONG nRepetitions,                   ///< [in ]: Number of end-to-end revolutions                         <br>
-    SmBoolean bCapEnds,                   ///< [in ]: Cap the ends of the result                               <br>
-    SmBrep*& rpResult                    ///< [out]: Resulting SmBrep                                         <br>
+    double dAngleDeg,                           ///< [in ]: Angle of rotation                                        <br>
+    ULONG nRepetitions,                         ///< [in ]: Number of end-to-end revolutions                         <br>
+    SmBoolean bCapEnds,                         ///< [in ]: Cap the ends of the result                               <br>
+    SmBrep*& rpResult                           ///< [out]: Resulting SmBrep                                         <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiNonManifoldSweep(
-    SmBrep* pBrepToSweep,                 ///< [in/out]: Brep containing topology to sweep; modified in place  <br>
+    SmBrep* pBrepToSweep,                 ///< [in/out]: Brep containing topology to sweep; modified in place <br>
     SmBrep* pRegionBrep,                  ///< [in ]: Target region's Brep. NULL or pBrepToSweep; any other   <br>
-                                          ///<      : Brep returns SM_ERR_INVALID_INPUT, because only          <br>
-                                          ///<      : pBrepToSweep is stitched, validated and returned.        <br>
-                                          ///<      : SmTopologySweep::DoSweep still accepts a distinct Brep.  <br>
-    const SmVector3d& rSweepDir,                ///< [in ]: Sweep direction vector                                  <br>
+                                          ///<      : Brep returns SM_ERR_INVALID_INPUT, because only         <br>
+                                          ///<      : pBrepToSweep is stitched, validated and returned.       <br>
+                                          ///<      : SmTopologySweep::DoSweep still accepts a distinct Brep. <br>
+    const SmVector3d& rSweepDir,          ///< [in ]: Sweep direction vector                                  <br>
     double dSweepDist,                    ///< [in ]: Sweep distance                                          <br>
     SmBoolean bDoStitching,               ///< [in ]: TRUE = stitch after sweep                               <br>
     SmBoolean bDoMerge,                   ///< [in ]: TRUE = merge (catches self-intersections)               <br>
     SmTArray<SmFace*>* pOptFaces,         ///< [opt]: Faces to sweep into solids, NULL to ignore faces        <br>
     SmTArray<SmEdge*>* pOptEdges,         ///< [opt]: Edges to sweep into faces, NULL to ignore edges         <br>
-    SmTArray<SmVertex*>* pOptVertices    ///< [opt]: Vertices to sweep into edges, NULL to ignore vertices;  <br>
-                                          ///<      : only when all three are NULL is the whole Brep swept.  <br>
+    SmTArray<SmVertex*>* pOptVertices     ///< [opt]: Vertices to sweep into edges, NULL to ignore vertices;  <br>
+                                          ///<      : only when all three are NULL is the whole Brep swept.   <br>
                                           ///<      : Every entry must be live topology of pBrepToSweep; a    <br>
                                           ///<      : null, foreign or stale handle returns                   <br>
                                           ///<      : SM_ERR_INVALID_INPUT and nothing is modified.           <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiNonManifoldRotationalSweep(
-    SmBrep* pBrepToSweep,                 ///< [in/out]: Brep containing topology to sweep; modified in place  <br>
+    SmBrep* pBrepToSweep,                 ///< [in/out]: Brep containing topology to sweep; modified in place <br>
     SmBrep* pRegionBrep,                  ///< [in ]: Target region's Brep. NULL or pBrepToSweep; any other   <br>
-                                          ///<      : Brep returns SM_ERR_INVALID_INPUT, because only          <br>
-                                          ///<      : pBrepToSweep is stitched, validated and returned.        <br>
-                                          ///<      : SmTopologySweep::DoSweep still accepts a distinct Brep.  <br>
-    const SmPoint3d& rBasePt,                   ///< [in ]: Rotation axis base point                                <br>
-    const SmVector3d& rAxis,                    ///< [in ]: Rotation axis direction                                 <br>
+                                          ///<      : Brep returns SM_ERR_INVALID_INPUT, because only         <br>
+                                          ///<      : pBrepToSweep is stitched, validated and returned.       <br>
+                                          ///<      : SmTopologySweep::DoSweep still accepts a distinct Brep. <br>
+    const SmPoint3d& rBasePt,             ///< [in ]: Rotation axis base point                                <br>
+    const SmVector3d& rAxis,              ///< [in ]: Rotation axis direction                                 <br>
     double dAngleDeg,                     ///< [in ]: Angle of rotation in degrees                            <br>
     SmBoolean bDoStitching,               ///< [in ]: TRUE = stitch after sweep                               <br>
     SmBoolean bDoMerge,                   ///< [in ]: TRUE = merge (catches self-intersections)               <br>
     SmTArray<SmFace*>* pOptFaces,         ///< [opt]: Faces to sweep into solids, NULL to ignore faces        <br>
     SmTArray<SmEdge*>* pOptEdges,         ///< [opt]: Edges to sweep into faces, NULL to ignore edges         <br>
-    SmTArray<SmVertex*>* pOptVertices    ///< [opt]: Vertices to sweep into edges, NULL to ignore vertices;  <br>
-                                          ///<      : only when all three are NULL is the whole Brep swept.  <br>
+    SmTArray<SmVertex*>* pOptVertices     ///< [opt]: Vertices to sweep into edges, NULL to ignore vertices;  <br>
+                                          ///<      : only when all three are NULL is the whole Brep swept.   <br>
                                           ///<      : Every entry must be live topology of pBrepToSweep; a    <br>
                                           ///<      : null, foreign or stale handle returns                   <br>
                                           ///<      : SM_ERR_INVALID_INPUT and nothing is modified.           <br>
@@ -390,35 +394,35 @@ SMAPI_EXPORT SmApiStatus SmApiNonManifoldRotationalSweep(
 
 SMAPI_EXPORT SmApiStatus SmApiBooleanWithOptions(
     SmBrep* pBrep1,                       ///< [in/out]: Modified in place and returned as rpResult on success;
-                                          ///<           remains allocated but may be modified on failure <br>
+                                          ///<           remains allocated but may be modified on failure     <br>
     SmBrep* pBrep2,                       ///< [in/out]: Deleted on success unless kept (see the Boolean notes
                                           ///<           above), and may be modified when kept; remains
-                                          ///<           allocated but may be modified on failure <br>
+                                          ///<           allocated but may be modified on failure             <br>
     SmBooleanOperationType eOperation,    ///< [in ]: Boolean operation type                                  <br>
     SmBoolean bCookieCutter,              ///< [in ]: TRUE = only remove faces from BrepA                     <br>
     SmBoolean bImprinting,                ///< [in ]: TRUE = imprint intersection on BrepA and quit           <br>
     SmBoolean bBooleanPostProcess,        ///< [in ]: TRUE = remove topological edges/vertices after boolean  <br>
     SmBoolean bImprintAndClassifyFaces,   ///< [in ]: TRUE = imprint and mark faces to be deleted             <br>
     SmBoolean bKeepOtherBrep,             ///< [in ]: TRUE = do not delete BrepB                              <br>
-    SmBrep*& rpResult                    ///< [out]: Resulting SmBrep                                        <br>
+    SmBrep*& rpResult                     ///< [out]: Resulting SmBrep                                        <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiNonManifoldBoolean(
     SmBrep* pBrep1,                       ///< [in/out]: Modified in place and returned as rpResult on success;
-                                          ///<           remains allocated but may be modified on failure <br>
+                                          ///<           remains allocated but may be modified on failure     <br>
     SmBrep* pBrep2,                       ///< [in/out]: Deleted on success unless kept (see the Boolean notes
                                           ///<           above), and may be modified when kept; remains
-                                          ///<           allocated but may be modified on failure <br>
+                                          ///<           allocated but may be modified on failure             <br>
     SmBooleanOperationType eOperation,    ///< [in ]: Boolean operation type                                  <br>
-    SmBrep*& rpResult                    ///< [out]: Resulting SmBrep                                        <br>
+    SmBrep*& rpResult                     ///< [out]: Resulting SmBrep                                        <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiPiecewiseMerge(
-    SmBrep* pBrep1,                       ///< [in/out]: Primary brep; modified and returned as rpResult  <br>
-    SmBrep* pBrep2,                       ///< [in/out]: Second brep; imprinted but not deleted; must    <br>
-                                          ///<          differ from pBrep1                               <br>
+    SmBrep* pBrep1,                       ///< [in/out]: Primary brep; modified and returned as rpResult      <br>
+    SmBrep* pBrep2,                       ///< [in/out]: Second brep; imprinted but not deleted; must         <br>
+                                          ///<          differ from pBrep1                                    <br>
     SmBoolean bCreateNewBrepsForFaces,    ///< [in ]: TRUE = treat each other face as a sheet face            <br>
-    SmBrep*& rpResult                    ///< [out]: Resulting SmBrep                                        <br>
+    SmBrep*& rpResult                     ///< [out]: Resulting SmBrep                                        <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiBooleanLists(
@@ -426,14 +430,14 @@ SMAPI_EXPORT SmApiStatus SmApiBooleanLists(
     const SmTArray<SmSurface*>& rSurfaces1,     ///< [in ]: First list of surfaces (for planar 2D)                 <br>
     const SmTArray<SmBrep*>& rBreps2,           ///< [in ]: Second list of breps                                   <br>
     const SmTArray<SmSurface*>& rSurfaces2,     ///< [in ]: Second list of surfaces (for planar 2D)                <br>
-    int operation,                        ///< [in ]: 0=AND, 1=OR, 2=XOR, 3=A-B, 4=B-A                      <br>
-    SmTArray<SmBrep*>& rResultBreps,      ///< [out]: Output breps                                           <br>
-    SmTArray<SmSurface*>& rResultSurfaces///< [out]: Output surfaces (if all inputs 2D)                     <br>
+    int operation,                              ///< [in ]: 0=AND, 1=OR, 2=XOR, 3=A-B, 4=B-A                       <br>
+    SmTArray<SmBrep*>& rResultBreps,            ///< [out]: Output breps                                           <br>
+    SmTArray<SmSurface*>& rResultSurfaces       ///< [out]: Output surfaces (if all inputs 2D)                     <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiBooleanTrees(
     SmTArray<SmBrep*>& rBreps,            ///< [i/o]: Array of breps; result plus unused at end              <br>
-    SmTArray<long>& rPostFixTrees        ///< [in ]: CSG tree in postfix notation                           <br>
+    SmTArray<long>& rPostFixTrees         ///< [in ]: CSG tree in postfix notation                           <br>
 );
 
 // Advanced Fillet Functions
@@ -445,7 +449,7 @@ SMAPI_EXPORT SmApiStatus SmApiFilletEdges(
     ULONG lXSectType,                     ///< [in ]: 0=linear, 1=circular, 2=blend curve                    <br>
     ULONG lContinuity,                    ///< [in ]: 1=G1, 2=G2, 3=G3 for blend curves; three-edge corner   <br>
                                           ///<        boundaries guarantee only G1 regardless of this value  <br>
-    double dThumbweight                  ///< [in ]: Thumbweight for blend (default 1.0)                    <br>
+    double dThumbweight                   ///< [in ]: Thumbweight for blend (default 1.0)                    <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiFilletEdgesPerEdge(
@@ -453,9 +457,9 @@ SMAPI_EXPORT SmApiStatus SmApiFilletEdgesPerEdge(
     SmTArray<SmEdge*>& rEdges,                              ///< [in ]: Edges to fillet                                    <br>
     SmTArray<double>& rRadii,                               ///< [in ]: Per-edge radius values                             <br>
     SmTArray<SmFilletSurfaceGeneratorType>& rXSectTypes,    ///< [in ]: Per-edge cross section types                       <br>
-    ULONG lContinuity,                                      ///< [in ]: 1=G1, 2=G2, 3=G3; three-edge corner boundaries    <br>
-                                                            ///<        guarantee only G1 regardless of this value          <br>
-    double dThumbweight                                    ///< [in ]: Thumbweight for blend (default 1.0)                <br>
+    ULONG lContinuity,                                      ///< [in ]: 1=G1, 2=G2, 3=G3; three-edge corner boundaries     <br>
+                                                            ///<        guarantee only G1 regardless of this value         <br>
+    double dThumbweight                                     ///< [in ]: Thumbweight for blend (default 1.0)                <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiVariableRadiusFillet(
@@ -464,7 +468,7 @@ SMAPI_EXPORT SmApiStatus SmApiVariableRadiusFillet(
     double dStartRadius,                  ///< [in ]: Radius at start of edge                                <br>
     double dEndRadius,                    ///< [in ]: Radius at end of edge                                  <br>
     ULONG lXSectType,                     ///< [in ]: 0=linear, 1=circular, 2=blend curve                    <br>
-    ULONG lContinuity                    ///< [in ]: 1=G1, 2=G2, 3=G3 for blend curves; three-edge corner  <br>
+    ULONG lContinuity                     ///< [in ]: 1=G1, 2=G2, 3=G3 for blend curves; three-edge corner   <br>
                                           ///<        boundaries guarantee only G1 regardless of this value  <br>
 );
 
@@ -477,45 +481,45 @@ SMAPI_EXPORT SmApiStatus SmApiSurfaceSurfaceFillet(
     SmBrep*& rpResult,                    ///< [out]: Brep with fillet surface(s)                            <br>
     ULONG lXSectType,                     ///< [in ]: 0=linear, 1=approx circular, 2=circular                <br>
     SmBoolean bMirror,                    ///< [in ]: TRUE = mirror fillet (inside-out)                      <br>
-    SmBoolean bComplement                ///< [in ]: TRUE = complement circular cross section               <br>
+    SmBoolean bComplement                 ///< [in ]: TRUE = complement circular cross section               <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiFilletPreview(
-    SmBrep* pBrep,                        ///< [in ]: Brep with fillet setup                                 <br>
-    SmTArray<SmEdge*>& rEdges,            ///< [in ]: Edges to preview fillet for                            <br>
-    double dRadius,                       ///< [in ]: Fillet radius                                          <br>
-    SmTArray<SmSurface*>& rPreviewSurfaces ///< [out]: Preview fillet surfaces                              <br>
+    SmBrep* pBrep,                         ///< [in ]: Brep with fillet setup                                 <br>
+    SmTArray<SmEdge*>& rEdges,             ///< [in ]: Edges to preview fillet for                            <br>
+    double dRadius,                        ///< [in ]: Fillet radius                                          <br>
+    SmTArray<SmSurface*>& rPreviewSurfaces ///< [out]: Preview fillet surfaces                                <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiSetBevelCorners(
     SmBrep* pBrep,                        ///< [in/out]: Brep to fillet                                      <br>
     SmTArray<SmEdge*>& rEdges,            ///< [in ]: Edges to fillet                                        <br>
     double dRadius,                       ///< [in ]: Fillet radius                                          <br>
-    SmTArray<SmVertex*>& rBevelVertices  ///< [in ]: Vertices to bevel                                     <br>
+    SmTArray<SmVertex*>& rBevelVertices   ///< [in ]: Vertices to bevel                                      <br>
 );
 
 // Advanced Offset / Shell Functions
 
 SMAPI_EXPORT SmApiStatus SmApiShellBrepFull(
-    const SmBrep* pBrep,                  ///< [in ]: Brep to shell; left unchanged                          <br>
-    double dOffsetDistance,                ///< [in ]: Offset distance                                        <br>
-    SmBoolean bDoExtendedOffset,          ///< [in ]: TRUE = extend/intersect convex edges                   <br>
-    SmBoolean bDoSelfInt,                 ///< [in ]: TRUE = handle self-intersections                       <br>
-    SmBoolean bCreateOffsetSolid,         ///< [in ]: For sheet bodies, TRUE = ruled surfaces between lamina  <br>
-                                          ///<        edges; manifold inputs always return Boolean wall volume <br>
-    const SmTArray<const SmFace*>& rFacesToShell, ///< [in ]: Faces from pBrep to shell; left unchanged        <br>
-    SmBrep*& rpResult                    ///< [out]: New shell, or NULL on failure. Fails with SM_ERR when    <br>
-                                          ///<        pBrep is a solid and the shell would not be one        <br>
+    const SmBrep* pBrep,                          ///< [in ]: Brep to shell; left unchanged                            <br>
+    double dOffsetDistance,                       ///< [in ]: Offset distance                                          <br>
+    SmBoolean bDoExtendedOffset,                  ///< [in ]: TRUE = extend/intersect convex edges                     <br>
+    SmBoolean bDoSelfInt,                         ///< [in ]: TRUE = handle self-intersections                         <br>
+    SmBoolean bCreateOffsetSolid,                 ///< [in ]: For sheet bodies, TRUE = ruled surfaces between lamina   <br>
+                                                  ///<        edges; manifold inputs always return Boolean wall volume <br>
+    const SmTArray<const SmFace*>& rFacesToShell, ///< [in ]: Faces from pBrep to shell; left unchanged                <br>
+    SmBrep*& rpResult                             ///< [out]: New shell, or NULL on failure. Fails with SM_ERR when    <br>
+                                                  ///<        pBrep is a solid and the shell would not be one          <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiOffsetBrepFull(
     SmBrep* pBrep,                        ///< [in/out]: Brep to offset. Geometry unchanged; left            <br>
                                           ///<           edit-enabled when bDoExtendedOffset and             <br>
                                           ///<           bDoSelfInt are both TRUE                            <br>
-    double dOffsetDistance,                ///< [in ]: Offset distance                                        <br>
+    double dOffsetDistance,               ///< [in ]: Offset distance                                        <br>
     SmBoolean bDoExtendedOffset,          ///< [in ]: TRUE = extend/intersect convex edges                   <br>
     SmBoolean bDoSelfInt,                 ///< [in ]: TRUE = handle self-intersections                       <br>
-    SmBrep*& rpResult                    ///< [out]: Resulting offset, or NULL on failure. With bDoSelfInt, <br>
+    SmBrep*& rpResult                     ///< [out]: Resulting offset, or NULL on failure. With bDoSelfInt, <br>
                                           ///<        fails with SM_ERR when pBrep is a solid and the offset <br>
                                           ///<        would not be one                                       <br>
 );
@@ -527,36 +531,36 @@ SMAPI_EXPORT SmApiStatus SmApiStitchIntoSolid(
     SmBoolean& rbProducesASolid,          ///< [out]: TRUE if result is manifold solid                       <br>
     ULONG& rlStitchedEdges,               ///< [out]: Number of edges stitched                               <br>
     double& rdMaxVertexGap,               ///< [out]: Max vertex gap                                         <br>
-    double& rdMaxEdgeGap                 ///< [out]: Max edge gap                                           <br>
+    double& rdMaxEdgeGap                  ///< [out]: Max edge gap                                           <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiStitchIntoShell(
     SmBrep* pBrep,                        ///< [in/out]: Brep to stitch                                      <br>
     SmBoolean& rbShellIsWellFormed,       ///< [in ]: Stitching mode, not a result: pass TRUE only for a     <br>
-                                          ///<        well-formed shell (e.g. from a solid modeler); FALSE  <br>
-                                          ///<        glues edges/vertices and ignores other problems.      <br>
-                                          ///<        Not written.                                          <br>
+                                          ///<        well-formed shell (e.g. from a solid modeler); FALSE   <br>
+                                          ///<        glues edges/vertices and ignores other problems.       <br>
+                                          ///<        Not written.                                           <br>
     double dMaxStitchingRatio,            ///< [in ]: Max allowed separation, an absolute distance in model  <br>
-                                          ///<        units (not a ratio)                                   <br>
+                                          ///<        units (not a ratio)                                    <br>
     ULONG& rlStitchedEdges,               ///< [out]: Number of edges stitched                               <br>
     double& rdMaxVertexGap,               ///< [out]: Max vertex gap                                         <br>
-    double& rdMaxEdgeGap                 ///< [out]: Max edge gap                                           <br>
+    double& rdMaxEdgeGap                  ///< [out]: Max edge gap                                           <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiUnifyNormals(
     SmBrep* pBrep,                        ///< [in/out]: Brep to orient                                      <br>
     SmFace* pStartFace,                   ///< [in ]: Face to use as orientation reference                   <br>
     ULONG lNumSamples,                    ///< [in ]: Number of samples for ray classification               <br>
-    SmTArray<SmFace*>& rFlippedFaces     ///< [out]: Faces whose normals were flipped                      <br>
+    SmTArray<SmFace*>& rFlippedFaces      ///< [out]: Faces whose normals were flipped                       <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiSimpleFaceStitch(
-    SmBrep* pBrep,                        ///< [in/out]: Brep to stitch                                      <br>
-    const SmTArray<SmFace*>& rFacesToKeep,      ///< [in ]: Faces to keep                                         <br>
-    const SmTArray<SmFace*>& rFacesToDelete,    ///< [in ]: Matching faces to delete (glued to keeps)             <br>
-    ULONG& rlStitchedEdges,               ///< [out]: Number of edges stitched                               <br>
-    double& rdMaxVertexGap,               ///< [out]: Max vertex gap                                         <br>
-    double& rdMaxEdgeGap                 ///< [out]: Max edge gap                                           <br>
+    SmBrep* pBrep,                           ///< [in/out]: Brep to stitch                                      <br>
+    const SmTArray<SmFace*>& rFacesToKeep,   ///< [in ]: Faces to keep                                          <br>
+    const SmTArray<SmFace*>& rFacesToDelete, ///< [in ]: Matching faces to delete (glued to keeps)              <br>
+    ULONG& rlStitchedEdges,                  ///< [out]: Number of edges stitched                               <br>
+    double& rdMaxVertexGap,                  ///< [out]: Max vertex gap                                         <br>
+    double& rdMaxEdgeGap                     ///< [out]: Max edge gap                                           <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiStitchAdvanced(
@@ -564,12 +568,12 @@ SMAPI_EXPORT SmApiStatus SmApiStitchAdvanced(
     double dStitchTol3d,                  ///< [in ]: 3D tolerance for stitching                             <br>
     SmBoolean bSqueezeSmallEdges,         ///< [in ]: TRUE = remove edges shorter than tolerance             <br>
     SmBoolean bSplitEdgesWithVertices,    ///< [in ]: TRUE = split edges at nearby vertices                  <br>
-    SmBoolean bMakingManifoldSolid,       ///< [in ]: TRUE = only glue lamina edge pairs                    <br>
-    SmBoolean bRemoveLaminarSlivers,      ///< [in ]: TRUE = remove sliver faces before stitching           <br>
+    SmBoolean bMakingManifoldSolid,       ///< [in ]: TRUE = only glue lamina edge pairs                     <br>
+    SmBoolean bRemoveLaminarSlivers,      ///< [in ]: TRUE = remove sliver faces before stitching            <br>
     ULONG& rlStitchedEdges,               ///< [out]: Number of edges stitched                               <br>
-    ULONG& rlLaminaEdges,                 ///< [out]: Number of lamina edges remaining                      <br>
-    double& rdMaxVertexGap,               ///< [out]: Max vertex gap found                                  <br>
-    double& rdMaxEdgeGap                 ///< [out]: Max edge gap found                                    <br>
+    ULONG& rlLaminaEdges,                 ///< [out]: Number of lamina edges remaining                       <br>
+    double& rdMaxVertexGap,               ///< [out]: Max vertex gap found                                   <br>
+    double& rdMaxEdgeGap                  ///< [out]: Max edge gap found                                     <br>
 );
 
 

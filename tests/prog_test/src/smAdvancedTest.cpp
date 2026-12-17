@@ -1066,7 +1066,7 @@ SmStatus my_test_one_ssi
             sm_GraphicsLoop();
         }
 #endif
-        my_test_ssi(pBrep1,pBrep2,1.0e-3,lNumFound);
+        SER(my_test_ssi(pBrep1,pBrep2,1.0e-3,lNumFound));
         if ( lNumFound != lNumFoundTest )
         {
             SM_ASSERT( FALSE );
@@ -1437,10 +1437,11 @@ USER NOTES ---
 *********************************************************/
 PT_EXPORT SmStatus my_test_tsurface_regression()
 {
+    SmStatus sResult = SM_SUCCESS;
     if (FALSE) {
         MYPRINTF(_T("\nEntered my_test_tsurface_regression 1")) ;
-        my_test_trim_surfaces();
-        return SM_SUCCESS;
+        PT_RUN(sResult, my_test_trim_surfaces());
+        return sResult;
     }
 
     SmContext sContext;
@@ -1478,7 +1479,7 @@ PT_EXPORT SmStatus my_test_tsurface_regression()
 #endif
         
         ULONG lNumFound;
-        my_test_ssi(pBrep2,pBrep,1.0e-3,lNumFound);// It is your function too
+        PT_RUN(sResult, my_test_ssi(pBrep2,pBrep,1.0e-3,lNumFound));// It is your function too
 #ifdef SM_GFX_CODE
         if (smGet_DoGraphics()) {
             sm_GraphicsLoop();
@@ -2116,7 +2117,7 @@ PT_EXPORT SmStatus my_test_tsurface_regression()
         SM_ASSERT(pBrep != NULL) ; delete pBrep ; pBrep = NULL ;
     }
 
-    return SM_SUCCESS;
+    return sResult;
 
 } // end my_test_tsurface_regression
 
@@ -2439,7 +2440,7 @@ static SmStatus my_create_test_extruded_surf2
 {
   // create cylinder: rad=2.0, height=5.0, angular domain=[0,dAngularStrechDeg]
   SmCone* pCyl;
-  my_create_test_cyl(crContext, 200.0, pCyl);
+  SER(my_create_test_cyl(crContext, 200.0, pCyl));
   SmObjDelete sCleanCyl( pCyl );
   
   // test the surface for type 
@@ -2577,7 +2578,7 @@ static SmStatus my_create_test_rotcyl
 {
    // build cylinder, rad = 2.0, height = 5.0, angular domain=[0,dAngularStretchDeg]
    SmCone* pCyl;
-   my_create_test_cyl(crContext, dAngularStretchDeg, pCyl);
+   SER(my_create_test_cyl(crContext, dAngularStretchDeg, pCyl));
    SmObjDelete sCleanCyl( pCyl );
 
    // test that return surface is of type SmCylinder
@@ -2864,7 +2865,7 @@ static SmStatus my_create_faces_from_boundary_planes
 {
   // When a surface has bounding planes - checks that the isoparameter boundary 
   // curves do indeed lie on those bounding planes as intended.
-  ucheck_bounding_planes(pBSS);
+  SER(ucheck_bounding_planes(pBSS));
 
   SmSurfaceCache *pSC = smsurf_GetSurfaceCache(pBSS);
 
@@ -3032,7 +3033,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
 
         SM_ASSERT( pBSC->IsDegenerate() );
 
-        my_create_edge( pBrep, pBSC );
+        SER(my_create_edge( pBrep, pBSC ));
       }
 
       // inform the public - test the results
@@ -3054,7 +3055,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
 
           // build 1st Cylinder as SmSurfOfRevolution: radius=2.0, height=5.0, analDomain=[0,240]
           SmSurfOfRevolution* pRS1;
-          my_create_test_rotcyl(sContext, 240.0, pRS1);
+          SER(my_create_test_rotcyl(sContext, 240.0, pRS1));
 
           // use 1st Cylinder to make a single face Brep
           SmBrep *pBrep = new (sContext) SmBrep();
@@ -3064,7 +3065,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
 
           // build 2nd cylinder as SmSurfOfRevolution
           SmSurfOfRevolution* pRS2;
-          my_create_test_rotcyl(sContext, 240.0, pRS2);
+          SER(my_create_test_rotcyl(sContext, 240.0, pRS2));
 
           // might extract from the surface itself, but that's somewhat cumbersome
 
@@ -3137,7 +3138,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
               sFrame.Translate( SmVector3d(.05, .05, .05) );
               pBSC->Transform( sFrame,NULL);
 
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
 
           // inform the public - test results
@@ -3248,7 +3249,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
               sFrame.Translate( SmVector3d(.05, .05, .05) );
               pBSC->Transform( sFrame,NULL);
 
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
 
           // inform the public - test results
@@ -3395,7 +3396,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
               SmCurve* pC = s3DCurves[ii];
               SmBSplineCurve* pBSC = SM_CAST_PTR(SmBSplineCurve, pC);
               NER(pBSC);               
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
 
           // inform the public - test results
@@ -3525,7 +3526,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
               SmCurve* pC = s3DCurves[ii];
               SmBSplineCurve* pBSC = SM_CAST_PTR(SmBSplineCurve, pC);
               NER(pBSC);               
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
 
           // inform the public - test results
@@ -3641,7 +3642,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
               sFrame.Translate( SmVector3d(.05, .05, .05) );
               pBSC->Transform( sFrame,NULL);
 
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
 
           // inform the public - test the results
@@ -3665,7 +3666,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
 
           // build 1st Cylinder as SmSurfOfRevolution: radius=2.0, height=5.0, analDomain=[0,180]
           SmSurfOfRevolution* pRS1;
-          my_create_test_rotcyl(sContext, 180.0, pRS1);
+          SER(my_create_test_rotcyl(sContext, 180.0, pRS1));
 
           // insert surface into pBrep as a face
           SmBrep *pBrep = new (sContext) SmBrep();
@@ -3677,7 +3678,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
 
           // build 2nd Cylinder as SmSurfOfRevolution: radius=2.0, height=5.0, analDomain=[0,180]
           SmSurfOfRevolution* pRS2;
-          my_create_test_rotcyl(sContext, 180.0, pRS2);
+          SER(my_create_test_rotcyl(sContext, 180.0, pRS2));
 
           // Build transform
           SmAxis2Placement sA2P;
@@ -3749,7 +3750,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
               sFrame.Translate( SmVector3d(.05, .05, .05) );
               pBSC->Transform( sFrame,NULL);
 
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
 
           // inform the public - test results
@@ -3861,7 +3862,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
               SmCurve* pC = s3DCurves[ii];
               SmBSplineCurve* pBSC = SM_CAST_PTR(SmBSplineCurve, pC);
               NER(pBSC);               
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
 
           // inform the public - test results
@@ -3977,7 +3978,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
 
               SM_ASSERT(!pBSC->IsDegenerate() );
 
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
 
           // inform the public - test results
@@ -4001,7 +4002,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
 
           // build 1st Cylinder as SmSurfOfRevolution: radius=2.0, height=5.0, analDomain=[0,180]
           SmSurfOfRevolution* pRS1;
-          my_create_test_rotcyl(sContext, 180.0, pRS1);
+          SER(my_create_test_rotcyl(sContext, 180.0, pRS1));
 
           // insert surface into pBrep as a face
           SmBrep *pBrep = new (sContext) SmBrep();
@@ -4013,7 +4014,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
 
           // build 2nd Cylinder as SmSurfOfRevolution: radius=2.0, height=5.0, analDomain=[0,180]
           SmSurfOfRevolution* pRS2;
-          my_create_test_rotcyl(sContext, 180.0, pRS2);
+          SER(my_create_test_rotcyl(sContext, 180.0, pRS2));
 
           // Build transform
           SmAxis2Placement sA2P;
@@ -4085,7 +4086,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
               sFrame.Translate( SmVector3d(.05, .05, .05) );
               pBSC->Transform( sFrame,NULL);
 
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
 
 
@@ -4109,7 +4110,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
 
           // build 1st Cylinder as SmSurfOfRevolution: radius=2.0, height=5.0, analDomain=[0,180]
           SmSurfOfRevolution* pRS1;
-          my_create_test_rotcyl(sContext, 180.0, pRS1);
+          SER(my_create_test_rotcyl(sContext, 180.0, pRS1));
 
           // insert surface into pBrep as a face
           SmBrep *pBrep = new (sContext) SmBrep();
@@ -4121,7 +4122,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
 
           // build 2nd Cylinder as SmSurfOfRevolution: radius=2.0, height=5.0, analDomain=[0,180]
           SmSurfOfRevolution* pRS2;
-          my_create_test_rotcyl(sContext, 180.0, pRS2);
+          SER(my_create_test_rotcyl(sContext, 180.0, pRS2));
 
           // Build transform
           SmAxis2Placement sA2P;
@@ -4195,7 +4196,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
               sFrame.Translate( SmVector3d(.05, .05, .05) );
               pBSC->Transform( sFrame );
 
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
 
 
@@ -4219,7 +4220,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
 
           // build 1st Cylinder as SmSurfOfRevolution: radius=2.0, height=5.0, analDomain=[0,180]
           SmSurfOfRevolution* pRS1;
-          my_create_test_rotcyl(sContext, 180.0, pRS1);
+          SER(my_create_test_rotcyl(sContext, 180.0, pRS1));
 
           // insert surface into pBrep as a face
           SmBrep *pBrep = new (sContext) SmBrep();
@@ -4231,7 +4232,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
 
           // build 1st Cylinder as SmSurfOfRevolution: radius=2.0, height=5.0, analDomain=[0,180]
           SmSurfOfRevolution* pRS2;
-          my_create_test_rotcyl(sContext, 180.0, pRS2);
+          SER(my_create_test_rotcyl(sContext, 180.0, pRS2));
 
           // Build transform
           SmAxis2Placement sA2P;
@@ -4305,7 +4306,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
               sFrame.Translate( SmVector3d(.05, .05, .05) );
               pBSC->Transform( sFrame );
 
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
 
           // inform the public - test results
@@ -4444,7 +4445,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
               SM_ASSERT(pBSC->IsDegenerate());
 
               NER(pBSC);               
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
 
           // inform the public - test results
@@ -4516,8 +4517,8 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
           // Build faces into pBrep on the bounding planes of the input SmBSplineSurfaces.
           // This builds 4 sides of a box that incloses surface pBSS1 and pBSS2 whe
           //   the boundary isoparameter curves of pBSS1 and pBSS2 are planar.
-          my_create_faces_from_boundary_planes(pBSS1, 5.0, pBrep);
-          my_create_faces_from_boundary_planes(pBSS2, 5.0, pBrep);
+          SER(my_create_faces_from_boundary_planes(pBSS1, 5.0, pBrep));
+          SER(my_create_faces_from_boundary_planes(pBSS2, 5.0, pBrep));
 
           // GlobalSurfaceIntersect arguments
           SmBoolean bUseSurfaceEdges[2];
@@ -4573,7 +4574,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
               SM_ASSERT(!pBSC->IsDegenerate());
 
               NER(pBSC);               
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
 
           
@@ -4631,8 +4632,8 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
           // Build faces into pBrep on the bounding planes of the input SmBSplineSurfaces.
           // This builds 4 sides of a box that incloses surface pBSS1 and pBSS2 whe
           //   the boundary isoparameter curves of pBSS1 and pBSS2 are planar.
-          my_create_faces_from_boundary_planes(pBSS1, 5.0, pBrep);
-          my_create_faces_from_boundary_planes(pBSS2, 5.0, pBrep);
+          SER(my_create_faces_from_boundary_planes(pBSS1, 5.0, pBrep));
+          SER(my_create_faces_from_boundary_planes(pBSS2, 5.0, pBrep));
 
           // GlobalSurfaceIntersect arguments
           SmBoolean bUseSurfaceEdges[2];
@@ -4684,7 +4685,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
 
               SM_ASSERT(pBSC->IsDegenerate() );
 
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
           
           // inform the public - test results
@@ -4748,8 +4749,8 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
           // Build faces into pBrep on the bounding planes of the input SmBSplineSurfaces.
           // This builds 4 sides of a box that incloses surface pBSS1 and pBSS2 whe
           //   the boundary isoparameter curves of pBSS1 and pBSS2 are planar.
-          my_create_faces_from_boundary_planes(pBSS1, 5.0, pBrep);
-          my_create_faces_from_boundary_planes(pBSS2, 5.0, pBrep);
+          SER(my_create_faces_from_boundary_planes(pBSS1, 5.0, pBrep));
+          SER(my_create_faces_from_boundary_planes(pBSS2, 5.0, pBrep));
 
           // GlobalSurfaceIntersect arguments
           SmBoolean bUseSurfaceEdges[2];
@@ -4801,7 +4802,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
 
               SM_ASSERT(pBSC->IsDegenerate() );
 
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
           
           // inform the public - test results
@@ -4874,8 +4875,8 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
           // Build faces into pBrep on the bounding planes of the input SmBSplineSurfaces.
           // This builds 4 sides of a box that incloses surface pBSS1 and pBSS2 whe
           //   the boundary isoparameter curves of pBSS1 and pBSS2 are planar.
-          my_create_faces_from_boundary_planes(pBSS1, 5.0, pBrep);
-          my_create_faces_from_boundary_planes(pBSS2, 5.0, pBrep);
+          SER(my_create_faces_from_boundary_planes(pBSS1, 5.0, pBrep));
+          SER(my_create_faces_from_boundary_planes(pBSS2, 5.0, pBrep));
 
           // GlobalSurfaceIntersect arguments
           SmBoolean bUseSurfaceEdges[2];
@@ -4924,7 +4925,7 @@ PT_EXPORT SmStatus my_ssi_analytic_demo( )
               SmBSplineCurve* pBSC = SM_CAST_PTR(SmBSplineCurve, pC);
 
               NER(pBSC);               
-              my_create_edge(pBrep, pBSC);
+              SER(my_create_edge(pBrep, pBSC));
             }
           
           // inform the public - test results
@@ -5053,10 +5054,13 @@ if ( cbiJavaOnly )
     PT_RUN(sResult, my_test_extent3d());
     MYPRINTF(_T("&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&& - SmPseudoBox\n"));
     PT_RUN(sResult, my_test_pseudobox());
+    MYPRINTF(_T("&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&& - SmPointSet3d Centroid\n"));
+    PT_RUN(sResult, my_test_pointset_centroid());
     MYPRINTF(_T("&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&& - SmSolutionArray\n"));
     PT_RUN(sResult, my_test_solution());
 
     MYPRINTF(_T("&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&& - Basic creation\n"));
+    PT_RUN(sResult, my_test_analytic_curve_mirrors());
     PT_RUN(sResult, my_test_creation());
     MYPRINTF(_T("&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&& - B-Spline Curve Methods\n"));
     PT_RUN(sResult, my_test_bsplinecurve());
@@ -5128,6 +5132,7 @@ if ( cbiJavaOnly )
   // smsurf_test file tests
   {
     MYPRINTF(_T("&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&& - Analytic Surfaces\n"));
+    PT_RUN(sResult, my_test_analytic_surface_mirrors());
     PT_RUN(sResult, my_test_analytic_surfaces());
     MYPRINTF(_T("&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&& - BSpline Surfaces\n"));
     PT_RUN(sResult, my_test_bsplinesurface());

@@ -58,12 +58,5 @@ For **validate_usd.py**, use the wrapper scripts (`validate_usd.bat` / `validate
 
 ## Notes
 - The CLI wraps the library’s `BrepUsdSchemaValidator`; validation output is printed to stdout.
-- The CLI ships in the release package as `brep_usdschema_validator_cli/`. The `validate_usd` wrappers expect a repo checkout, so from a release package run `validate_usd.py` directly, with Python 3.12 and `usd-validation-nvidia` installed (`pip install "usd-validation-nvidia>=1.22.0,<2"`). From the package root, on Linux:
-
-  ```bash
-  LD_LIBRARY_PATH="$PWD/lib:$PWD/extraLibs" PYTHONPATH="$PWD/usdpy" \
-      python3 brep_usdschema_validator_cli/validate_usd.py path/to/file.usda
-  ```
-
-  On Windows, put `lib` and `extraLibs` on `PATH` instead of `LD_LIBRARY_PATH`.
+- The CLI ships in the release package as `brep_usdschema_validator_cli/`, and the scripts work there too, using the package's OpenUSD and schema. The package has no Python, so set `PYTHON` to a Python 3.12 with `usd-validation-nvidia` installed (default `python3`, or `python` on Windows).
 

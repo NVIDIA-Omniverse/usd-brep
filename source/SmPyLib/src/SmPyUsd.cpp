@@ -172,6 +172,32 @@ void bind_usd(py::module_& parent)
         .def_property_readonly("failures", [](const SmApiUsdGeometryPrimResult& r) { return r.m_sFailures; })
         .def_property_readonly("message", [](const SmApiUsdGeometryPrimResult& r) { return r.m_sMessage; });
 
+    py::class_<SmApiUsdOverlap>(m, "BrepOverlap",
+        "Read-only pair from ``find_brep_overlaps_file``. A Brep is a BrepArray prim and a member index.")
+        .def_property_readonly("path_a", [](const SmApiUsdOverlap& r) { return r.m_sPathA; })
+        .def_property_readonly("brep_a", [](const SmApiUsdOverlap& r) { return r.m_lBrepA; })
+        .def_property_readonly("path_b", [](const SmApiUsdOverlap& r) { return r.m_sPathB; })
+        .def_property_readonly("brep_b", [](const SmApiUsdOverlap& r) { return r.m_lBrepB; })
+        .def_property_readonly("relationship", [](const SmApiUsdOverlap& r) {
+            return std::string(SmApiUsdOverlapRelationshipName(r.m_eRelationship));
+        })
+        .def_property_readonly("distance", [](const SmApiUsdOverlap& r) { return r.m_dDistance; })
+        .def_property_readonly("overlap_volume", [](const SmApiUsdOverlap& r) -> py::object {
+            return r.m_dOverlapVolume < 0.0 ? py::none() : py::cast(r.m_dOverlapVolume);
+        })
+        .def_property_readonly("method", [](const SmApiUsdOverlap& r) { return r.m_sMethod; })
+        .def_property_readonly("inconsistent", [](const SmApiUsdOverlap& r) { return r.m_bInconsistent; },
+            "True when the Boolean contradicted the sampled relationship: a sampled overlap is kept,\n"
+            "sampled contact becomes ``undetermined``, and ``method`` says why.");
+
+    py::class_<SmApiUsdOverlapResult>(m, "BrepOverlapReport",
+        "Read-only outcome of ``find_brep_overlaps_file``.")
+        .def_property_readonly("brep_count", [](const SmApiUsdOverlapResult& r) { return r.m_lBrepCount; })
+        .def_property_readonly("candidate_pairs", [](const SmApiUsdOverlapResult& r) { return r.m_lCandidatePairs; })
+        .def_property_readonly("overlaps", [](const SmApiUsdOverlapResult& r) { return r.m_sOverlaps; })
+        .def_property_readonly("failed", [](const SmApiUsdOverlapResult& r) { return r.m_sFailed; })
+        .def_property_readonly("skipped", [](const SmApiUsdOverlapResult& r) { return r.m_sSkipped; });
+
     py::class_<SmPyUsdBrepImportReport>(m, "BrepImportReport",
         "Results from a completed partial BRep import scan.")
         .def_property_readonly("breps", [](const SmPyUsdBrepImportReport& rReport) {
@@ -216,10 +242,11 @@ void bind_usd(py::module_& parent)
        "\n"
        "Wraps: SmApiUsdEnsurePluginRegistered");
 
-    // NOTE: ``heal`` defaults to FALSE. TRUE enables the metadata-selected
-    // import healer; SMLib-authored data normally skips that pass. Healing can
-    // change topology and tolerances, while conversion normalization and
-    // approximation occur independently of this option.
+    // NOTE: ``heal`` defaults to FALSE, unlike the C API: healing every Brep
+    // regressed some results. TRUE runs the import healer on every Brep,
+    // SMLib-authored ones included. Healing can change topology and
+    // tolerances, while conversion normalization and approximation occur
+    // independently of this option.
     m.def("import_breps", [](const std::string& filename, bool heal, bool allowPartial) -> py::object {
         std::vector<SmBrep*> breps;
         if (!allowPartial)
@@ -250,11 +277,14 @@ void bind_usd(py::module_& parent)
        "Args:\n"
        "    filename: Path to a USD file (``.usda``, ``.usdc``, or\n"
        "        ``.usd``).\n"
-       "    heal: Enable metadata-selected healing. Defaults to ``False``\n"
-       "        (the C API default is ``True``). SMLib-authored data normally\n"
-       "        skips the healer even when enabled. Healing can change topology\n"
-       "        and tolerances; there is no fixed tolerance multiplier. Disabling\n"
-       "        healing does not disable conversion normalization or approximation.\n"
+       "    heal: Run the import healer on every Brep, SMLib-authored ones\n"
+       "        included. Defaults to ``False`` (the C API default is ``True``).\n"
+       "        If the Breps are invalid, or any operation on them fails or\n"
+       "        gives wrong results, try again with ``heal=True``. The\n"
+       "        healer runs after each Brep is built, so it cannot rescue a\n"
+       "        failed import. Healing can change topology and tolerances;\n"
+       "        there is no fixed tolerance multiplier. Disabling healing does\n"
+       "        not disable conversion normalization or approximation.\n"
        "    allow_partial: If ``True``, attempt every locatable packed Brep\n"
        "        and retain successful imports when another member fails.\n"
        "        Keyword-only.\n"
@@ -581,7 +611,9 @@ void bind_usd(py::module_& parent)
        "    chord_height_tolerance, curve_angle_tolerance_deg,\n"
        "        surface_angle_tolerance_deg, max_edge_length, max_aspect_ratio:\n"
        "        Same meaning and defaults as ``tessellate()``. Keyword-only.\n"
-       "    heal: Run the healer while importing. Defaults to ``False``. Keyword-only.\n"
+       "    heal: Run the healer while importing. Defaults to ``False``. If\n"
+       "        results report failed faces, try ``heal=True``.\n"
+       "        Keyword-only.\n"
        "    threads: Tessellation threads; ``0`` (default) is automatic. Keyword-only.\n"
        "\n"
        "Returns:\n"
@@ -656,9 +688,53 @@ void bind_usd(py::module_& parent)
        "Returns:\n"
        "    list[GeometryValidationResult]: one per BrepArray, in prim path order. An invalid\n"
        "    Brep is a result (``ok`` is ``False``, ``failures`` lists the checks), not an exception.\n"
+       "    A failure reads ``check: Brep 0 face 3 edge 12 SmEdgeuse: what was found``. Face, edge\n"
+       "    and vertex indices are positions within that Brep, in BrepArray order: face 0 is the\n"
+       "    Brep's first face. Any of them is left out when the failing object has none.\n"
        "\n"
        "Notes:\n"
        "    Breps are not healed first. The file is not modified.\n"
        "\n"
        "Wraps: SmApiUsdValidateGeometryFile");
+
+    m.def("find_brep_overlaps_file",
+        [](const std::string& input, double clearance, bool exactCheck, bool overlapVolume, bool includeHidden) {
+            SmApiUsdOverlapOptions options;
+            options.m_dClearance = clearance;
+            options.m_bExactCheck = exactCheck;
+            options.m_bOverlapVolume = overlapVolume;
+            options.m_bIncludeHidden = includeHidden;
+            SmApiUsdOverlapResult result;
+            const SmStatus status = SmApiUsdFindBrepOverlapsFile(input.c_str(), options, result);
+            if (status != SM_SUCCESS)
+                throw std::runtime_error("find_brep_overlaps_file failed: " + std::string(sm_status_name(status)) +
+                                         "; " + result.m_sMessage);
+            return result;
+        },
+        py::arg("input"), py::kw_only(), py::arg("clearance") = 0.0, py::arg("exact_check") = true,
+        py::arg("overlap_volume") = false, py::arg("include_hidden") = false, py::call_guard<py::gil_scoped_release>(),
+       "Find Breps in a USD file that interpenetrate, touch, contain each other or are closer than a clearance.\n"
+       "\n"
+       "Args:\n"
+       "    input: USD file with BrepArray prims. Each instance is a placement of its own.\n"
+       "    clearance: Also report separate Breps closer than this, in stage units. Keyword-only.\n"
+       "    exact_check: Confirm touching pairs with a Boolean intersection, catching overlaps the sampled\n"
+       "        test misses (default ``True``). Keyword-only.\n"
+       "    overlap_volume: Measure the overlap volume of every interpenetrating pair, and give a\n"
+       "        containing pair the contained Brep's volume. Slow. Keyword-only.\n"
+       "    include_hidden: Also search invisible prims and prims with guide or proxy purpose, which are\n"
+       "        skipped by default. Keyword-only.\n"
+       "\n"
+       "Returns:\n"
+       "    BrepOverlapReport: the reported pairs, failed imports, and skipped placements. Hidden BrepArrays\n"
+       "    (see include_hidden), those under a PointInstancer and those with a projective transform are\n"
+       "    skipped. PointInstancer instances are not placed; a prototype outside its PointInstancer is\n"
+       "    tested where it is.\n"
+       "\n"
+       "Notes:\n"
+       "    Transforms, visibility and purpose are read at the default time.\n"
+       "    The file is not modified. Runs in a context of its own, without holding the GIL, so several\n"
+       "    threads may call it at once.\n"
+       "\n"
+       "Wraps: SmApiUsdFindBrepOverlapsFile");
 }

@@ -39,6 +39,7 @@ API_EXPORT SmStatus TestSmProjectCurve();
 API_EXPORT SmStatus TestSmCurveSweep();
 API_EXPORT SmStatus TestSmCurveSweepFromFaces();
 API_EXPORT SmStatus TestSmTaperExtrude();
+API_EXPORT SmStatus TestSmTaperExtrudeSinglePolyline();
 API_EXPORT SmStatus TestSmNonManifoldSweep();
 API_EXPORT SmStatus TestSmNonManifoldRotationalSweep();
 API_EXPORT SmStatus TestSmBooleanWithOptions();

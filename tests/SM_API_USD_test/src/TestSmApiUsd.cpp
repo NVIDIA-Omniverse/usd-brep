@@ -19,6 +19,7 @@
 #include <SmApiPrimitives.h>
 #include <SmApiBrep.h>
 #include <SmApiUsd.h>
+#include <SmApiUsdBrepOverlaps.h>
 #include <SmApiUsdGeometryValidate.h>
 #include <SmApiUsdHeal.h>
 #include <SmApiUsdTessellate.h>
@@ -31,6 +32,8 @@
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/xformable.h>
+#include <pxr/usd/usdGeom/mesh.h>
+#include <pxr/usd/usdGeom/primvarsAPI.h>
 
 // Load kernel declarations before Windows macros introduced by USD.
 #include <UsdBrepHeaders.h>
@@ -803,6 +806,72 @@ static SmStatus TestGeometryValidate()
 }
 
 //*************************************************************************
+// TestFindBrepOverlapsPrimList
+//   SmApiUsdBrepOverlaps.h: the prim-list overload, which the Python file call does not reach.
+//*************************************************************************
+static SmStatus TestFindBrepOverlapsPrimList()
+{
+    // A unit box at /World/Brep0, placed by two instanceable references: /B half a unit along x from /A.
+    SmBrep* pBox = nullptr;
+    SER(SmApiCreateBox(SmVector3d(0.0, 0.0, 0.0), 1.0, 1.0, 1.0, pBox));
+    const std::string sFilename = kOutputDir + "test_find_brep_overlaps_prim_list.usda";
+    SmStatus stat = SmApiUsdExportBrep(sFilename.c_str(), pBox);
+    delete pBox;
+    SER(stat);
+    pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(sFilename);
+    if (!stage)
+        return SM_ERR;
+    for (const char* pName : { "/A", "/B" })
+    {
+        pxr::UsdPrim instance = stage->DefinePrim(pxr::SdfPath(pName), pxr::TfToken("Xform"));
+        if (!instance.GetReferences().AddInternalReference(pxr::SdfPath("/World")) || !instance.SetInstanceable(true))
+            return SM_ERR;
+    }
+    const pxr::UsdGeomXformable sXformB(stage->GetPrimAtPath(pxr::SdfPath("/B")));
+    if (!sXformB.AddTranslateOp().Set(pxr::GfVec3d(0.5, 0.0, 0.0)))
+        return SM_ERR;
+    const pxr::UsdPrim sA = stage->GetPrimAtPath(pxr::SdfPath("/A/Brep0"));
+    const pxr::UsdPrim sB = stage->GetPrimAtPath(pxr::SdfPath("/B/Brep0"));
+    const pxr::UsdPrim sNotBrep = stage->DefinePrim(pxr::SdfPath("/NotBrep"), pxr::TfToken("Xform"));
+    if (!sA.IsInstanceProxy() || !sB.IsInstanceProxy())
+        return SM_ERR;
+
+    auto report = [](const char* pCase, const SmApiUsdOverlapResult& crResult)
+    {
+        printf("FAIL: %s: %zu Breps, %zu overlaps, %zu failed, %zu skipped\n", pCase, crResult.m_lBrepCount,
+               crResult.m_sOverlaps.size(), crResult.m_sFailed.size(), crResult.m_sSkipped.size());
+        for (const SmApiUsdOverlap& crOverlap : crResult.m_sOverlaps)
+            printf("    %s / %s: %s (%s)\n", crOverlap.m_sPathA.c_str(), crOverlap.m_sPathB.c_str(),
+                   SmApiUsdOverlapRelationshipName(crOverlap.m_eRelationship), crOverlap.m_sMethod.c_str());
+        for (const auto& crFailed : crResult.m_sFailed)
+            printf("    failed %s: %s\n", crFailed.first.c_str(), crFailed.second.c_str());
+        return SM_ERR;
+    };
+    const SmApiUsdOverlapOptions sOptions;
+
+    // Instance proxies passed in directly are each a placement of their own.
+    SmApiUsdOverlapResult result;
+    SER(SmApiUsdFindBrepOverlaps(std::vector<pxr::UsdPrim>{ sA, sB }, sOptions, result));
+    if (result.m_lBrepCount != 2 || result.m_sOverlaps.size() != 1 || !result.m_sFailed.empty()
+        || result.m_sOverlaps[0].m_sPathA != "/A/Brep0" || result.m_sOverlaps[0].m_sPathB != "/B/Brep0"
+        || result.m_sOverlaps[0].m_eRelationship != SmApiUsdOverlapRelationship::Interpenetrating)
+        return report("instance proxies", result);
+
+    // A prim listed twice is one placement, not a Brep overlapping itself.
+    SER(SmApiUsdFindBrepOverlaps(std::vector<pxr::UsdPrim>{ sA, sB, sA }, sOptions, result));
+    if (result.m_lBrepCount != 2 || result.m_sOverlaps.size() != 1)
+        return report("prim listed twice", result);
+
+    // A prim that holds no Brep is reported, and the others are still searched.
+    SER(SmApiUsdFindBrepOverlaps(std::vector<pxr::UsdPrim>{ sA, sNotBrep, sB }, sOptions, result));
+    if (result.m_lBrepCount != 2 || result.m_sOverlaps.size() != 1 || result.m_sFailed.size() != 1
+        || result.m_sFailed[0].first != "/NotBrep" || result.m_sFailed[0].second != "no Brep could be imported")
+        return report("prim without Breps", result);
+
+    return SM_SUCCESS;
+}
+
+//*************************************************************************
 // TestSmApiUsdExportBrep
 //   Create a single sphere, export it to USD, verify file was written.
 //*************************************************************************
@@ -818,6 +887,7 @@ SmStatus TestSmApiUsdExportBrep()
     SER(TestTessellateBrepArray());
     SER(TestHealBrepArray());
     SER(TestGeometryValidate());
+    SER(TestFindBrepOverlapsPrimList());
 
     SmVector3d sPosition(0.0, 0.0, 0.0);
     SmBrep* pSphere = NULL;
@@ -873,6 +943,21 @@ SmStatus TestSmApiUsdExportBreps()
     }
 
     std::vector<SmBrep*> breps = { pBox, pSphere };
+
+    // A face whose surface has no owner (seen in a bad boolean result) must fail the export, not crash.
+    SmTArray<SmFace*> sphereFaces;
+    pSphere->GetFaces(sphereFaces);
+    SmSurface* pSurface = sphereFaces[0]->GetSurface();
+    pSurface->SetOwner(NULL);
+    std::string sInvalidFilename = kOutputDir + "test_export_breps_invalid.usda";
+    stat = SmApiUsdExportBreps(sInvalidFilename.c_str(), breps);
+    pSurface->SetOwner(sphereFaces[0]);
+    if (stat != SM_ERR_INVALID_INPUT)
+    {
+        delete pBox;
+        delete pSphere;
+        return SM_ERR;
+    }
 
     std::string sFilename = kOutputDir + "test_export_breps.usda";
     stat = SmApiUsdExportBreps(sFilename.c_str(), breps);
@@ -1351,6 +1436,48 @@ SmStatus TestSmApiUsdMeshRoundtrip()
 
     delete pPoly;
     pPoly = nullptr;
+
+    // The box was deleted before export, so its face pointers are stale; the mesh still needs
+    // one face-varying normal per face vertex: unit length, perpendicular to that vertex's own
+    // face, and pointing out of the box. A normal taken from a neighbouring face fails.
+    {
+        pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(sFilename);
+        pxr::UsdGeomMesh mesh(stage ? stage->GetPrimAtPath(pxr::SdfPath("/World/Mesh0")) : pxr::UsdPrim());
+        pxr::UsdGeomPrimvar normals = pxr::UsdGeomPrimvarsAPI(mesh.GetPrim()).GetPrimvar(pxr::UsdGeomTokens->normals);
+        pxr::VtVec3fArray points;
+        pxr::VtIntArray faceVertexCounts;
+        pxr::VtIntArray faceVertexIndices;
+        pxr::VtVec3fArray flatNormals;
+        if (!mesh || !normals || normals.GetInterpolation() != pxr::UsdGeomTokens->faceVarying
+            || !mesh.GetPointsAttr().Get(&points) || points.empty()
+            || !mesh.GetFaceVertexCountsAttr().Get(&faceVertexCounts)
+            || !mesh.GetFaceVertexIndicesAttr().Get(&faceVertexIndices) || !normals.ComputeFlattened(&flatNormals)
+            || flatNormals.size() != faceVertexIndices.size())
+            return SM_ERR;
+
+        // The box is convex, so the mean of its points is inside it.
+        pxr::GfVec3f center(0.0f);
+        for (const pxr::GfVec3f& p : points)
+            center += p;
+        center /= static_cast<float>(points.size());
+
+        size_t lOffset = 0;
+        for (const int iCount : faceVertexCounts)
+        {
+            const pxr::GfVec3f& a = points[faceVertexIndices[lOffset]];
+            const pxr::GfVec3f faceNormal = pxr::GfCross(points[faceVertexIndices[lOffset + 1]] - a,
+                                                         points[faceVertexIndices[lOffset + 2]] - a).GetNormalized();
+            for (int kk = 0; kk < iCount; ++kk)
+            {
+                const pxr::GfVec3f& n = flatNormals[lOffset + kk];
+                if (std::fabs(n.GetLength() - 1.0f) > 1e-5f
+                    || std::fabs(std::fabs(pxr::GfDot(n, faceNormal)) - 1.0f) > 1e-5f
+                    || pxr::GfDot(n, a - center) <= 0.0f)
+                    return SM_ERR;
+            }
+            lOffset += iCount;
+        }
+    }
 
     SmPolyBrep* pImported = nullptr;
     stat = SmApiUsdImportMesh(sFilename.c_str(), "/World/Mesh0", pImported);

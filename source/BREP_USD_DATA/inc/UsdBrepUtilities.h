@@ -14,6 +14,8 @@
 // USD includes
 #include "UsdBrepHeaders.h"
 
+#include <pxr/base/gf/range3d.h>
+
 namespace UsdBrepData
 {
 
@@ -31,6 +33,15 @@ USDBREP_EXPORT bool IsOmniSolidResourcesPluginRegistered();
 // Check that OpenUSD knows the BrepArray schemas: false if the plugin was registered after a stage was opened.
 // Call it only when reading: like opening a stage, it fixes OpenUSD's schema types for the rest of the process.
 USDBREP_EXPORT bool AreOmniSolidSchemasKnown();
+
+// True for a prim that holds Breps: one with the BrepArray type, or one with a brep:regionCount attribute,
+// as a BrepArray written without the omniSolid schema's type name has. SmApiUsdTessellate, the geometry validator
+// and SmApiUsdFindBrepOverlaps use it; USD import, heal and FindBrepArrayPrims still need the type name.
+USDBREP_EXPORT bool IsBrepArrayPrim(const pxr::UsdPrim& rPrim);
+
+// The smallest float box that contains rRange: min corners rounded down, max corners rounded up, clamped to the finite
+// float range. Empty stays empty.
+USDBREP_EXPORT pxr::GfRange3f EnclosingFloatRange(const pxr::GfRange3d& rRange);
 
 // Add the specified single apply schema to primSpec
 USDBREP_EXPORT bool AddAppliedSchema(const pxr::SdfPrimSpecHandle& rPrimSpecHandle, const pxr::TfToken& rAppliedSchemaToken);

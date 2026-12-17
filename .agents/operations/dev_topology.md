@@ -62,7 +62,7 @@ Used by `tools/smlib_gui/operations/picking.py` for right-click viewport selecti
 | `assert_valid(object, level=2, walk=True)` | Call `SmObject::AssertValid` on a `Brep`, `Face`, `Edge`, `Vertex`, `Loop`, `Loopuse`, `Edgeuse`, `Curve`, or `Surface`. Returns `True` when checks passed, and writes failed reports to `sys.stderr`. Checks run in **both** debug and release builds. Default `level=2` / `walk=True` is expensive on a large Brep. |
 | `assert_valid_reports(object, level=2, walk=True)` | Same checks, returning `(ok, reports)` where `reports` is a list of formatted report lines (empty when `ok`). Writes nothing to stderr, so the caller owns presentation. |
 
-Both deliberately avoid `sm_AssertValid`, which returns `TRUE` without testing anything outside `SM_DEBUG_CODE`, and format the `SmAssertArray` in the binding rather than calling `SmAssertArray::Dump`, whose `smos_WriteBuffer` output is debug-only. Report text is therefore identical in both configurations, except for the originating file/line labels, which `SmAssertReport` only stores in debug SMLib.
+Both deliberately avoid `sm_AssertValid`, which returns `TRUE` without testing anything outside `SM_DEBUG_CODE`, and format the `SmAssertArray` in the binding rather than calling `SmAssertArray::Dump`, whose `smos_WriteBuffer` output is debug-only. Report text is therefore identical in both configurations, except for the originating file/line labels, which `SmAssertReport` only stores in debug [SMLib](../docs/OVERVIEW.md#what-it-is).
 
 Used by `tools/smlib_gui` **AssertValid** on the selected active object and on the current topology pick; the inspector shows the formatted reports.
 
@@ -86,7 +86,7 @@ These take stable `Edge` / `Face` handles from `_omni_solid` and return dev type
 | `edgeuse_of_face(edge, face)` | `Edgeuse \| None` | Oriented edgeuse on `face`; `None` if not incident. |
 | `loop_of_face(edge, face)` | `Loop \| None` | Loop on `face` containing the edge; `None` if not incident. |
 | `face_loops(face)` | `list[Loop]` | Canonical face traversal; all trim loops, with the outer loop first when present. |
-| `poly_face_original_face_index(poly_face)` | `int` | Source BRep face index retained by a tessellation polygon; `-1` when unavailable. |
+| `poly_face_original_face_index(poly_face)` | `int` | Source [BRep](../docs/OVERVIEW.md#brep-boundary-representation) face index retained by a tessellation polygon; `-1` when unavailable. |
 
 Stable `_omni_solid` still exposes `face.edges()`, `face.vertices()`, `edge.faces()`, etc. Only oriented loopuse/edgeuse traversal lives here.
 
@@ -115,7 +115,7 @@ C++ scratch pad for calling SMLib without wrapping each kernel entry in `_smlib_
 
 | Function | Purpose |
 |---|---|
-| `kernel_create_box(origin, length, width, height)` | Kernel-direct `SmPrimitiveCreation::CreateBox` without SM_API validation. Degenerate dimensions (e.g. zero height) build an invalid Brep, for exercising `assert_valid`. |
+| `kernel_create_box(origin, length, width, height)` | Kernel-direct `SmPrimitiveCreation::CreateBox` without [SM_API](../docs/OVERVIEW.md#what-it-is) validation. Degenerate dimensions (e.g. zero height) build an invalid Brep, for exercising `assert_valid`. |
 | `user_test_example()` | Kernel-direct analog of GUI `user_test.py` test_2. GUI **test_3** calls `result = smdev.user_test_example()`. Returns the box Brep. |
 | `user_test()` | Ad-hoc stub. GUI **test_4** calls `result = smdev.user_test()`. Return a Brep for tessellation, or `None`. |
 

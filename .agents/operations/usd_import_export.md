@@ -85,7 +85,7 @@ Load all BRep prims from a USD file.
 - `BrepImportReport.breps` contains successful imports. `items` contains one `BrepImportResult` per attempted packed member in traversal/packed order, plus a prim-level result when malformed `BrepArray` data cannot be decoded. `failures` is the failed subset of `items`, and `complete` is `True` only when every item succeeded.
 - Results are read-only, compare by value, and can be used in sets or as dictionary keys.
 - Each result exposes `prim_path`, `packed_index`, `brep`, `status_code`, `status_name`, `message`, and `ok`. A prim-level failure uses `packed_index=None`; a successful result's `brep` aliases the corresponding object in `report.breps`.
-- `heal=False` (default) disables the optional healer, making conversion effects easier to inspect. It does not guarantee identical topology, per-entity tolerances, or trim representation.
+- `heal=False` (default) disables the optional healer, making conversion effects easier to inspect. It does not guarantee identical topology, per-entity tolerances, or trim representation. If the result is poor, try `heal=True` (see [The `heal` Parameter](#the-heal-parameter)).
 - `heal=True` runs the import healer on every imported Brep, including SMLib-authored data. The
   reader's CAD-source metadata read is currently disabled, so the source string is always empty and
   the healer-version check that would skip SMLib-authored geometry never matches. Healing can change
@@ -377,7 +377,7 @@ partial = [r for r in results if r.ok and r.failed_face_count]
 |---|---|---|
 | `input`, `output` | — | USD file to read, USD file to write |
 | `chord_height_tolerance`, `curve_angle_tolerance_deg`, `surface_angle_tolerance_deg`, `max_edge_length`, `max_aspect_ratio` | as `tessellate()` | Tessellation controls (keyword-only) |
-| `heal` | `False` | Run the healer while importing |
+| `heal` | `False` | Run the healer while importing; try `True` if results report failed faces |
 | `threads` | `0` | Tessellation threads; `0` = automatic |
 
 **Returns:** a list of `MeshTessellationResult`, one per Brep in prim order: `prim_path`, `packed_index` (`None` for a prim that could not be read), `mesh_path` (`None` when no mesh), `ok`, `failed_face_count` (nonzero = partial mesh kept), `point_count`, `status_code` / `status_name`, `message`.
@@ -416,9 +416,15 @@ C++: `SmApiUsdHealFile(pInputFile, pOutputFile, iThreadCount, rResults)` in `SmA
 
 `sm.usd.validate_geometry_file(path, level=2)` runs `SmBrep::AssertValid` (levels 0-2, unhealed) on each BrepArray prim and returns a `GeometryValidationResult` (`prim_path`, `ok`, `failures` (strings), `message`) per prim, with prims that share instanced geometry checked once. An invalid Brep is a result; `RuntimeError` is for a bad level, an unreadable file or no BrepArray. C++: `SmApiUsdValidateGeometryFile` in `SmApiUsd.h`.
 
+### find_brep_overlaps_file
+
+`sm.usd.find_brep_overlaps_file(path, clearance=0.0, exact_check=True, overlap_volume=False, include_hidden=False)` finds Breps that interpenetrate, touch, contain each other or are closer than `clearance`, in world space, each instance a placement of its own. It returns a `BrepOverlapReport` (`brep_count`, `candidate_pairs`, `overlaps`, `failed` and `skipped`); each `BrepOverlap` has `path_a`/`brep_a`, `path_b`/`brep_b`, `relationship` (`separate`, `touching`, `interpenetrating`, `a_contains_b`, `b_contains_a` or `undetermined`), `distance`, `overlap_volume` (`None` unless measured, or when the Boolean finds no volume for a sampled overlap), `method` and `inconsistent` (the Boolean contradicted the sampled relationship: a sampled overlap is kept, sampled contact becomes `undetermined`). Pairs are classified with `SmApiBrepRelationship`, which tells touching from interpenetrating by sampled points; `exact_check` confirms each touching pair with a Boolean intersection, and `overlap_volume` measures every interpenetrating pair and gives a containing pair the contained Brep's volume (slow). Transforms are read at the default time, and purpose and visibility are not checked. PointInstancer instances are not placed: BrepArrays under a PointInstancer are listed in `skipped`, and one a PointInstancer targets from elsewhere is tested where it is. `RuntimeError` is for a negative clearance, an unreadable file or no BrepArray. Releases the GIL. C++: `SmApiUsdFindBrepOverlapsFile` in `SmApiUsd.h`.
+
 ### Healing and validating on an open stage (C++)
 
 `SmApiUsdHeal.h` has the three steps `heal_file` is built on: `SmApiUsdFindBrepArraySites` (defining specs and any problem; declared in `SmApiUsdBrepArraySites.h`), `SmApiUsdHealBrepArray` (heal one prim without changing the stage; thread-safe; best effort) and `SmApiUsdWriteHealedBrepArray` (write at the spec in the root layer, which must be the edit target). Heal each site with no problem once, then write the results one at a time.
+
+`SmApiUsdBrepOverlaps.h` has `SmApiUsdFindBrepOverlaps`: the overlap search of `find_brep_overlaps_file` on a list of BrepArray prims (instance proxies included), or on every BrepArray of an open stage, without changing it. Thread-safe while the stage is not modified.
 
 `SmApiUsdGeometryValidate.h` has `SmApiUsdGeometryValidate`: import one BrepArray prim without healing and run `SmBrep::AssertValid` on each Brep without changing the stage, as `brep_geometry_validator` does. It returns each failed check; an invalid Brep is not an error. Thread-safe while the stage is not modified.
 
@@ -454,7 +460,18 @@ holds. The healer-version check that would skip SMLib-authored geometry therefor
 | Round-tripping your own exports | `False` (default) | Avoids optional healing; conversion normalization still applies |
 | Performance-critical batch import | `False` (default) | Skip healing overhead |
 | Debugging import issues | `False` (default) | See raw imported state |
-| Importing from another CAD system | `True` | Repair conversion gaps; inspect resulting topology and tolerances |
+| Importing from another CAD system | `False` (default) first, then `True` | Retry with healing if the result is poor; inspect resulting topology and tolerances |
+
+Python leaves healing off by default because healing every imported Brep made some results worse.
+Start without it. Import again with `heal=True` and compare the results when the unhealed Breps:
+- fail validity checks, or their faces, edges or volume look wrong;
+- make any operation on them fail or give wrong results: modeling (Booleans, fillets, offsets,
+  cuts, sweeps), queries and measurements, tessellation (`failed_face_count` in
+  `tessellate_file`), or export.
+
+Healing cannot rescue a Brep that fails to import: the healer runs only after the Brep's topology
+has been built, so `heal=True` does not change whether an import raises or reports a failure.
+Keep `heal=False` when healing does not help, since it can change topology and tolerances.
 
 ## The `export_uv_curves` Parameter
 

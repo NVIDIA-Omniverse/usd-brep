@@ -50,6 +50,12 @@ protected:
   double              m_dSemiImageAxis; // Length of semi imaginary axis
   
 public:
+  // Mirror geometry without changing its concrete type or NURBS parameterization.
+  virtual SmStatus CreateMirrorCurve
+    (const SmContext        & crContext,      // in : context for the new curve
+     const SmAxis2Placement & crMirrorPlane,  // in : mirror plane
+     SmCurve               *& rpMirrorCurve); // out: new curve, same type as this
+
   // constructor
   SmHyperbola(const SmPoint3d  & crCenter,
               const SmVector3d & crXAxis,

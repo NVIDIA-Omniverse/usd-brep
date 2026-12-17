@@ -1459,6 +1459,9 @@ static int iDebugLevel = 0; // Note: Can't call DebugLevel() from a static metho
           break;
     } // end switch on
 
+  // A created corner owns this array; otherwise it is still local.
+  if (!pNewCorner)
+    delete pAllEUs;
   return pNewCorner;
 
 } // end SmFilletCorner::Create
@@ -1944,6 +1947,29 @@ SmStatus SmFilletCorner::CreateEndPatch()
 
 } // end SmFilletCorner::CreateEndPatch
 
+/***********************************************************************
+PURPOSE --- Copy a corner boundary in the B-spline form required by Coons
+  and face construction. Preserve non-B-spline curve parameters for UV trims.
+***********************************************************************/
+static SmStatus sm_CopyFilletCornerBoundary(const SmContext & crContext,
+  const SmCurve & crCurve, double dTol, SmCurve *& rpCopy)
+{
+  if (crCurve.IsKindOf(SmBSplineCurve_TYPE)) { return crCurve.Copy(crContext, rpCopy); }
+  SmTArray<double> sBreaks;
+  SER(crCurve.GetKnots(sBreaks));
+  SmBSplineCurve * pApprox = NULL;
+  double dMaxGap = 0.0;
+  SmStatus eStat = crCurve.ApproximateCurve(crContext, sBreaks, dTol,
+                                             dMaxGap, pApprox, FALSE, TRUE);
+  SmObjDelete sDelete(pApprox);
+  SER(eStat);
+  NER(pApprox);
+  if (dMaxGap > dTol) { SER(SM_ERR_NOT_WITHIN_TOLERANCE); }
+  rpCopy = pApprox;
+  sDelete.Clear();
+  return SM_SUCCESS;
+}
+
 /*******************************************************************//**
 PURPOSE: Calculate geometry of a 3- or 4-sided COONS patch or N-sided
          patchesa and create Face (and Edges and Verts) in m_pFilletBrep 
@@ -2083,6 +2109,8 @@ SmStatus SmFilletCorner::CreateCornerPatch()
       SmTArray<SmCurve*>        sOrdered3D;
       SmTArray<SmOrientType>    sOrients;
       SmTArray<SmSurface*>      sOrderedSurfs;
+      SmTArray<SmCurve*>        sTemporaryBoundaries;
+      SmObjsDelete<SmCurve*>    sDeleteBoundaries(&sTemporaryBoundaries);
                                 
       // for every edge - get edge shape as (neighborFace->Surface,UVTrimCurve) pair
       for (ii=0; ii<lTotalEdges; ii++)
@@ -2129,7 +2157,14 @@ SmStatus SmFilletCorner::CreateCornerPatch()
 
           // add edge 3DCurve, NeighborSurface, NeighborSurface->UVTrimCurve, orients to ordered arrays
           sOrderedUV.Add(pPSCurve);
-          sOrdered3D.Add(pFE->GetCurve());
+          SmCurve * pBoundary = pFE->GetCurve();
+          NER(pBoundary);
+          if (!SM_CAST_PTR(SmBSplineCurve, pBoundary))
+            {
+              SER(sm_CopyFilletCornerBoundary(m_crContext, *pBoundary, m_dThisApproxTol3d, pBoundary));
+              sTemporaryBoundaries.Add(pBoundary);
+            }
+          sOrdered3D.Add(pBoundary);
           sOrients.Add(SM_OT_SAME);
           sOrderedSurfs.Add(pBaseSurface);
 
@@ -3462,7 +3497,7 @@ SmBoolean SmFilletCorner::MakeAnalyticCornerSurface()
       // gather all connected FilletEdge->Curves - quit if any edge is not a BSplineCurve
       // gwc: is the BSPlineCurve restriction relevant?
       SmBSplineCurve *pBSC = SM_CAST_PTR(SmBSplineCurve, m_vEdges[ii]->GetCurve());
-      if (!pBSC) SER(SM_ERR); // Not Nurbs??
+      if (!pBSC) { return FALSE; } // Not Nurbs??
       sCurves.Add(pBSC);
 
     } // end iter every attached FilletEdge - branching on type and collecting FilletEdge->Curves
@@ -3725,6 +3760,7 @@ SmStatus SmFilletCorner::MakeFaceBrep()
       SmTArray<ULONG>          sCurveLoops;
       SmTArray<SmOrientType>   sCurveOrients;
       SmTArray<SmCurve*>       s3DCurves;
+      SmObjsDelete<SmCurve*>   sDeleteCurves(&s3DCurves); // until MakeFaceWithCurves consumes them
 
       // set number edges in newFace's loop
       sCurveLoops.Add(lTotalEdges);
@@ -3734,7 +3770,7 @@ SmStatus SmFilletCorner::MakeFaceBrep()
         {
           SmFilletEdge * pCurrEdge = m_vEdges[ii];
           SmCurve      * p3DCurve = NULL;
-          SER(pCurrEdge->GetCurve()->Copy(m_crContext,p3DCurve));
+          SER(sm_CopyFilletCornerBoundary(m_crContext, *pCurrEdge->GetCurve(), m_dThisApproxTol3d, p3DCurve));
 
 #ifdef SM_DEBUG_CODE
           // draw filletEdge->curve(blue)
@@ -3786,6 +3822,7 @@ SmStatus SmFilletCorner::MakeFaceBrep()
       } // end set eLoopOrient value block
       // Make a face bounded by m_vEdges with m_vSurfaces[0] shape
       //  in pFilletBrep's infinite region.
+      sDeleteCurves.Clear();
       SER(pFilletBrep->MakeFaceWithCurves
              (NULL,                             // in : NULL: infinite region
               sCurveLoops,                      // in : 1 entry per loop, value = loop edge count, 1st entry=outer loop

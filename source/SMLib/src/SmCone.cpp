@@ -301,6 +301,57 @@ SmBoolean bDebugMe = FALSE ;
 } // end SmCone::Copy
 
 /*******************************************************************//**
+PURPOSE: Mirror a Cone without changing its concrete type or NURBS parameters.
+
+NOTES: Virtual Copy also preserves SmCylinder. The analytic height direction reverses,
+    while the NURBS parameters and the physical generator direction remain unchanged.
+***********************************************************************/
+SmStatus SmCone::CreateMirrorSurface
+  (const SmContext        & crContext,       // in : context for the new surface
+   const SmAxis2Placement & crMirrorPlane,   // in : mirror plane
+   SmSurface             *& rpMirrorSurface) // out: new surface, same type as this
+  const
+{
+  rpMirrorSurface = NULL;
+  SmSurface *pCopy = NULL;
+  SER(Copy(crContext, pCopy));
+  NER(pCopy);
+  SmObjDelete sCleanup(pCopy);
+  SmCone     *pMirror = (SmCone *)pCopy;
+  SER(pMirror->MirrorRevolutionGeometry(crMirrorPlane));
+
+  // Z' = -Mirror(Z), hence V' = -V and the cone slope changes sign.
+  SmExtent1d sV = m_vAnalUVDomain.GetVInterval();
+  SER(sV.SetMinMax(-sV.GetMax(), -sV.GetMin()));
+  SER(pMirror->m_vAnalUVDomain.SetVInterval(sV));
+  pMirror->m_dSemiAngleDeg = -m_dSemiAngleDeg;
+  pMirror->m_bInsideOut   = !m_bInsideOut;
+
+  // Cones built in code always have an SmLine generator; only one read from a file can hold another type.
+  SmLine *pOldLine = SM_CAST_PTR(SmLine, pMirror->m_pGenCurve);
+  AERN_MSG(pOldLine != NULL, SM_ERR_INVALID_INPUT,
+           _T("Mirroring a cone needs an SmLine generator; a B-spline generator is not supported"));
+  SmLine *pLine = new (crContext) SmLine
+    (pOldLine->GetLinePoint(),   // in : reflected point at V = 0
+     -pOldLine->GetLineVector(), // in : direction for V' = -V
+     sV,                        // in : reflected analytic height interval
+     pOldLine->GetLineScale(),   // in : unchanged length per unit height
+     pOldLine->GetDim(),         // in : generator dimension
+     &crContext,                // in : new object context
+     pOldLine,                  // in : reflected NURBS, unchanged knots
+     !pOldLine->GetInsideOut()); // in : NURBS now runs opposite to STEP
+  NER(pLine);
+  pOldLine->Notify(SM_NO_COPY, pLine, pMirror, pMirror);
+  delete pOldLine;
+  pMirror->m_pGenCurve = pLine;
+  pLine->SetOwner(pMirror);
+  SER(pMirror->RebuildPolarConverter());
+  sCleanup.Clear();
+  rpMirrorSurface = pMirror;
+  return SM_SUCCESS;
+} // end SmCone::CreateMirrorSurface
+
+/*******************************************************************//**
 PURPOSE: Method to create an infinitely long canonical Cone object.
 
 NOTES:  Returns an infinitely long cylinder
@@ -1417,8 +1468,8 @@ SmBoolean bDebugMe = FALSE ;
       if(pOptDomain == NULL) 
         { 
           // let anlytic interval = cone sweep interval
-          sAnalInterval.SetMinMax(m_vAnalUVDomain.GetMin().x, 
-                                  m_vAnalUVDomain.GetMax().x) ; 
+          SER(sAnalInterval.SetMinMax(m_vAnalUVDomain.GetMin().x,
+                                      m_vAnalUVDomain.GetMax().x));
         }
       else // get angles to given points
         {
@@ -1433,7 +1484,7 @@ SmBoolean bDebugMe = FALSE ;
              || (    SM_IS_ZERO(dAngleMaxDeg-dAngleMinDeg) 
                  && !SM_IS_ZERO(dNurbSpanSize))) 
             { dAngleMaxDeg += 360.0 ; }
-          sAnalInterval.SetMinMax(dAngleMinDeg, dAngleMaxDeg) ;
+          SER(sAnalInterval.SetMinMax(dAngleMinDeg, dAngleMaxDeg));
         }
       
       // radius = dist(circlePoints to Cone axis)  (dScaledZero is too small)
@@ -1472,6 +1523,11 @@ SmBoolean bDebugMe = FALSE ;
                                                    &crContext, 
                                                    pIsoCurve ) ;
                                                  //  , m_bInsideOut) ;
+      if(pCircle->GetGwNurbPointer() == NULL)
+        {
+          delete pCircle;
+          SER_MSG(SM_ERR, _T("Failed to construct cone isoparametric circle"));
+        }
       rpNewIsoCurve = pCircle;
     }
   else // contant U, varying V is a line
@@ -1493,15 +1549,15 @@ SmBoolean bDebugMe = FALSE ;
       if(pOptDomain == NULL) 
         { 
           // let anlytic interval = cone linear interval
-          sAnalInterval.SetMinMax(m_vAnalUVDomain.GetMin().y, 
-                                  m_vAnalUVDomain.GetMax().y) ; 
+          SER(sAnalInterval.SetMinMax(m_vAnalUVDomain.GetMin().y,
+                                      m_vAnalUVDomain.GetMax().y));
         }
       else // get heights to given points
         {
           // let Ivl = heights to min/max points
           double dMinHeight = (sMinPoint - rConeOrigin).Dot(sConeZAxis) ;
           double dMaxHeight = (sMaxPoint - rConeOrigin).Dot(sConeZAxis) ;
-          sAnalInterval.SetMinMax(dMinHeight, dMaxHeight) ; 
+          SER(sAnalInterval.SetMinMax(dMinHeight, dMaxHeight));
         }
       
       // pick StartPoint to set IsoCurveMinPoint = StartPoint + sAnalIvl.GetMin() * dScale * dVec 

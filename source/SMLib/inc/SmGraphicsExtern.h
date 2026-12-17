@@ -827,6 +827,10 @@ public:
     SmBoolean    & rbFailure
   );
 
+  // owns m_pFout when opened by file name: a shallow copy would delete it twice
+  SmPolygonSLAOutput(const SmPolygonSLAOutput & rSource) = delete;
+  SmPolygonSLAOutput & operator=(const SmPolygonSLAOutput & rSource) = delete;
+
   virtual ~SmPolygonSLAOutput() { if (m_pFout && m_bCleanupStream) { delete(m_pFout); m_pFout = NULL; } }
 
   // called by SmTess::OutputFacePolygons which calls stream output methods for every SmTess->Polygon to build a SLA file.

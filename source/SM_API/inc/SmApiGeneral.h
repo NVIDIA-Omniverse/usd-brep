@@ -49,66 +49,66 @@ SMAPI_EXPORT void SmApiCreateContext();
 SMAPI_EXPORT SmContext* SmApiGetOrCreateContext();
 
 SMAPI_EXPORT SmApiStatus SmApiDraw(
-    SmBrep* pBrep,                 ///< [in ]: Draw this object                            <br>
+    SmBrep* pBrep,                   ///< [in ]: Draw this object                            <br>
     const SmVector3d* pColor = NULL, ///< [in ]: Color of object [Optional] default:[NULL]   <br>
-    SmBoolean bClearFirst = false, ///< [in ]: Clear viewport  [Optional] default:[false]  <br>
-    SmBoolean bCenter = false      ///< [in ]: Center object   [Optional] default:[false]  <br>
+    SmBoolean bClearFirst = false,   ///< [in ]: Clear viewport  [Optional] default:[false]  <br>
+    SmBoolean bCenter = false        ///< [in ]: Center object   [Optional] default:[false]  <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiDraw(
-    SmFace* pFace,                 ///< [in ]: Draw this object                             <br>
+    SmFace* pFace,                   ///< [in ]: Draw this object                             <br>
     const SmVector3d* pColor = NULL, ///< [in ]: Color of object [Optional] default:[NULL]    <br>
-    SmBoolean bClearFirst = false, ///< [in ]: Clear viewport  [Optional] default:[false]   <br>
-    SmBoolean bCenter = false      ///< [in ]: Center object   [Optional] default:[false]   <br>
+    SmBoolean bClearFirst = false,   ///< [in ]: Clear viewport  [Optional] default:[false]   <br>
+    SmBoolean bCenter = false        ///< [in ]: Center object   [Optional] default:[false]   <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiDraw(
-    SmCurve* pCurve,               ///< [in ]: Draw this object                              <br>
+    SmCurve* pCurve,                 ///< [in ]: Draw this object                              <br>
     const SmVector3d* pColor = NULL, ///< [in ]: Color of object [Optional] default:[NULL]     <br>
-    SmBoolean bClearFirst = false, ///< [in ]: Clear viewport  [Optional] default:[false]    <br>
-    SmBoolean bCenter = false      ///< [in ]: Center object   [Optional] default:[false]    <br>
+    SmBoolean bClearFirst = false,   ///< [in ]: Clear viewport  [Optional] default:[false]    <br>
+    SmBoolean bCenter = false        ///< [in ]: Center object   [Optional] default:[false]    <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiDraw(
-    SmSurface* pSurface,           ///< [in ]: Draw this object                               <br>
+    SmSurface* pSurface,             ///< [in ]: Draw this object                               <br>
     const SmVector3d* pColor = NULL, ///< [in ]: Color of object [Optional] default:[NULL]      <br>
-    SmBoolean bClearFirst = false, ///< [in ]: Clear viewport  [Optional] default:[false]     <br>
-    SmBoolean bCenter = false      ///< [in ]: Center object   [Optional] default:[false]     <br>
+    SmBoolean bClearFirst = false,   ///< [in ]: Clear viewport  [Optional] default:[false]     <br>
+    SmBoolean bCenter = false        ///< [in ]: Center object   [Optional] default:[false]     <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiDraw( 
-    const SmTArray<SmCurve*>& pArray,    ///< [in ]: SmObject to draw                               <br>
-    const SmVector3d* pColor = NULL, ///< [in ]: Color of object [Optional] default:[NULL]      <br>
-    SmBoolean bClearFirst = false, ///< [in ]: Clear viewport  [Optional] default:[false]     <br>
-    SmBoolean bCenter = false      ///< [in ]: Center object   [Optional] default:[false]     <br>
+    const SmTArray<SmCurve*>& pArray, ///< [in ]: SmObject to draw                               <br>
+    const SmVector3d* pColor = NULL,  ///< [in ]: Color of object [Optional] default:[NULL]      <br>
+    SmBoolean bClearFirst = false,    ///< [in ]: Clear viewport  [Optional] default:[false]     <br>
+    SmBoolean bCenter = false         ///< [in ]: Center object   [Optional] default:[false]     <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiDraw( 
-    const SmTArray<SmPoint3d>& pArray,   ///< [in ]: SmObject to draw                                <br>
-    const SmVector3d* pColor = NULL, ///< [in ]: Color of object [Optional] default:[NULL]       <br>
-    SmBoolean bClearFirst = false, ///< [in ]: Clear viewport  [Optional] default:[false]      <br>
-    SmBoolean bCenter = false      ///< [in ]: Center object   [Optional] default:[false]      <br>
+    const SmTArray<SmPoint3d>& pArray, ///< [in ]: SmObject to draw                                <br>
+    const SmVector3d* pColor = NULL,   ///< [in ]: Color of object [Optional] default:[NULL]       <br>
+    SmBoolean bClearFirst = false,     ///< [in ]: Clear viewport  [Optional] default:[false]      <br>
+    SmBoolean bCenter = false          ///< [in ]: Center object   [Optional] default:[false]      <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiDraw(
-    const SmPoint3d& rBasePt,      ///< [in ]: Base point of vector to draw                     <br>
+    const SmPoint3d& rBasePt,        ///< [in ]: Base point of vector to draw                     <br>
     const SmVector3d* pColor = NULL, ///< [in ]: Color of object [Optional] default:[NULL]        <br>
-    SmBoolean bClearFirst = false, ///< [in ]: Clear viewport  [Optional] default:[false]       <br>
-    SmBoolean bCenter = false );   ///< [in ]: Center object   [Optional] default:[false]       <br>
+    SmBoolean bClearFirst = false,   ///< [in ]: Clear viewport  [Optional] default:[false]       <br>
+    SmBoolean bCenter = false );     ///< [in ]: Center object   [Optional] default:[false]       <br>
 
 SMAPI_EXPORT SmApiStatus SmApiDraw(
-    const SmPoint3d& rBasePt,      ///< [in ]: Base point of vector to draw                     <br>
-    const SmVector3d& rDirection,  ///< [in ]: Vector to draw                                   <br>
+    const SmPoint3d& rBasePt,        ///< [in ]: Base point of vector to draw                     <br>
+    const SmVector3d& rDirection,    ///< [in ]: Vector to draw                                   <br>
     const SmVector3d* pColor = NULL, ///< [in ]: Color of object [Optional] default:[NULL]        <br>
-    SmBoolean bClearFirst = false, ///< [in ]: Clear viewport  [Optional] default:[false]       <br>
-    SmBoolean bCenter = false      ///< [in ]: Center object   [Optional] default:[false]       <br>
+    SmBoolean bClearFirst = false,   ///< [in ]: Clear viewport  [Optional] default:[false]       <br>
+    SmBoolean bCenter = false        ///< [in ]: Center object   [Optional] default:[false]       <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiDraw( 
-    SmPolyBrep* pPolyBrep,         ///< [in ]: SmObject to draw                                 <br>
+    SmPolyBrep* pPolyBrep,           ///< [in ]: SmObject to draw                                 <br>
     const SmVector3d* pColor = NULL, ///< [in ]: Color of object [Optional] default:[NULL]        <br>
-    SmBoolean bClearFirst = false, ///< [in ]: Clear viewport  [Optional] default:[false]       <br>
-    SmBoolean bCenter = false      ///< [in ]: Center object   [Optional] default:[false]       <br>
+    SmBoolean bClearFirst = false,   ///< [in ]: Clear viewport  [Optional] default:[false]       <br>
+    SmBoolean bCenter = false        ///< [in ]: Center object   [Optional] default:[false]       <br>
 );
 
 
@@ -136,8 +136,8 @@ SMAPI_EXPORT SmApiStatus SmApiDraw(
  * built via SetFrom4x4 can encode scale/shear, which invalidates this reuse).
  */
 SMAPI_EXPORT SmApiStatus SmApiTransform(
-    SmObject* pObj,                 ///< [in/out]: Object to transform                 <br>
-    const SmAxis2Placement & rRotateMove ///< [in ]: Transformation (rotate and translate) <br>
+    SmObject* pObj,                      ///< [in/out]: Object to transform                 <br>
+    const SmAxis2Placement & rRotateMove ///< [in ]: Transformation (rotate and translate)  <br>
 );
 
 /// @warning A representation-changing Brep scale can replace and delete
@@ -146,28 +146,28 @@ SMAPI_EXPORT SmApiStatus SmApiTransform(
 /// Face or Edge afterward. Positive uniform Brep scales preserve those
 /// geometry pointers.
 SMAPI_EXPORT SmApiStatus SmApiScale(
-    SmObject* pObj,                 ///< [in/out]: Object to scale     <br>
-    const SmVector3d& rScale       ///< [in ]: Scale factor in x, y, z <br>
+    SmObject* pObj,                 ///< [in/out]: Object to scale      <br>
+    const SmVector3d& rScale        ///< [in ]: Scale factor in x, y, z <br>
 );
 
 /// @warning The same borrowed-geometry invalidation contract as SmApiScale
 /// applies to representation-changing Brep scales about a point.
 SMAPI_EXPORT SmApiStatus SmApiScaleByPt(
-    SmObject* pObj,                 ///< [in/out]: Object to scale                    <br>
+    SmObject* pObj,                 ///< [in/out]: Object to scale                     <br>
     const SmVector3d& rRefPt,       ///< [in ]: Point about which to scale             <br>
-    const SmVector3d& rScale       ///< [in ]: Scale factor in x, y, z                <br>
+    const SmVector3d& rScale        ///< [in ]: Scale factor in x, y, z                <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiTranslate(
     SmObject* pObj,                 ///< [in/out]: Object to translate <br>
-    const SmVector3d& crTranslate  ///< [in ]: Translation vector     <br>
+    const SmVector3d& crTranslate   ///< [in ]: Translation vector     <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiRotate(
     SmObject* pObj,                  ///< [in/out]: Object to rotate              <br>
     const SmVector3d& rRefPt,        ///< [in ]: Point on the rotation axis       <br>
     const SmVector3d& rAxis,         ///< [in ]: Rotation axis direction          <br>
-    double dAngleDeg                ///< [in ]: Angle of rotation, in degrees    <br>
+    double dAngleDeg                 ///< [in ]: Angle of rotation, in degrees    <br>
 );
 
 #endif

@@ -4,11 +4,11 @@
 # Polygon Boolean Operations
 
 **Source:** `source/SM_API/inc/SmApiPolygons.h`
-**Python:** `_omni_solid.poly_boolean`, `poly_boolean_union`, `poly_boolean_difference`, `poly_boolean_intersection`, `poly_boolean_merge`, `PolyBooleanOp` (enum)
+**Python:** [`_omni_solid`](../docs/OVERVIEW.md#what-it-is)`.poly_boolean`, `poly_boolean_union`, `poly_boolean_difference`, `poly_boolean_intersection`, `poly_boolean_merge`, `PolyBooleanOp` (enum)
 
 ## Overview
 
-Polygon booleans operate on `SmPolyBrep` objects (Python **`PolyBrep`**) rather than exact NURBS BReps. They are useful when working with imported mesh data or after tessellation.
+Polygon booleans operate on `SmPolyBrep` objects (Python **`PolyBrep`**) rather than exact [NURBS](../docs/OVERVIEW.md#nurbs-geometry) [BReps](../docs/OVERVIEW.md#brep-boundary-representation). They are useful when working with imported mesh data or after tessellation.
 
 The operations mirror the BRep booleans but work on triangulated geometry. Results are approximate (limited by mesh resolution) but can handle arbitrarily complex input meshes.
 
@@ -48,19 +48,20 @@ In Python, the same checks are available as **`poly_brep_is_manifold_via_api`** 
 ## Python usage
 
 ```python
-import _omni_solid as sm
+import usd_brep as sm
 
 a = sm.tessellate(sm.create_box((0, 0, 0), 10, 10, 10), chord_height_tolerance=0.0, curve_angle_tolerance_deg=25.0, surface_angle_tolerance_deg=25.0)
 b = sm.tessellate(sm.create_box((5, 0, 0), 10, 10, 10), chord_height_tolerance=0.0, curve_angle_tolerance_deg=25.0, surface_angle_tolerance_deg=25.0)
 
-u = sm.poly_boolean_union(a, b)
-d = sm.poly_boolean_difference(a, b)
-i = sm.poly_boolean_intersection(a, b)
-m = sm.poly_boolean_merge(a, b)
+# Each Boolean consumes its operands, so pass copies to reuse a and b.
+u = sm.poly_boolean_union(a.copy(), b.copy())
+d = sm.poly_boolean_difference(a.copy(), b.copy())
+i = sm.poly_boolean_intersection(a.copy(), b.copy())
+m = sm.poly_boolean_merge(a.copy(), b.copy())
 
 # Generic form — `PolyBooleanOp` exposes the same five operations as the named helpers
-r = sm.poly_boolean(a, b, sm.PolyBooleanOp.UNION)
-r = sm.poly_boolean(a, b, sm.PolyBooleanOp.PARTIAL_MERGE)
+r = sm.poly_boolean(a.copy(), b.copy(), sm.PolyBooleanOp.UNION)
+r = sm.poly_boolean(a.copy(), b.copy(), sm.PolyBooleanOp.PARTIAL_MERGE)
 ```
 
 **`PolyBooleanOp`** (Python): `UNION`, `INTERSECTION`, `DIFFERENCE`, `MERGE`, `PARTIAL_MERGE`. The C enum `SmPolyBooleanOperationType` is larger; only these five values are exposed on `_omni_solid.PolyBooleanOp`.

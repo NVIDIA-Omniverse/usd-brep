@@ -36,8 +36,11 @@ harness (its ``utils.base_test_case``).
 """
 
 import atexit
+import math
 import os
+import re
 from collections import Counter
+from itertools import takewhile
 import shutil
 import subprocess
 import sys
@@ -339,11 +342,110 @@ class UsdToOcctCorpusRoundTripTestCase(_UsdToOcctRoundTripMixin):
             "brep:curveUv:nurb:knots",
             "brep:curveUv:nurb:weights",
         )
-        self.assertEqual(
-            self._attribute_signature(reimported, uv_attributes),
-            self._attribute_signature(seed_usd, uv_attributes),
-            msg="seam UV curves changed sides while round-tripping cylinder.brep",
-        )
+        # Compare to round-off: the cap circles' pcurves are rebuilt from the 3D circles on export.
+        result = self._attribute_signature(reimported, uv_attributes)
+        seed = self._attribute_signature(seed_usd, uv_attributes)
+        for attribute in uv_attributes:
+            flat = [[float(c) for v in s[attribute] for c in (v if hasattr(v, "__len__") else [v])] for s in (result, seed)]
+            self.assertEqual(len(flat[0]), len(flat[1]), msg=attribute)
+            for got, expected in zip(*flat):
+                self.assertAlmostEqual(got, expected, delta=1e-9, msg=f"seam UV curves changed sides ({attribute})")
+
+    def test_seam_forward_pcurve_has_the_face_on_its_left(self):
+        # A seam record's first pcurve is the forward coedge's. The face lies between it and the
+        # second copy, a period away, and must be on its left for the (u, v) loop to wind CCW.
+        for name in ("cone.brep", "sphere.brep", "torus.brep"):
+            source = self.inputs_dir / name
+            lines = self._export(self._import(source, f"{name}.usda"), f"{name}.seam.brep", source).read_text().splitlines()
+            header = next(i for i, line in enumerate(lines) if line.startswith("Curve2ds "))
+            curve2ds = [line.split() for line in lines[header + 1 : header + 1 + int(lines[header].split()[1])]]
+            seams = [line.split() for line in lines if line.startswith("3 ") and line.split()[3:4] == ["CN"]]
+            self.assertTrue(seams, msg=f"{name}: no seam records")
+            for seam in seams:
+                forward, other = curve2ds[int(seam[1]) - 1], curve2ds[int(seam[2]) - 1]
+                self.assertEqual((forward[0], other[0]), ("1", "1"), msg=f"{name}: seam pcurves are not lines")
+                x, y, dx, dy = map(float, forward[1:5])
+                left = dx * (float(other[2]) - y) - dy * (float(other[1]) - x)
+                self.assertGreater(left, 0.0, msg=f"{name}: seam pcurves {seam[1:3]} are swapped")
+
+    def test_sphere_and_cone_loops_close_at_their_poles(self):
+        # USD BRep has no edges at a sphere's poles or a full cone's apex, but OCCT needs them to close
+        # the face's loop in (u, v): each coedge's pcurve must end where the next one starts.
+        for name in ("sphere.brep", "sphere_natural.brep", "cone_full.brep"):
+            source = self.inputs_dir / name
+            text = self._export(self._import(source, f"{name}.usda"), f"{name}.poles.brep", source).read_text()
+            lines = text.splitlines()
+            header = next(i for i, line in enumerate(lines) if line.startswith("Curve2ds "))
+            curve2ds = [[float(x) for x in line.split()] for line in lines[header + 1 : header + 1 + int(lines[header].split()[1])]]
+            header = next(i for i, line in enumerate(lines) if line.startswith("Surfaces "))
+            surface_kinds = [line.split()[0] for line in lines[header + 1 : header + 1 + int(lines[header].split()[1])]]
+            # TShapes records: type, data lines, flags, then sub-shape (token, location) pairs up to "*".
+            records = re.findall(r"^(\w\w)\n(.*?)\n[01]{7}\n(.*?)\*", text[text.index("\nTShapes ") :], re.M | re.S)
+            shapes = [(kind, data.split("\n"), subs.split()[::2]) for kind, data, subs in records]
+            shape = lambda token: shapes[len(shapes) - int(token[1:])]  # tokens count from the end of the table
+            for kind, data, wires in shapes:
+                if kind != "Fa" or surface_kinds[int(data[0].split()[2]) - 1] not in ("3", "4"):
+                    continue  # not a face on a cone or sphere
+                surface = data[0].split()[2]
+                for wire in wires:
+                    ends = []
+                    for coedge in shape(wire)[2]:
+                        forward = coedge[0] == "+"
+                        for record in (line.split() for line in shape(coedge)[1][1:]):
+                            # Kind 2: pcurve, surface, location, first, last; kind 3 (seam) adds a pcurve and continuity.
+                            if record[0] == "2" and record[2] == surface:
+                                pcurve, first, last = record[1], float(record[4]), float(record[5])
+                            elif record[0] == "3" and record[4] == surface:
+                                pcurve, first, last = record[1 if forward else 2], float(record[6]), float(record[7])
+                            else:
+                                continue
+                            kind2d, x, y, dx, dy = curve2ds[int(pcurve) - 1]
+                            self.assertEqual(kind2d, 1, msg=f"{name}: pcurve {pcurve} is not a line")
+                            n = math.hypot(dx, dy)
+                            at = lambda t: (x + t * dx / n, y + t * dy / n)
+                            ends.append((at(first), at(last)) if forward else (at(last), at(first)))
+                    for k, (_, end) in enumerate(ends):
+                        self.assertLess(math.dist(end, ends[(k + 1) % len(ends)][0]), 1e-6, msg=f"{name}: loop opens after coedge {k}")
+
+    def test_plane_pcurves_share_edge_parameter(self):
+        # A B-spline pcurve on a plane must be polynomial and span its edge's parameter range.
+        for name in ("plane.brep", "plate_with_hole.brep"):
+            source = self.inputs_dir / name
+            lines = self._export(self._import(source, f"{name}.usda"), f"{name}.out.brep", source).read_text().splitlines()
+            header = next(i for i, line in enumerate(lines) if line.startswith("Curve2ds "))
+            curve2ds = [line.split() for line in lines[header + 1 : header + 1 + int(lines[header].split()[1])]]
+            for i in (i for i, line in enumerate(lines) if line == "Ed"):
+                first, last = map(float, lines[i + 2].split()[-2:])
+                for record in takewhile(lambda line: line != "0", lines[i + 3 :]):
+                    kind, *ids = record.split()
+                    # Kind 2 records carry one pcurve index, kind 3 (seam) records two.
+                    for index in {"2": ids[:1], "3": ids[:2]}.get(kind, []):
+                        pcurve = curve2ds[int(index) - 1]
+                        if pcurve[0] == "7":
+                            knots = pcurve[6 + 2 * int(pcurve[4]) :: 2]
+                            self.assertEqual(pcurve[1], "0", msg=f"{name}: rational pcurve on a plane")
+                            self.assertAlmostEqual(float(knots[0]), first, delta=1e-9, msg=name)
+                            self.assertAlmostEqual(float(knots[-1]), last, delta=1e-9, msg=name)
+
+    def test_plane_conic_pcurve_needs_the_conic_in_the_plane(self):
+        # The plate's hole circle gets an exact 2D circle on its plane, but not once it is lifted off it.
+        source = self.inputs_dir / "plate_with_hole.brep"
+        seed = self._import(source, "plate_with_hole.usda")
+
+        def circle_pcurves(usd_path, out_name):
+            lines = self._export(usd_path, out_name, source).read_text().splitlines()
+            header = next(i for i, line in enumerate(lines) if line.startswith("Curve2ds "))
+            count = int(lines[header].split()[1])
+            return sum(line.split()[0] == "2" for line in lines[header + 1 : header + 1 + count])
+
+        self.assertEqual(circle_pcurves(seed, "plate_with_hole.brep"), 1)
+        stage = Usd.Stage.Open(str(seed))
+        prim = next(p for p in stage.Traverse() if p.GetTypeName() == "BrepArray")
+        centers = prim.GetAttribute("brep:edge3dCircle:curve3d:circle:center")
+        centers.Set([center + (0.0, 0.0, 0.5) for center in centers.Get()])
+        lifted = Path(self._tmp) / "plate_with_lifted_hole.usda"
+        stage.GetRootLayer().Export(str(lifted))
+        self.assertEqual(circle_pcurves(lifted, "plate_with_lifted_hole.brep"), 0)
 
     def test_container_orientations_roundtrip_through_canonical_export(self):
         box_source = (self.inputs_dir / "box.brep").read_text(encoding="utf-8")

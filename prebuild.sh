@@ -39,10 +39,18 @@ SCHEMA_SRC_DIR="$SCRIPT_DIR/source/schema/omniSolid/resources"
 SCHEMA_OUT="$SCRIPT_DIR/_build/schema/omniSolid/resources"
 SCHEMA_USDA="$SCHEMA_SRC_DIR/schema.usda"
 GENERATED="$SCHEMA_SRC_DIR/generatedSchema.usda"
-USD_GEN_SCHEMA="$SCRIPT_DIR/_build/target-deps/usd/release/bin/usdGenSchema"
+DEPS_ROOT="$SCRIPT_DIR/_build/target-deps"
+USD_ROOT="$DEPS_ROOT/usd/release"
+# The stock usd packages install usdGenSchema in bin/; the conan openusd packages
+# ship the same script only as the pxr.Usd module.
+USD_GEN_SCHEMA="$USD_ROOT/bin/usdGenSchema"
+[ -f "$USD_GEN_SCHEMA" ] || USD_GEN_SCHEMA="$USD_ROOT/lib/python/pxr/Usd/usdGenSchema.py"
 
-# system Python is arch-independent (usdGenSchema is a script); developer supplies jinja2.
-PYTHON="$(command -v python3 || command -v python || true)"
+# usdGenSchema imports the package's pxr, which is built for, and links, the build's
+# Python 3.12. That Python is externally managed (PEP 668), so jinja2 goes in a
+# folder of its own.
+PYTHON="$SCRIPT_DIR/_build/target-deps/python/bin/python3"
+JINJA2_DIR="$SCRIPT_DIR/_build/pydeps/jinja2"
 
 # Detect a real edit to schema.usda: a working-tree change vs HEAD (so fresh
 # checkouts and CI do not regenerate or warn). Fall back to mtime if not a git repo.
@@ -56,17 +64,27 @@ elif [ "$SCHEMA_USDA" -nt "$GENERATED" ]; then
 fi
 
 if [ "$schema_needs_regen" = "1" ]; then
-    if [ -n "$PYTHON" ] && [ -f "$USD_GEN_SCHEMA" ] && "$PYTHON" -c "import jinja2" >/dev/null 2>&1; then
+    if [ -x "$PYTHON" ] && [ -f "$USD_GEN_SCHEMA" ] &&
+        PYTHONPATH="$JINJA2_DIR${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" -c "import jinja2" >/dev/null 2>&1; then
         echo "prebuild: schema.usda changed; regenerating omniSolid USD schema in source..."
-        PYTHONPATH="$SCRIPT_DIR/_build/target-deps/usd/release/lib/python${PYTHONPATH:+:$PYTHONPATH}" \
-        LD_LIBRARY_PATH="$SCRIPT_DIR/_build/target-deps/usd/release/lib:$SCRIPT_DIR/_build/target-deps/python/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-        "$PYTHON" "$USD_GEN_SCHEMA" "$SCHEMA_USDA" "$SCHEMA_SRC_DIR"
+        PYTHONPATH="$USD_ROOT/lib/python:$JINJA2_DIR${PYTHONPATH:+:$PYTHONPATH}" \
+        LD_LIBRARY_PATH="$USD_ROOT/lib:$DEPS_ROOT/onetbb/release/lib:$DEPS_ROOT/materialx/release/lib:$DEPS_ROOT/opensubdiv/release/lib:$DEPS_ROOT/python/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+        "$PYTHON" "$USD_GEN_SCHEMA" "$SCHEMA_USDA" "$SCHEMA_SRC_DIR" || exit $?
+        # usdGenSchema leaves a space at the end of most lines of plugInfo.json.
+        "$PYTHON" "$SCRIPT_DIR/tools/scripts/trim_trailing_whitespace.py" "$SCHEMA_SRC_DIR/plugInfo.json" || exit $?
         echo "prebuild: Schema regeneration complete; remember to commit the updated files in $SCHEMA_SRC_DIR"
     else
         echo "prebuild: WARNING: schema.usda was edited but the compiled schema could not be regenerated." >&2
-        echo "prebuild:          usdGenSchema needs the Python 'jinja2' module. Install it with:" >&2
-        echo "prebuild:              ${PYTHON:-python3} -m pip install jinja2" >&2
-        echo "prebuild:          then re-run prebuild. Using the committed compiled schema for now." >&2
+        if [ ! -x "$PYTHON" ]; then
+            echo "prebuild:          The configured Python executable is missing or not executable: $PYTHON" >&2
+        elif [ ! -f "$USD_GEN_SCHEMA" ]; then
+            echo "prebuild:          The OpenUSD package has no usdGenSchema: $USD_ROOT" >&2
+        else
+            echo "prebuild:          usdGenSchema needs the Python 'jinja2' module. Install it with:" >&2
+            printf 'prebuild:              %q -m pip install --target %q jinja2\n' "$PYTHON" "$JINJA2_DIR" >&2
+            echo "prebuild:          then re-run prebuild." >&2
+        fi
+        echo "prebuild:          Using the committed compiled schema for now." >&2
     fi
 fi
 

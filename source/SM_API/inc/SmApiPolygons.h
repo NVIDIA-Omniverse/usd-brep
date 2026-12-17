@@ -36,31 +36,31 @@ SMAPI_EXPORT SmApiStatus SmApiPolyBoolean(
     SmPolyBrep*  pPolyBrep1,                  ///< [in/out]: Primary brep; modified and returned as rpResult            <br>
     SmPolyBrep*  pPolyBrep2,                  ///< [in/out]: Second brep; deleted on success (see contract above)       <br>
     SmPolyBooleanOperationType lOperation,    ///< [in ]: specify boolean operation                                     <br>
-    SmPolyBrep*& rpResult                    ///< [out]: Resulting SmBrep                                              <br>
+    SmPolyBrep*& rpResult                     ///< [out]: Resulting SmBrep                                              <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiPolyBooleanUnion( 
     SmPolyBrep*  pPolyBrep1,                  ///< [in/out]: Primary brep; modified and returned as rpResult            <br>
     SmPolyBrep*  pPolyBrep2,                  ///< [in/out]: Second brep; deleted on success (see contract above)       <br>
-    SmPolyBrep*& rpResult                    ///< [out]: Resulting SmBrep                                               <br>
+    SmPolyBrep*& rpResult                     ///< [out]: Resulting SmBrep                                              <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiPolyBooleanDifference( 
     SmPolyBrep*  pPolyBrep1,                  ///< [in/out]: Primary brep; modified and returned as rpResult            <br>
     SmPolyBrep*  pPolyBrep2,                  ///< [in/out]: Second brep; deleted on success (see contract above)       <br>
-    SmPolyBrep*& rpResult                    ///< [out]: Resulting SmBrep                                               <br>
+    SmPolyBrep*& rpResult                     ///< [out]: Resulting SmBrep                                              <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiPolyBooleanIntersection( 
     SmPolyBrep*  pPolyBrep1,                  ///< [in/out]: Primary brep; modified and returned as rpResult            <br>
     SmPolyBrep*  pPolyBrep2,                  ///< [in/out]: Second brep; deleted on success (see contract above)       <br>
-    SmPolyBrep*& rpResult                    ///< [out]: Resulting SmBrep                                               <br>
+    SmPolyBrep*& rpResult                     ///< [out]: Resulting SmBrep                                              <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiPolyBooleanMerge( 
     SmPolyBrep*  pPolyBrep1,                  ///< [in/out]: Primary brep; modified and returned as rpResult            <br>
     SmPolyBrep*  pPolyBrep2,                  ///< [in/out]: Second brep; deleted on success (see contract above)       <br>
-    SmPolyBrep*& rpResult                    ///< [out]: Resulting SmBrep                                              <br>
+    SmPolyBrep*& rpResult                     ///< [out]: Resulting SmBrep                                              <br>
 );
 
 SMAPI_EXPORT SmApiStatus SmApiPolyBrepIsManifoldSolid(
@@ -69,7 +69,7 @@ SMAPI_EXPORT SmApiStatus SmApiPolyBrepIsManifoldSolid(
 );
 
 SMAPI_EXPORT SmApiStatus SmApiPolyBrepComputeVolume(
-    const SmPolyBrep*  pPolyBrep,                     ///< [in ]: Pointer to poly brep                                         <br>
+    const SmPolyBrep*  pPolyBrep,                      ///< [in ]: Pointer to poly brep                                          <br>
     double     & rdVolume                              ///< [out]: Enclosed volume                                               <br>
 );
 
@@ -82,12 +82,12 @@ SMAPI_EXPORT SmApiStatus SmApiPolyBrepComputeVolume(
 /// non-finite origin, a mesh that is not a closed manifold solid, or a
 /// zero-volume result.
 SMAPI_EXPORT SmApiStatus SmApiPolyBrepComputeMassProperties(
-    const SmPolyBrep* pPolyBrep,          ///< [in ]: Mesh to query (closed manifold solid; read-only)              <br>
-    double       dDensity,                 ///< [in ]: Uniform mass density (mass = density * volume); must be a      <br>
-                                           ///<        valid double >= SM_EFF_ZERO (1e-12)                            <br>
+    const SmPolyBrep* pPolyBrep,           ///< [in ]: Mesh to query (closed manifold solid; read-only)              <br>
+    double       dDensity,                 ///< [in ]: Uniform mass density (mass = density * volume); must be a     <br>
+                                           ///<        valid double >= SM_EFF_ZERO (1e-12)                           <br>
     const SmPoint3d & crOrigin,            ///< [in ]: Origin the moments/products are taken about (axes parallel    <br>
                                            ///<        to world axes); pass the centroid for centroidal inertia.     <br>
-                                           ///<        Must be finite                                                 <br>
+                                           ///<        Must be finite                                                <br>
     double &     rdArea,                   ///< [out]: Total surface area                                            <br>
     double &     rdVolume,                 ///< [out]: Enclosed volume                                               <br>
     double &     rdMass,                   ///< [out]: Mass = dDensity * volume                                      <br>
@@ -100,7 +100,7 @@ SMAPI_EXPORT SmApiStatus SmApiPolyBrepComputeMassProperties(
 
 SMAPI_EXPORT SmApiStatus SmApiPolyBrepCopy(
     const SmPolyBrep*  pPolyBrep,               ///< [in ]: Source PolyBrep (not modified)                                <br>
-    SmPolyBrep*& rpResult                 ///< [out]: Newly allocated deep copy in the SM_API context               <br>
+    SmPolyBrep*& rpResult                       ///< [out]: Newly allocated deep copy in the SM_API context               <br>
 );
 
 

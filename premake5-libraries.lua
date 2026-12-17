@@ -26,10 +26,28 @@ function macos_usd_staged()
         or os.isdir(root .. "/_build/target-deps/usd/debug/include/pxr")
 end
 
--- The OpenUSD 26.08 packages are built without imaging (no Hydra, usdImaging or pxOsd).
+-- hdUsdBrep needs an OpenUSD built with imaging (Hydra, usdImaging and pxOsd), as both pinned ones are.
 function usd_has_imaging()
     return os.isdir(root .. "/_build/target-deps/usd/release/include/pxr/imaging/hd")
         or os.isdir(root .. "/_build/target-deps/usd/debug/include/pxr/imaging/hd")
+end
+
+-- OpenUSD dependencies, each in target-deps/<name>/<config>. The runtime list adds runtime-only ones.
+usd_dep_packages = { "onetbb" }
+usd_runtime_dep_packages = { "onetbb", "materialx", "opensubdiv" }
+
+local function use_usd_dep_packages()
+    for _, dep in ipairs(usd_dep_packages) do
+        externalincludedirs { target_deps.."/"..dep.."/"..config.."/include" }
+        libdirs { target_deps.."/"..dep.."/"..config.."/lib" }
+    end
+    filter { "system:linux" }
+    for _, dep in ipairs(usd_runtime_dep_packages) do
+        runpathdirs { target_deps.."/"..dep.."/"..config.."/lib" }
+        -- Lets ld resolve the OpenUSD libraries' own dependencies (e.g. libusd_pxOsd -> libosdCPU).
+        linkoptions { "-Wl,-rpath-link,"..target_deps.."/"..dep.."/"..config.."/lib" }
+    end
+    filter {}
 end
 
 function use_usd()
@@ -40,9 +58,10 @@ function use_usd()
     includedirs {
         "include",
     }
-    libdirs { 
+    libdirs {
         target_deps.."/usd/"..config.."/lib",
     }
+    use_usd_dep_packages()
 
     filter { "system:windows" }
     includedirs { "include", }
@@ -77,8 +96,13 @@ function use_usd_tbb()
     end
     -- suppress TBB warnings from the fact it uses old headers
     defines {"TBB_SUPPRESS_DEPRECATED_MESSAGES"}
+    -- The macOS staging bundles oneTBB in the OpenUSD package; elsewhere it is a package of its own.
     libdirs {target_deps.."/usd/"..config.."/lib" }
     externalincludedirs {target_deps.."/usd/"..config.."/include" }
+    libdirs {target_deps.."/onetbb/"..config.."/lib" }
+    externalincludedirs {target_deps.."/onetbb/"..config.."/include" }
+    filter { "system:linux" }
+        runpathdirs { target_deps.."/onetbb/"..config.."/lib" }
     filter { "configurations:debug" }
         defines { "TBB_USE_DEBUG=1" }
         links { "tbb_debug" }
@@ -118,8 +142,10 @@ function link_usd_common()
 end
 
 function use_python()
+    -- Linux extension modules resolve Python symbols from the importing interpreter.
+    filter { "system:linux", "kind:ConsoleApp or WindowedApp" }
+        links { "python3.12" }
     filter { "system:linux" }
-        links { "python3.12"}
         libdirs { target_deps.."/python/lib" }
         runpathdirs { target_deps.."/python/lib" }
         externalincludedirs { target_deps.."/python/include/python3.12" }

@@ -185,8 +185,9 @@ PrimValidateResult ProcessPrim(const UsdPrim& rPrim, const SdfPath& rStablePath,
                 jj = 0;
             }
             const SmApiUsdGeometryFailure& rFailure = sGeometry.m_sFailures[ii];
-            std::printf("  FAIL[%lu] path=%s owner=%s name=%s msg=%s\n", jj, rStablePath.GetText(),
-                        rFailure.m_sOwner.c_str(), rFailure.m_sCheck.c_str(), rFailure.m_sDetail.c_str());
+            std::printf("  FAIL[%lu] path=%s brep=%zu owner=%s where=%s name=%s msg=%s\n", jj, rStablePath.GetText(),
+                        rFailure.m_lBrep, rFailure.m_sOwner.c_str(), rFailure.m_sWhere.c_str(),
+                        rFailure.m_sCheck.c_str(), rFailure.m_sDetail.c_str());
         }
     }
     return sResult;

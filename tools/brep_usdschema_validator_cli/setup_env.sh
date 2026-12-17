@@ -9,6 +9,24 @@ echo "Setting up environment variables for brep_usdschema_validator..."
 # Get the directory where this script is located
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Release package: use only its own OpenUSD (usdpy, lib, extraLibs) and schema, even inside a source
+# checkout whose _build has an OpenUSD of its own. It ships no Python, so use $PYTHON (else python3).
+if [ -d "$SCRIPT_DIR/../usdpy" ]; then
+    PACKAGE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+    export PYTHONPATH="$PACKAGE_ROOT/usdpy${PYTHONPATH:+:$PYTHONPATH}"
+    export LD_LIBRARY_PATH="$PACKAGE_ROOT/lib:$PACKAGE_ROOT/extraLibs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export OMNISOLID_PLUGIN_PATH="${OMNISOLID_PLUGIN_PATH:-$PACKAGE_ROOT/omniSolid/resources}"
+    if ! "${PYTHON:-python3}" -c "import pxr" >/dev/null 2>&1; then
+        echo "ERROR: ${PYTHON:-python3} cannot import the package's OpenUSD; set PYTHON to a Python 3.12."
+        return 1 2>/dev/null || exit 1
+    fi
+    if ! "${PYTHON:-python3}" -c "import usd_validation_nvidia" >/dev/null 2>&1; then
+        echo 'WARNING: usd_validation_nvidia not found; install it with: pip install "usd-validation-nvidia>=1.22.0,<2"'
+    fi
+    echo "Environment variables set for the release package at $PACKAGE_ROOT"
+    return 0 2>/dev/null || exit 0
+fi
+
 # Calculate relative path to USD installation (may be Windows binaries if built on Windows)
 USD_ROOT="$SCRIPT_DIR/../../_build/target-deps/usd/release"
 
@@ -37,7 +55,7 @@ if [ -d "$USD_ROOT/lib/python/pxr/Tf" ] && [ ! -f "$USD_ROOT/lib/python/pxr/Tf/_
     done
     if [ "$fallback_found" = false ]; then
         echo "ERROR: Detected Windows USD at $USD_ROOT but no Linux USD found under $cache_root"
-        exit 1
+        return 1 2>/dev/null || exit 1
     fi
 fi
 
@@ -45,7 +63,7 @@ if [ ! -d "$USD_ROOT" ] || [ ! -d "$USD_ROOT/lib/python" ]; then
     echo "ERROR: USD installation not found at expected location"
     echo "Expected: $USD_ROOT"
     echo "Please ensure the USD build exists in the expected location."
-    exit 1
+    return 1 2>/dev/null || exit 1
 fi
 
 # Prefer bundled Python (matches USD build); fall back to system python otherwise
@@ -76,6 +94,14 @@ export PATH="$USD_ROOT/bin:$PATH"
 
 # Add USD libraries to LD_LIBRARY_PATH (Linux equivalent of adding DLLs to PATH)
 export LD_LIBRARY_PATH="$USD_ROOT/lib:$LD_LIBRARY_PATH"
+
+# OpenUSD dependencies
+for dep in onetbb materialx opensubdiv; do
+    dep_lib="$SCRIPT_DIR/../../_build/target-deps/$dep/release/lib"
+    if [ -d "$dep_lib" ]; then
+        export LD_LIBRARY_PATH="$(cd "$dep_lib" && pwd):$LD_LIBRARY_PATH"
+    fi
+done
 
 echo "Environment variables set successfully!"
 echo ""

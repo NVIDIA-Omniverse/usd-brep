@@ -50,6 +50,7 @@ SmStatus my_two_prim_test
   rlTotalEdges = 0;
 
   TCHAR sBuff[SM_TBLOCK_SIZE] ;
+  SmStatus eResult = SM_SUCCESS;
 
 
   // for every pair of Breps - unmatched Breps are ignored
@@ -61,7 +62,8 @@ SmStatus my_two_prim_test
 
       SM_SPRINTF(sBuff, _T("\nCalling my_test_bbu 2 [iteration %ld] "),i) ;
       MYPRINTF(sBuff);
-      if (my_test_bbu(rBreps[i-1],rBreps[i],lOperation,pResult) == SM_SUCCESS) 
+      SmStatus eStatus = my_test_bbu(rBreps[i-1],rBreps[i],lOperation,pResult);
+      if (eStatus == SM_SUCCESS) 
         {
           rResults.Add(pResult);
           pResult->GetEdges(sEdges);
@@ -74,6 +76,7 @@ SmStatus my_two_prim_test
       else 
         {
           ERR_MSG(_T("**** BOOLEAN Failure *****\n"));
+          if (eResult == SM_SUCCESS) eResult = eStatus;
         }
 
 #ifdef SM_GFX_CODE
@@ -109,7 +112,7 @@ SmBoolean bDebugMe = FALSE;
     }
 #endif // SM_GFX_CODE 
 
-  return SM_SUCCESS;
+  return eResult;
 
 } // end my_two_prim_test
 
@@ -465,7 +468,7 @@ PT_EXPORT SmStatus my_stitching_demo()
       SmTArray<SmBrep*> sBreps;
       sBreps.Append( rBreps );
       ULONG lTotEdges = 0;
-      my_two_prim_test( sBreps, 2, lTotEdges, rBreps );
+      SER(my_two_prim_test( sBreps, 2, lTotEdges, rBreps ));
     }
 #ifdef SM_GFX_CODE
     if(smGet_DoGraphics())
@@ -693,7 +696,7 @@ PT_EXPORT SmStatus my_mouse_demo()
   MYPRINTF( _T( "\nEntered my_mouse_demo 3" ) );
   ULONG lTotEdges;
   SmBrep *pResult;
-  my_many_prim_test(sBreps, 0.001, 3, lTotEdges, pResult);
+  SER(my_many_prim_test(sBreps, 0.001, 3, lTotEdges, pResult));
   sBreps.ReSet();
   sBreps.Add(pResult);
   pResult->Dump();
@@ -715,7 +718,7 @@ PT_EXPORT SmStatus my_mouse_demo()
 
   lTotEdges = 0; 
   pResult = NULL;
-  my_many_prim_test(sBreps, 0.001, 3, lTotEdges, pResult);
+  SER(my_many_prim_test(sBreps, 0.001, 3, lTotEdges, pResult));
   sBreps.ReSet();
   sBreps.Add(pResult);
   pResult->Dump();
@@ -738,7 +741,7 @@ PT_EXPORT SmStatus my_mouse_demo()
 
   lTotEdges = 0;
   pResult = NULL;
-  my_many_prim_test(sBreps, 0.001, 3, lTotEdges, pResult); 
+  SER(my_many_prim_test(sBreps, 0.001, 3, lTotEdges, pResult));
   sBreps.ReSet();
   sBreps.Add(pResult);
   pResult->Dump();
@@ -771,7 +774,7 @@ PT_EXPORT SmStatus my_mouse_demo()
     sm_GraphicsLoop();
   }
 #endif // SM_GFX_CODE
-  my_many_prim_test(sBreps, 0.001, 3, lTotEdges, pResult);
+  SER(my_many_prim_test(sBreps, 0.001, 3, lTotEdges, pResult));
   sBreps.ReSet();
   sBreps.Add(pResult);
   pResult->Dump();
@@ -2410,6 +2413,40 @@ PURPOSE ---
 
 USAGE NOTES ---
 ***********************************************************************/
+// GitHub #65: the face-stitch path constructs SmMerge without a second Brep.
+static SmStatus my_test_stitch_face_without_other_brep()
+{
+  MYPRINTF(_T("\nmy_test_stitch_face_without_other_brep (GitHub #65)"));
+  SmContext sContext;
+  for (ULONG ii = 0; ii < 2; ii++)
+    {
+      SmBrep *pBrep = new (sContext) SmBrep();
+      SmObjDelete sCleanup(pBrep);
+      SmPrimitiveCreation sPC(pBrep->GetInfiniteRegion());
+      if (ii == 0)
+        { SER(sPC.CreateBox(10.0, 10.0, 10.0, SmAxis2Placement())); }
+      else
+        { SER(sPC.CreateRectangle(10.0, 10.0, SmAxis2Placement())); }
+      SmAssertArray sReports;
+      if (!pBrep->AssertValid(&sReports, SM_LEVEL_2, SM_WALK))
+        return SM_ERR;
+
+      SmTArray<SmFace*> sFaces;
+      pBrep->GetFaces(sFaces);
+      SmMerge sMerge(sContext, pBrep, NULL);
+      ULONG lStitched = 0;
+      double dVertexGap, dEdgeGap, dUnstitchedVertexGap, dUnstitchedEdgeGap;
+      SER(sMerge.MergeAddedFace(sFaces[0], lStitched, dVertexGap, dEdgeGap,
+                               dUnstitchedVertexGap, dUnstitchedEdgeGap));
+      if (!pBrep->AssertValid(&sReports, SM_LEVEL_2, SM_WALK) ||
+          pBrep->GetNumFaces() != (ii == 0 ? 6UL : 1UL) ||
+          pBrep->GetNumEdges() != (ii == 0 ? 12UL : 4UL) ||
+          pBrep->GetNumVertices() != (ii == 0 ? 8UL : 4UL))
+        return SM_ERR;
+    }
+  return SM_SUCCESS;
+}
+
 PT_EXPORT SmStatus my_test_merge()
 {
   SmTArray<SmBrep*> sBreps;
@@ -2421,6 +2458,7 @@ PT_EXPORT SmStatus my_test_merge()
   MYPRINTF(_T("********** Entered: my_test_merge"));
 
   SmStatus sResult = SM_SUCCESS;
+  PT_RUN(sResult, my_test_stitch_face_without_other_brep());
   PT_RUN(sResult, my_test_boolean_error_restores_flag());
   PT_RUN(sResult, my_test_mitre_joint_union());
   PT_RUN(sResult, my_test_tee_union_close_crossings());
@@ -2464,7 +2502,7 @@ PT_EXPORT SmStatus my_test_merge()
           sm_GraphicsLoop();
         }
 #endif // SM_GFX_CODE
-      return SM_SUCCESS;
+      return sResult;
     }
 
   // Timing tests for Uri
@@ -2610,12 +2648,12 @@ SmBoolean bDrawReg = FALSE;
       }
 
 #endif // SM_USE_EXCEPTIONS
-      return SM_SUCCESS;
+      return sResult;
   }
 
   if (TRUE) 
     {
-      my_test_non_manifold();
+      PT_RUN(sResult, my_test_non_manifold());
     }
 
   smos_WriteBuffer(_T("********* Testing Booleans with Primitives from Primitive Creation *********"));
@@ -2859,30 +2897,30 @@ SmBoolean bDrawReg = FALSE;
 
   smos_WriteBuffer(_T("********* Testing Stitching Demo *********"));
   if (TRUE) {
-      my_stitching_demo();
+      PT_RUN(sResult, my_stitching_demo());
   }
 
   smos_WriteBuffer(_T("********* Testing Mouse Demo *********"));
   if (TRUE) {
-      my_mouse_demo();
+      PT_RUN(sResult, my_mouse_demo());
   }
 
   smos_WriteBuffer(_T("********* Testing Stress Booleans *********"));
   if (TRUE) 
     {
-      my_test_stress();
+      PT_RUN(sResult, my_test_stress());
     }
 
   smos_WriteBuffer(_T("********* Testing Non-Manifold Booleans *********"));
   if (TRUE) 
     {
-      my_test_non_manifold();
+      PT_RUN(sResult, my_test_non_manifold());
     }
 
   smos_WriteBuffer(_T("********* Testing One Brep Per Shell *********"));
   if (TRUE) 
     {
-      my_test_BrepPerShell();
+      PT_RUN(sResult, my_test_BrepPerShell());
     }
   // Real tests here and below
   
@@ -2896,7 +2934,7 @@ SmBoolean bDrawReg = FALSE;
 
       SmBrep * pResult = NULL ;
       ULONG lTotalEdges;
-      my_many_prim_test(sBreps,dTol,0,lTotalEdges,pResult);
+      SER(my_many_prim_test(sBreps,dTol,0,lTotalEdges,pResult));
       
       SM_ASSERT(pResult != NULL) ; 
 #ifdef SM_GFX_CODE
@@ -2917,7 +2955,7 @@ SmBoolean bDrawReg = FALSE;
                     s3DCurves,sSurfaces,sBooleanTrees,sBreps,SM_ASCII );
       SmBrep * pResult;
       ULONG lTotalEdges;
-      my_many_prim_test(sBreps,dTol,3,lTotalEdges,pResult);
+      SER(my_many_prim_test(sBreps,dTol,3,lTotalEdges,pResult));
 
       SM_ASSERT(pResult != NULL) ; 
 #ifdef SM_GFX_CODE
@@ -2940,7 +2978,7 @@ SmBoolean bDrawReg = FALSE;
       SmObjsDelete<SmBrep*> sClean1(&sBreps);
       ULONG lTotalEdges;
       SmObjsDelete<SmBrep*> sClean2(&sResults);
-      my_two_prim_test(sBreps,0,lTotalEdges,sResults);
+      PT_RUN(sResult, my_two_prim_test(sBreps,0,lTotalEdges,sResults));
       //sClean1.Clear();
       SM_ASSERT(lTotalEdges == 659);
   }
@@ -2964,7 +3002,7 @@ SmBoolean bDebugMe = FALSE ;
       SmObjsDelete<SmBrep*> sClean1(&sBreps);
       ULONG lTotalEdges;
       SmObjsDelete<SmBrep*> sClean2(&sResults);
-      my_two_prim_test(sBreps,0,lTotalEdges,sResults);
+      PT_RUN(sResult, my_two_prim_test(sBreps,0,lTotalEdges,sResults));
       //sClean1.Clear();
       SM_ASSERT(lTotalEdges == 499);  // used to be 501 then 497 now 499
   }
@@ -2995,7 +3033,7 @@ SmBoolean bDebugMe = FALSE ;
     }
 #endif // SM_DEBUG_CODE
 
-      my_two_prim_test(sBreps,0,lTotalEdges,sResults);
+      PT_RUN(sResult, my_two_prim_test(sBreps,0,lTotalEdges,sResults));
       //sClean1.Clear();
       SM_ASSERT(lTotalEdges == 447);  // originally 444 then 447
   }

@@ -15,6 +15,7 @@
 #include <SmRegion.h>
 #include <SmAttribute.h>
 #include <SmCurve.h>
+#include <SmCircle.h>
 #include <SmPoly.h>
 #include <SmEdge.h>
 #include <SmEdgeuse.h>
@@ -1986,10 +1987,111 @@ SmStatus TestSmTaperExtrude()
     if (SmApiCreateTaperExtrude(sWithNull, 10.0, 5.0, 3, FALSE, pResult) != SM_ERR_INVALID_INPUT || pResult != NULL)
         return SM_ERR;
 
-    SmStatus stat = SmApiCreateTaperExtrude(sCurves, 10.0, 5.0, 3, FALSE, pResult);
+    SER(SmApiCreateTaperExtrude(sCurves, 10.0, 5.0, 3, FALSE, pResult));
+    delete pResult;
 
+    // Choose the draft angle so the radius reaches zero at the extrusion height.
+    const SmPoint3d sCenter(3.0, -2.0, 0.0);
+    constexpr double dRadius = 2.0;
+    constexpr double dHeight = 3.0;
+    const double dDraftAngle = std::atan2(dRadius, dHeight) * 180.0 / SM_PI;
+    const double dExpectedVolume = SM_PI * dRadius * dRadius * dHeight / 3.0;
 
-    return(stat);
+    // Both an analytic circle and a full-turn B-spline arc triggered the apex crash.
+    SmCircle* pCircle = nullptr;
+    const SmStatus circleStatus = SmApiCreateCircle(sCenter, dRadius, pCircle);
+    const std::unique_ptr<SmCurve> sCircle(pCircle);
+    if (circleStatus != SM_SUCCESS || !sCircle)
+        return SM_ERR;
+
+    SmBSplineCurve* pArc = nullptr;
+    const SmStatus arcStatus = SmApiCreateArc(sCenter, dRadius, 0.0, 360.0, pArc);
+    const std::unique_ptr<SmCurve> sArc(pArc);
+    if (arcStatus != SM_SUCCESS || !sArc)
+        return SM_ERR;
+
+    for (SmCurve* pProfile : {sCircle.get(), sArc.get()})
+    {
+        SmTArray<SmCurve*> sProfile;
+        sProfile.Add(pProfile);
+        SmBrep* pCone = nullptr;
+        const SmStatus apexStatus = SmApiCreateTaperExtrude(sProfile, dHeight, dDraftAngle, 3, FALSE, pCone);
+        const std::unique_ptr<SmBrep> sCone(pCone);
+        // A closed cone has one base and one side face. The apex adds no face.
+        if (apexStatus != SM_SUCCESS || !sCone || sCone->GetNumFaces() != 2 || !sCone->IsManifoldSolid()
+            || !sCone->AssertValid(nullptr, SM_LEVEL_2, SM_WALK))
+            return SM_ERR;
+
+        double dVolume = 0.0;
+        if (SmApiBrepComputeVolume(sCone.get(), 1.0e-8, dVolume) != SM_SUCCESS || !std::isfinite(dVolume)
+            || std::fabs(dVolume - dExpectedVolume) > dExpectedVolume * 1.0e-7)
+            return SM_ERR;
+    }
+
+    return SM_SUCCESS;
+}
+
+//*************************************************************************
+// A closed 10x10 rectangle given as ONE degree-1 curve is split at its
+// corners into four segments. Each side must be measured over its own
+// parameter interval when testing for sliver faces; measuring over the
+// first segments' intervals dropped two walls when the curve was not
+// parameterized over [0,1].
+//*************************************************************************
+
+SmStatus TestSmTaperExtrudeSinglePolyline()
+{
+    SmApiCreateContext();
+
+    SmTArray<SmPoint3d> sPts;
+    sPts.Add(SmPoint3d(0.0, 0.0, 0.0));
+    sPts.Add(SmPoint3d(10.0, 0.0, 0.0));
+    sPts.Add(SmPoint3d(10.0, 10.0, 0.0));
+    sPts.Add(SmPoint3d(0.0, 10.0, 0.0));
+    sPts.Add(SmPoint3d(0.0, 0.0, 0.0));
+
+    SmTArray<ULONG> sMult;
+    sMult.Add(2);
+    sMult.Add(1);
+    sMult.Add(1);
+    sMult.Add(1);
+    sMult.Add(2);
+
+    // [0,1] already worked; [0,4] lost two side walls.
+    const double adDomains[2][5] = { { 0.0, 0.25, 0.5, 0.75, 1.0 },
+                                     { 0.0, 1.0,  2.0, 3.0,  4.0 } };
+
+    for (int iDomain = 0; iDomain < 2; iDomain++)
+    {
+        SmTArray<double> sKnots;
+        for (int i = 0; i < 5; i++)
+            sKnots.Add(adDomains[iDomain][i]);
+
+        SmBSplineCurve* pRect = NULL;
+        SER(SmApiCreateCanonicalCurve(sPts, sKnots, sMult, NULL, 1, SM_CF_POLYLINE_FORM, pRect));
+
+        SmTArray<SmCurve*> sCurves;
+        sCurves.Add(pRect);
+
+        // Without caps: four side faces. With both caps: six faces.
+        const int aiCaps[2]  = { 0, 3 };
+        const ULONG alFaces[2] = { 4, 6 };
+        for (int iCase = 0; iCase < 2; iCase++)
+        {
+            SmBrep* pResult = NULL;
+            SmStatus stat = SmApiCreateTaperExtrude(sCurves, 2.0, 10.0, aiCaps[iCase], FALSE, pResult);
+            ULONG lFaces = pResult ? pResult->GetNumFaces() : 0;
+            delete pResult;
+            if (stat != SM_SUCCESS || lFaces != alFaces[iCase])
+            {
+                delete pRect;
+                return SM_ERR;
+            }
+        }
+        delete pRect;
+    }
+
+    return SM_SUCCESS;
 }
 
 //*************************************************************************

@@ -2685,24 +2685,52 @@ SmStatus SmBSplineCurve::CreateSectionCurve
 } // end SmBSplineCurve::CreateSectionCurve
 
 /*******************************************************************//**
+PURPOSE: Get a knot span if its endpoint difference fits in a double.
+***********************************************************************/
+static SmBoolean sm_GetReparameterizationSpan(double dMin, double dMax, double &rdSpan)
+{
+  // Halve before subtracting so the overflow check cannot itself overflow.
+  if(0.5 * dMax - 0.5 * dMin > 0.5 * DBL_MAX) { return FALSE; }
+  rdSpan = dMax - dMin;
+  return TRUE;
+}
+
+/*******************************************************************//**
+PURPOSE: Test whether a target knot span is representable and large enough
+         for its endpoints to remain distinct in sm_FixupKnotVector.
+***********************************************************************/
+SmBoolean SmBSplineCurve::IsValidReparameterizationTarget
+  (const SmExtent1d & crTarget)  // in : requested NURBS parameter interval
+{
+  double dSpan;
+  return sm_GetReparameterizationSpan(crTarget.GetMin(), crTarget.GetMax(), dSpan)
+      && dSpan > SmTol::GetScaledZero(crTarget);
+}
+
+/*******************************************************************//**
 PURPOSE: Change the NURB parameterization of the curve to the given 
          parameterization.  
 
-NOTES: 
+NOTES: PRE_EDIT invalidates the curve cache and notifies attributes before
+       the knots change. bNotify controls only POST_EDIT.
 ***********************************************************************/
 SmStatus SmBSplineCurve::EditParameterization
   (const SmExtent1d & crNewParameterization, // in : new parameter range for curve
-   SmBoolean          bNotify)               // in : TRUE  = make notify calls (previous behavior)
-                                             //      FALSE = Skip notify call
+   SmBoolean          bNotify)               // in : TRUE  = send PRE_EDIT and POST_EDIT
+                                             //      FALSE = send PRE_EDIT only
                                              //      default:[TRUE]
 {
-  // get current interval
+  // Matching endpoints need no rescaling, even if the span is tiny. Check
+  // before constructing a basis; analytic lines can supply their interval directly.
   SmExtent1d sOldIvl = GetNaturalInterval();
-
-  // low work: current interval == new interval
-  if (   SM_ARE_SAME(sOldIvl.GetMin(),crNewParameterization.GetMin())
-      && SM_ARE_SAME(sOldIvl.GetMax(),crNewParameterization.GetMax()) ) 
+  // An infinite endpoint gives SM_ARE_SAME an infinite tolerance.
+  if (   sOldIvl.GetMaxDimension() <= DBL_MAX && crNewParameterization.GetMaxDimension() <= DBL_MAX
+      && SM_ARE_SAME(sOldIvl.GetMin(),crNewParameterization.GetMin())
+      && SM_ARE_SAME(sOldIvl.GetMax(),crNewParameterization.GetMax()) )
     { return SM_SUCCESS; }
+
+  SER_MSG(IsValidReparameterizationTarget(crNewParameterization) ? SM_SUCCESS : SM_ERR_INVALID_INPUT,
+          _T("EditParameterization requires a representable, nondegenerate target span"));
 
   // switch to NLib parameters
   gw_CURVE *pCur = GetOrCreateGwNurbPointer();
@@ -2715,6 +2743,17 @@ SmStatus SmBSplineCurve::EditParameterization
       SE_MSG(SM_ERR, _T("SmBSplineCurve::EditParameterization: degenerate curve has no NURB basis; skipping reparameterization")) ;
       return SM_ERR ;
     }
+
+  // N_BasisReparam divides by the full knot span. Use the basis evaluator's
+  // effective-zero threshold to protect that divisor, not a knot-merging tol.
+  double dKnotSpan;
+  SER_MSG((sm_GetReparameterizationSpan(pCur->knt->U[0], pCur->knt->U[pCur->knt->m], dKnotSpan)
+           && dKnotSpan > SM_EFF_ZERO_SQ) ? SM_SUCCESS : SM_ERR_INVALID_INPUT,
+          _T("EditParameterization requires a representable, nondegenerate source knot span"));
+  // Only a divisor below one can overflow the scale dNewSpan / dKnotSpan.
+  SER_MSG((dKnotSpan >= 1.0 || crNewParameterization.GetLength() <= DBL_MAX * dKnotSpan)
+          ? SM_SUCCESS : SM_ERR_INVALID_INPUT,
+          _T("EditParameterization knot scale would overflow"));
 
   gw_INTERVAL ivl;
   ivl.ul = crNewParameterization.GetMin();

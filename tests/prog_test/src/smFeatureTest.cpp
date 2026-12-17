@@ -13,6 +13,9 @@
 
 #include "smFeatureTest.h"
 #include "SmAssertArray.h"
+#include <SmMerge.h>
+#include <SmFilletExecutive.h>
+#include <SmCone.h>
 
 /*******************************************************
 PURPOSE --- Test rebuilding fillets
@@ -1045,6 +1048,323 @@ SmStatus my_test_extended_surface()
     }
 } //end my_test_defeature
 
+// Fillet removals. Each one must come back applied, AssertValid-clean,
+// manifold, without lamina edges, and within 1e-6 of the sharp solid's volume.
+static SmBrep *sm_MakeBox(const SmContext &crCtx, double x0, double y0, double z0, double dL, double dW, double dH)
+{
+    SmBrep *pBrep = new (crCtx) SmBrep();
+    pBrep->SetTolerance(1.0e-6);
+    SmPrimitiveCreation sPC(pBrep->GetInfiniteRegion());
+    SmAxis2Placement sFrame(SmPoint3d(x0, y0, z0), SmVector3d(1, 0, 0), SmVector3d(0, 1, 0));
+    if (sPC.CreateBox(dL, dW, dH, sFrame) != SM_SUCCESS)
+    {
+        delete pBrep;
+        return NULL;
+    }
+    return pBrep;
+}
+
+// Height runs along Z of the frame. Z = crXAxis cross crYAxis. Origin is the base center.
+static SmBrep *sm_MakeCylinder(const SmContext &crCtx, double dR, double dH, const SmPoint3d &crOrigin, const SmVector3d &crXAxis, const SmVector3d &crYAxis)
+{
+    SmBrep *pBrep = new (crCtx) SmBrep();
+    SmObjDelete sCleanBrep(pBrep);
+    pBrep->SetTolerance(1.0e-6);
+    SmPrimitiveCreation sPC(pBrep->GetInfiniteRegion());
+    SmAxis2Placement sFrame(crOrigin, crXAxis, crYAxis);
+    if (sPC.CreateCone(dH, dR, dR, 0.0, 360.0, sFrame) != SM_SUCCESS)
+        { return NULL; }
+    sCleanBrep.Clear();
+    return pBrep;
+}
+
+static SmBrep *sm_UnionBreps(SmBrep *pA, SmBrep *pB)
+{
+    SmTArray<SmBrep*> sBreps;
+    sBreps.Add(pA);
+    sBreps.Add(pB);
+    SmBrep *pResult = NULL;
+    if (SmMerge::merge_breps(sBreps, 0, pResult) != SM_SUCCESS || pResult == NULL)
+        { return NULL; }
+    pResult->RemoveTopologicalEdgesAndVertices();
+    return pResult;
+}
+
+static SmEdge *sm_EdgeAt(SmBrep *pBrep, double x, double y, double z)
+{
+    SmTArray<SmEdge*> sEdges;
+    pBrep->GetEdges(sEdges);
+    for (ULONG ii = 0; ii < sEdges.GetSize(); ii++)
+    {
+        SmPoint3d sMid;
+        sEdges[ii]->GetPrimaryEdgeuse()->NormalizedEvaluate(0.5, FALSE, sMid);
+        if (sMid.DistanceBetween(SmPoint3d(x, y, z)) < 1.0e-3)
+            { return sEdges[ii]; }
+    }
+    return NULL;
+}
+
+static SmStatus sm_FilletEdges(const SmContext &crCtx, SmBrep *pBrep, SmTArray<SmEdge*> &rEdges, SmTArray<double> &rRadii)
+{
+    SmTArray<SmFilletSurfaceGeneratorType> sGen;
+    SmTArray<SmFilletSolverType> sSolver;
+    for (ULONG ii = 0; ii < rEdges.GetSize(); ii++)
+    {
+        if (rEdges[ii] == NULL)
+            { return SM_ERR; }
+        sGen.Add(SM_FSG_CIRCULAR);
+        sSolver.Add(SM_FS_CONST_RADIUS);
+    }
+    SmFilletExecutive sFE(crCtx, pBrep);
+    SmStatus eStat = sFE.SetFilletParameters(pBrep, rEdges, sGen, sSolver, rRadii, NULL, -1.0, -1.0, -1.0, -1.0);
+    if (eStat != SM_SUCCESS)
+        { return eStat; }
+    return sFE.DoFillet();
+}
+
+// Non-planar faces from the fillet.
+// bSkipCones leaves every cone, which is the closed cylinder's own wall.
+static void sm_FilletFaces(SmBrep *pBrep, SmBoolean bSkipCones, SmTArray<SmFace*> &rOut)
+{
+    rOut.ReSet();
+    SmTArray<SmFace*> sFaces;
+    pBrep->GetFaces(sFaces);
+    for (ULONG ii = 0; ii < sFaces.GetSize(); ii++)
+    {
+        SmSurface *pSurf = sFaces[ii]->GetSurface();
+        if (pSurf->IsKindOf(SmPlane_TYPE))
+            { continue; }
+        if (bSkipCones && pSurf->IsKindOf(SmCone_TYPE))
+            { continue; }
+        rOut.Add(sFaces[ii]);
+    }
+}
+
+static double sm_BrepVolume(SmBrep *pBrep)
+{
+    SmPoint3d sOrigin(0, 0, 0);
+    SmMassPropertyBehavior sBehavior;
+    double dArea = 0.0;
+    double dVolume = 0.0;
+    double dMass = 0.0;
+    SmTArray<SmVector3d> sMoments;
+    SmStatus eStat = pBrep->ComputePreciseProperties(1.0e-6, sOrigin, sBehavior, dArea, dVolume, dMass, sMoments);
+    return (eStat == SM_SUCCESS) ? dVolume : -1.0;
+}
+
+static ULONG sm_LaminaCount(SmBrep *pBrep)
+{
+    SmTArray<SmEdge*> sEdges;
+    pBrep->GetEdges(sEdges);
+    ULONG lLamina = 0;
+    for (ULONG ii = 0; ii < sEdges.GetSize(); ii++)
+    {
+        if (sEdges[ii]->IsLamina())
+            { lLamina++; }
+    }
+    return lLamina;
+}
+
+static void sm_AddEdge(SmBrep *pBrep, SmTArray<SmEdge*> &rEdges, SmTArray<double> &rRadii, double x, double y, double z, double dRadius)
+{
+    rEdges.Add(sm_EdgeAt(pBrep, x, y, z));
+    rRadii.Add(dRadius);
+}
+
+static SmBrep *sm_BuildDefeatureModel(const SmContext &crCtx, const TCHAR *pszCase, double &rdSharp, SmBoolean &rbCylinder)
+{
+    SmTArray<SmEdge*> sEdges;
+    SmTArray<double> sRadii;
+    SmBrep *pBrep = NULL;
+    rbCylinder = FALSE;
+    if (SM_STRCMP(pszCase, _T("closed")) == 0)
+    {
+        pBrep = sm_MakeCylinder(crCtx, 6.0, 8.0, SmPoint3d(0, 0, 0), SmVector3d(1, 0, 0), SmVector3d(0, 1, 0));
+        rdSharp = SM_PI * 36.0 * 8.0;
+        rbCylinder = TRUE;
+        if (pBrep == NULL)
+            { return NULL; }
+        SmTArray<SmEdge*> sAll;
+        pBrep->GetEdges(sAll);
+        for (ULONG ii = 0; ii < sAll.GetSize(); ii++)
+        {
+            SmPoint3d sMid;
+            sAll[ii]->GetPrimaryEdgeuse()->NormalizedEvaluate(0.5, FALSE, sMid);
+            const double dRad = smos_Sqrt(sMid.x * sMid.x + sMid.y * sMid.y);
+            if (smos_Fabs(sMid.z - 8.0) < 1.0e-6 && smos_Fabs(dRad - 6.0) < 1.0e-6)
+            {
+                sEdges.Add(sAll[ii]);
+                sRadii.Add(2.0);
+            }
+        }
+    }
+    else if (SM_STRCMP(pszCase, _T("lug")) == 0)
+    {
+        SmBrep *pBase = sm_MakeBox(crCtx, 0, 0, 0, 40, 30, 10);
+        SmBrep *pLug = sm_MakeBox(crCtx, 15, 20, 10, 10, 10, 10);
+        if (pBase == NULL || pLug == NULL)
+        {
+            delete pBase;
+            delete pLug;
+            return NULL;
+        }
+        pBrep = sm_UnionBreps(pBase, pLug);
+        if (pBrep == NULL)
+            { return NULL; }
+        rdSharp = 40.0 * 30.0 * 10.0 + 10.0 * 10.0 * 10.0;
+        sm_AddEdge(pBrep, sEdges, sRadii, 15, 25, 10, 2.0);
+        sm_AddEdge(pBrep, sEdges, sRadii, 25, 25, 10, 2.0);
+        sm_AddEdge(pBrep, sEdges, sRadii, 20, 20, 10, 2.0);
+        sm_AddEdge(pBrep, sEdges, sRadii, 15, 20, 15, 2.0);
+        sm_AddEdge(pBrep, sEdges, sRadii, 25, 20, 15, 2.0);
+    }
+    else if (SM_STRCMP(pszCase, _T("bossloop")) == 0)
+    {
+        SmBrep *pBase = sm_MakeBox(crCtx, 0, 0, 0, 20, 12, 8);
+        SmBrep *pBoss = sm_MakeBox(crCtx, 5, 3, 8, 10, 6, 4);
+        if (pBase == NULL || pBoss == NULL)
+        {
+            delete pBase;
+            delete pBoss;
+            return NULL;
+        }
+        pBrep = sm_UnionBreps(pBase, pBoss);
+        if (pBrep == NULL)
+            { return NULL; }
+        rdSharp = 20.0 * 12.0 * 8.0 + 10.0 * 6.0 * 4.0;
+        sm_AddEdge(pBrep, sEdges, sRadii, 10, 3, 8, 2.0);
+        sm_AddEdge(pBrep, sEdges, sRadii, 15, 6, 8, 2.0);
+        sm_AddEdge(pBrep, sEdges, sRadii, 10, 9, 8, 2.0);
+        sm_AddEdge(pBrep, sEdges, sRadii, 5, 6, 8, 2.0);
+    }
+    else
+    {
+        pBrep = sm_MakeBox(crCtx, 0, 0, 0, 20, 12, 8);
+        rdSharp = 20.0 * 12.0 * 8.0;
+        if (pBrep == NULL)
+            { return NULL; }
+        if (SM_STRCMP(pszCase, _T("single")) == 0)
+            { sm_AddEdge(pBrep, sEdges, sRadii, 20, 6, 8, 2.0); }
+        else if (SM_STRCMP(pszCase, _T("corner3")) == 0)
+        {
+            sm_AddEdge(pBrep, sEdges, sRadii, 20, 6, 8, 2.0);
+            sm_AddEdge(pBrep, sEdges, sRadii, 10, 12, 8, 2.0);
+            sm_AddEdge(pBrep, sEdges, sRadii, 20, 12, 4, 2.0);
+        }
+        else if (SM_STRCMP(pszCase, _T("mixed")) == 0)
+        {
+            sm_AddEdge(pBrep, sEdges, sRadii, 20, 6, 8, 2.0);
+            sm_AddEdge(pBrep, sEdges, sRadii, 10, 12, 8, 1.0);
+        }
+        else
+        {
+            delete pBrep;
+            return NULL;
+        }
+    }
+    if (sm_FilletEdges(crCtx, pBrep, sEdges, sRadii) != SM_SUCCESS)
+    {
+        delete pBrep;
+        return NULL;
+    }
+    return pBrep;
+}
+
+static SmStatus sm_RunDefeatureCase(const TCHAR *pszCase)
+{
+    SmContext sContext;
+    double dSharp = 0.0;
+    SmBoolean bCylinder = FALSE;
+    SmBrep *pBrep = sm_BuildDefeatureModel(sContext, pszCase, dSharp, bCylinder);
+    TCHAR sBuff[SM_TBLOCK_SIZE];
+    if (pBrep == NULL)
+    {
+        SM_SPRINTF(sBuff, _T("\n  defeature %s: model was not built\n"), pszCase);
+        MYPRINTF(sBuff);
+        return SM_ERR;
+    }
+    SmObjDelete sCleanB(pBrep);
+    SmAssertArray sInput;
+    if (pBrep->AssertValid(&sInput, SM_LEVEL_2, SM_WALK, NULL) == FALSE || sInput.GetSize() != 0)
+    {
+        SM_SPRINTF(sBuff, _T("\n  defeature %s: filleted solid is not valid\n"), pszCase);
+        MYPRINTF(sBuff);
+        return SM_ERR;
+    }
+
+    SmTArray<SmFace*> sFeatureFaces;
+    sm_FilletFaces(pBrep, bCylinder, sFeatureFaces);
+    SmFeatureExecutive sFX(sContext, *pBrep);
+    SmFeature *pOne = sFX.AddFeature(sFeatureFaces, SM_RB_EXTEND_SURFACE, SM_RB_FROM_OTHER_BREP);
+    if (pOne == NULL)
+    {
+        SM_SPRINTF(sBuff, _T("\n  defeature %s: feature was not added\n"), pszCase);
+        MYPRINTF(sBuff);
+        return SM_ERR;
+    }
+    SmTArray<SmFeature*> sAdded;
+    sAdded.Add(pOne);
+    SmBrep *pBase = NULL;
+    SmTArray<SmBrep*> sFeats;
+    SmStatus eStat = SM_ERR;
+    SmBoolean bApplied = (sAdded.GetSize() > 0);
+    SmBoolean bFeatApplied = bApplied;
+    if (bApplied)
+    {
+        eStat = sFX.DoDefeature(pBase, &sFeats);
+        for (ULONG ii = 0; ii < sAdded.GetSize(); ii++)
+        {
+            if (sAdded[ii]->GetBaseWasApplied() == FALSE)
+                { bApplied = FALSE; }
+            if (sAdded[ii]->GetFeatureWasApplied() == FALSE)
+                { bFeatApplied = FALSE; }
+        }
+    }
+    SmAssertArray sResult;
+    const SmBoolean bValid = (pBase != NULL) && pBase->AssertValid(&sResult, SM_LEVEL_2, SM_WALK, NULL);
+    const double dVol = (pBase != NULL) ? sm_BrepVolume(pBase) : -1.0;
+    const ULONG lLamina = (pBase != NULL) ? sm_LaminaCount(pBase) : 1;
+    const SmBoolean bManifold = (pBase != NULL) && pBase->IsManifoldSolid();
+    const SmBoolean bExact = (dSharp > 0.0) && (smos_Fabs(dVol - dSharp) < 1.0e-6 * dSharp);
+    SmObjsDelete<SmBrep*> sCleanF(&sFeats);
+    if (eStat != SM_SUCCESS || bApplied == FALSE || bFeatApplied == FALSE || bValid == FALSE || sResult.GetSize() != 0 || bManifold == FALSE || lLamina != 0 || bExact == FALSE)
+    {
+        SM_SPRINTF(sBuff, _T("\n  defeature %s: status=%ld applied=%ld featApplied=%ld valid=%ld asserts=%ld manifold=%ld lamina=%ld vol=%.6f sharp=%.6f\n"),
+            pszCase, (long)eStat, (long)bApplied, (long)bFeatApplied, (long)bValid, (long)sResult.GetSize(), (long)bManifold, (long)lLamina, dVol, dSharp);
+        MYPRINTF(sBuff);
+        return SM_ERR;
+    }
+    SM_SPRINTF(sBuff, _T("\nOKAY: defeature %s\n"), pszCase);
+    MYPRINTF(sBuff);
+    return SM_SUCCESS;
+}
+
+/*******************************************************
+PURPOSE --- Remove fillets by extending the surrounding surfaces.
+            The solids are the report cases single, corner3, mixed,
+            closed, bossloop, and lug.
+
+USAGE NOTES ---
+********************************************************/
+PT_EXPORT SmStatus my_test_defeature_extend_surface()
+{
+    MYPRINTF(_T("\nEntered my_test_defeature_extend_surface"));
+    static const TCHAR *sCases[] = {
+        _T("single"),
+        _T("corner3"),
+        _T("mixed"),
+        _T("closed"),
+        _T("bossloop"),
+        _T("lug")
+    };
+    for (ULONG ii = 0; ii < sizeof(sCases) / sizeof(sCases[0]); ii++)
+    {
+        if (sm_RunDefeatureCase(sCases[ii]) != SM_SUCCESS)
+            { return SM_ERR; }
+    }
+    return SM_SUCCESS;
+}
+
 /*******************************************************
 PURPOSE --- 
 
@@ -1056,6 +1376,9 @@ PT_EXPORT SmStatus my_test_feature
     MYPRINTF( _T( "\nEntered my_test_feature" ) );
     SmStatus eRtn = SM_SUCCESS;
     SmStatus eStat;
+
+    SE_MSG( eStat = my_test_defeature_extend_surface(), _T( "my_test_defeature_extend_surface FAILS" ) );
+    eRtn = ( eStat == SM_SUCCESS ) ? eRtn : SM_ERR;
 
     SE_MSG( eStat = my_test_extended_surface(), _T( "my_test_extended_surface FAILS" ) );
     eRtn = ( eStat == SM_SUCCESS ) ? eRtn : SM_ERR;

@@ -4,11 +4,11 @@
 # Cut, Project, and Trim Operations
 
 **Source:** `source/SM_API/inc/SmApiBrep.h`, `source/SM_API/inc/SmApiTrimmedSurfaces.h`
-**Python:** `_omni_solid.cut`, `project_brep_onto_plane`, `project_and_trim`, `create_silhouette_curves`, `project_curve`, `trim_surface_with_3d_curves`, `trim_project_parallel`
+**Python:** [`_omni_solid`](../docs/OVERVIEW.md#what-it-is)`.cut`, `project_brep_onto_plane`, `project_and_trim`, `create_silhouette_curves`, `project_curve`, `trim_surface_with_3d_curves`, `trim_project_parallel`
 
 ## Overview
 
-These operations modify BRep geometry by cutting, projecting, or trimming — removing material along planes or curves, or creating 2D projections.
+These operations modify [BRep](../docs/OVERVIEW.md#brep-boundary-representation) geometry by cutting, projecting, or trimming — removing material along planes or curves, or creating 2D projections.
 
 ## Operations
 
@@ -28,6 +28,8 @@ Cut a BRep with a plane, keeping the material on the positive side of the plane 
 - The plane must actually intersect the BRep; if the plane doesn't cut through the body, the BRep is unchanged.
 
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 10, 10)
 # Cut at Z=5, keep the bottom half (normal points down)
 sm.cut(box, plane_point=(0, 0, 5), plane_normal=(0, 0, -1))
@@ -55,6 +57,8 @@ Project the edges of a BRep onto a plane, producing 2D projection curves.
 - This is a non-destructive query — the BRep is unchanged.
 
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 10, 10)
 curves = sm.project_brep_onto_plane(box, (0, 0, 0), (0, 0, 1))
 # Returns the rectangular outline of the box projected onto Z=0
@@ -66,6 +70,8 @@ curves = sm.project_brep_onto_plane(box, (0, 0, 0), (0, 0, 1))
 Project a curve onto a BRep and use it to trim (cut) the BRep, keeping the side specified by a reference point.
 
 ```python
+import usd_brep as sm
+
 sm.project_and_trim(brep, curve, (0, 0, 1), (5, 0, 0))
 ```
 
@@ -73,6 +79,8 @@ sm.project_and_trim(brep, curve, (0, 0, 1), (5, 0, 0))
 Compute silhouette curves of a BRep as seen from a viewing plane.
 
 ```python
+import usd_brep as sm
+
 curves = sm.create_silhouette_curves(brep, plane_point=(0, 0, 0), plane_normal=(0, 0, 1))
 ```
 
@@ -87,9 +95,11 @@ output array only on success. On failure, the array's existing curves and
 their ordering are unchanged.
 
 ### trim_surface_with_3d_curves
-Trim a standalone surface with 3D curves to produce a BRep with trimmed faces. The surface and the curves are consumed by the call, even if it fails (on failure they may already be deleted); do not reuse them afterwards.
+Trim a standalone surface with 3D curves to produce a BRep with trimmed faces. The surface and the curves are consumed by the call, even if it fails (on failure they may already be deleted); do not reuse them afterwards. A surface or curve that belongs to a Brep (`Face.surface()`, `Edge.curve()`) is copied, not consumed. A `None` surface raises `ValueError`.
 
 ```python
+import usd_brep as sm
+
 brep = sm.trim_surface_with_3d_curves(surface, curves_per_loop, curves)
 ```
 
@@ -103,6 +113,8 @@ Project a curve onto the faces of a `Brep` or standalone `Surface` and trim, wit
 - **Rejected inputs:** a standalone surface with a zero `projection_dir`, or a surface owned by a Brep face (transform or trim the owning Brep instead). The call raises before trimming and the input is untouched.
 
 ```python
+import usd_brep as sm
+
 trimmed = sm.trim_project_parallel(
     obj, curve,
     projection_dir=(0, 0, 1),
@@ -121,6 +133,8 @@ trimmed = sm.trim_project_parallel(
 
 ### Slice a Body at Multiple Heights
 ```python
+import usd_brep as sm
+
 box = sm.create_box((0, 0, 0), 10, 10, 20)
 # Get cross-sections at Z=5, 10, 15
 for z in [5, 10, 15]:
@@ -130,6 +144,8 @@ for z in [5, 10, 15]:
 
 ### Create a Half-Model
 ```python
+import usd_brep as sm
+
 body = sm.create_sphere((0, 0, 0), 10)
 sm.cut(body, (0, 0, 0), (1, 0, 0))  # keep X > 0 half
 ```

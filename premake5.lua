@@ -136,6 +136,9 @@ workspace "usd-brep"
         flags { "MultiProcessorCompile", warnings "Extra" }
         editandcontinue "Off"
         setup_msvc_toolchain ()
+        -- Keep std::mutex working with an msvcp140.dll older than the v143 toolset (VS 2022 17.10+),
+        -- which otherwise crashes on the first lock.
+        defines { "_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR" }
         -- all of our source strings and executable strings are utf8
         buildoptions {"/utf-8 /wd4244 /wd4305 /wd4267 /bigobj -D_SCL_SECURE_NO_WARNINGS"}
     filter { "system:linux" }

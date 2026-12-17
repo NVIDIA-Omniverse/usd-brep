@@ -185,6 +185,97 @@ bool InvertSurface(const SSurface& s, const GfVec3d& P, double& u, double& v, do
     }
 }
 
+// The vertex a coedge ends at: its edge's end vertex (stored Reversed) when used forward.
+int CoedgeEndVertex(const SOcctModel& m, const SSubShapeRef& coedge)
+{
+    const EOrientation eEnd = coedge.eOrientation == EOrientation::Forward ? EOrientation::Reversed : EOrientation::Forward;
+    for (const SSubShapeRef& s : m.sShapes[static_cast<size_t>(coedge.iStorageIndex - 1)].sSubShapes)
+    {
+        if (s.eOrientation == eEnd)
+        {
+            return s.iStorageIndex;
+        }
+    }
+    return 0;
+}
+
+// The (u,v) at which a coedge starts or ends (bEnd) on a surface, from its edge's line pcurve there.
+// Returns false if it has none.
+bool CoedgeUV(const SOcctModel& m, const SSubShapeRef& coedge, int iSurface, bool bEnd, GfVec2d& rUV)
+{
+    const bool bForward = coedge.eOrientation == EOrientation::Forward;
+    for (const SCurveRepr& k : m.sShapes[static_cast<size_t>(coedge.iStorageIndex - 1)].sEdge.sReprs)
+    {
+        if ((k.iKind == 2 || k.iKind == 3) && k.iSurface == iSurface)
+        {
+            const SCurve2d& c = m.sCurve2ds[static_cast<size_t>((k.iKind == 3 && !bForward ? k.iPCurve2 : k.iPCurve) - 1)];
+            const double t = bEnd == bForward ? k.dLast : k.dFirst;
+            const double dLength = std::hypot(c.sXAxis.dX, c.sXAxis.dY); // OCCT normalizes line directions
+            rUV = GfVec2d(c.sLocation.dX, c.sLocation.dY) + (t / dLength) * GfVec2d(c.sXAxis.dX, c.sXAxis.dY);
+            return c.eType == ECurveType::Line && dLength > 0.0;
+        }
+    }
+    return false;
+}
+
+// A pole's pcurve: the iso-v line at dV over u in [dFirst, dLast].
+SCurveRepr PolePCurve(SOcctModel& rModel, int iSurface, double dV, double dFirst, double dLast)
+{
+    SCurve2d sPole;
+    sPole.eType = ECurveType::Line;
+    sPole.sLocation = SPnt2{ 0.0, dV };
+    sPole.sXAxis = SDir2{ 1.0, 0.0 };
+    rModel.sCurve2ds.push_back(sPole);
+    SCurveRepr kPole;
+    kPole.iKind = 2;
+    kPole.iPCurve = static_cast<int>(rModel.sCurve2ds.size());
+    kPole.iSurface = iSurface;
+    kPole.dFirst = dFirst;
+    kPole.dLast = dLast;
+    return kPole;
+}
+
+// USD BRep has no edges at a sphere's poles or a cone's apex: a loop runs from one coedge straight
+// into the next through the pole vertex, though their pcurves reach the pole at different u. OCCT
+// closes the loop in (u,v) with a degenerated edge along the pole's iso-v line, so insert one there.
+void InsertPoleEdges(SOcctModel& rModel, int iSurface, double dTol, std::vector<SSubShapeRef>& rCoedges)
+{
+    const SSurface& sSurf = rModel.sSurfaces[static_cast<size_t>(iSurface - 1)];
+    if (sSurf.eType != ESurfaceType::Sphere && sSurf.eType != ESurfaceType::Cone)
+    {
+        return;
+    }
+    std::vector<SSubShapeRef> coedges;
+    for (size_t k = 0; k < rCoedges.size(); ++k)
+    {
+        const SSubShapeRef& a = rCoedges[k];
+        const SSubShapeRef& b = rCoedges[(k + 1) % rCoedges.size()];
+        coedges.push_back(a);
+        const int iVertex = CoedgeEndVertex(rModel, a);
+        double u = 0.0;
+        double v = 0.0;
+        double dRadial = 0.0;
+        GfVec2d uvA;
+        GfVec2d uvB;
+        if (iVertex == 0 || !InvertSurface(sSurf, ToVec(rModel.sShapes[static_cast<size_t>(iVertex - 1)].sVertex.sPoint), u, v, &dRadial) ||
+            dRadial > dTol || !CoedgeUV(rModel, a, iSurface, true, uvA) || !CoedgeUV(rModel, b, iSurface, false, uvB) ||
+            std::fabs(uvB[0] - uvA[0]) < 1e-9)
+        {
+            continue;
+        }
+        SShapeRecord r;
+        r.eType = EShapeType::Edge;
+        r.sEdge.dTolerance = dTol;
+        r.sEdge.bSameParameter = r.sEdge.bSameRange = r.sEdge.bDegenerated = true;
+        r.sEdge.sReprs.push_back(PolePCurve(rModel, iSurface, uvA[1], std::min(uvA[0], uvB[0]), std::max(uvA[0], uvB[0])));
+        r.sSubShapes = { Ref(iVertex, EOrientation::Forward), Ref(iVertex, EOrientation::Reversed) };
+        SetEdgeFlags(r);
+        rModel.sShapes.push_back(std::move(r));
+        coedges.push_back(Ref(static_cast<int>(rModel.sShapes.size()), uvB[0] > uvA[0] ? EOrientation::Forward : EOrientation::Reversed));
+    }
+    rCoedges = std::move(coedges);
+}
+
 // Project an analytic edge curve onto a curved analytic surface, producing the 2D pcurve as an OCCT
 // line "point + t*dir" whose parameter equals the 3D edge parameter (samePar). The corpus edges on
 // curved faces are iso-parametric, so the (u,v)(t) map is affine; we recover it by sampling the 3D
@@ -308,6 +399,54 @@ bool ProjectCurveToSurfaceLine(const SSurface& surf, const SCurve3d& curve, doub
     rOut.eType = ECurveType::Line;
     rOut.sLocation = SPnt2{ au, av };
     rOut.sXAxis = SDir2{ bu, bv };
+    return true;
+}
+
+// Parameter range of a non-periodic B-spline: flat knots [degree] to [poles], which for an
+// unclamped curve lie inside the outermost knots.
+void ActiveKnotRange(const SCurve2d& crCurve, double& rdFirst, double& rdLast)
+{
+    const pxr::VtArray<double> flat = UsdBrep::BuildFlatKnots(crCurve.dKnots, crCurve.iMults, crCurve.iDegree, false);
+    const size_t iDegree = static_cast<size_t>(crCurve.iDegree);
+    rdFirst = flat.size() > iDegree ? flat[iDegree] : 0.0;
+    rdLast = flat.size() > iDegree ? flat[flat.size() - 1 - iDegree] : 0.0;
+}
+
+// True when an edgeuse's stored UV trim traces the 3D edge at matching fractions of their ranges.
+bool TrimFollowsEdge(const UsdBrepView& brep, uint32_t f, uint32_t e, uint32_t eu, bool bSame, double dFirst, double dLast, double dTol)
+{
+    const GfVec2d range = UsdBrep::GetPCurveRange(brep, eu);
+    for (int i = 0; i <= 16; ++i)
+    {
+        const double s = i / 16.0;
+        const GfVec2d uv = UsdBrep::EvaluateCurve2d(brep, eu, range[0] + (range[1] - range[0]) * s);
+        const GfVec3d edgePoint = UsdBrep::EvaluateCurve3d(brep, e, bSame ? dFirst + (dLast - dFirst) * s : dLast - (dLast - dFirst) * s);
+        if (!((UsdBrep::EvaluateSurface(brep, f, uv[0], uv[1]) - edgePoint).GetLength() <= dTol))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Exact pcurve of a circle/ellipse lying in a plane: its frame projected onto the plane's axes.
+bool ProjectConicToPlane(const SSurface& surf, const SCurve3d& curve, double dTol, SCurve2d& rOut)
+{
+    const GfVec3d d = ToVec(curve.sLocation) - ToVec(surf.sLocation);
+    if ((curve.eType != ECurveType::Circle && curve.eType != ECurveType::Ellipse) ||
+        std::fabs(std::fabs(GfDot(ToVec(curve.sAxis), ToVec(surf.sAxis))) - 1.0) > 1e-9 || std::fabs(GfDot(d, ToVec(surf.sAxis))) > dTol)
+    {
+        return false;
+    }
+    const GfVec3d X = ToVec(surf.sXAxis);
+    const GfVec3d Y = ToVec(surf.sYAxis);
+    rOut = SCurve2d{};
+    rOut.eType = curve.eType;
+    rOut.sLocation = SPnt2{ GfDot(d, X), GfDot(d, Y) };
+    rOut.sXAxis = SDir2{ GfDot(ToVec(curve.sXAxis), X), GfDot(ToVec(curve.sXAxis), Y) };
+    rOut.sYAxis = SDir2{ GfDot(ToVec(curve.sYAxis), X), GfDot(ToVec(curve.sYAxis), Y) };
+    rOut.dRadius = curve.dRadius;
+    rOut.dMinorRadius = curve.dMinorRadius;
     return true;
 }
 
@@ -980,19 +1119,7 @@ bool AppendBrep(const UsdBrepView& brep, SOcctModel& rModel, std::vector<SSubSha
                     {
                         continue;
                     }
-                    SCurve2d sPole;
-                    sPole.eType = ECurveType::Line;
-                    sPole.sLocation = SPnt2{ 0.0, dPoleV };
-                    sPole.sXAxis = SDir2{ 1.0, 0.0 };
-                    rModel.sCurve2ds.push_back(sPole);
-                    SCurveRepr kPole;
-                    kPole.iKind = 2;
-                    kPole.iPCurve = static_cast<int>(rModel.sCurve2ds.size());
-                    kPole.iSurface = surfaceIdx[f];
-                    kPole.iLocation = 0;
-                    kPole.dFirst = 0.0;
-                    kPole.dLast = kTwoPi;
-                    r.sEdge.sReprs.push_back(kPole);
+                    r.sEdge.sReprs.push_back(PolePCurve(rModel, surfaceIdx[f], dPoleV, 0.0, kTwoPi));
                     continue;
                 }
 
@@ -1001,7 +1128,6 @@ bool AppendBrep(const UsdBrepView& brep, SOcctModel& rModel, std::vector<SSubSha
                 // cone V is slant distance while BrepArray V is axial distance; frame
                 // canonicalization also reflects both UV axes. Apply those affine maps to the
                 // NURBS poles so the source curves remain exact in the emitted OCCT surface.
-                bool bUsedStoredPCurves = false;
                 std::vector<SCurve2d> sStoredPCurves;
                 double dStoredPCurveVScale = bSurfaceParameterizationChanged[f] ? -1.0 : 1.0;
                 if (sSurf.eType == ESurfaceType::Cone)
@@ -1040,7 +1166,33 @@ bool AppendBrep(const UsdBrepView& brep, SOcctModel& rModel, std::vector<SSubSha
                     }
                     sStoredPCurves.push_back(std::move(sP));
                 }
-                if (sStoredPCurves.size() == kv.second.size() && !sStoredPCurves.empty())
+                // OCCT pcurves share the 3D edge's parameter. A stored trim that follows the edge is mapped
+                // onto the edge's range. On a plane, one that does not is replaced by the exact 2D conic
+                // or dropped (OCCT derives plane pcurves); other surfaces keep it.
+                bool bTrimsFollowEdge = !sStoredPCurves.empty();
+                for (uint32_t eu : kv.second)
+                {
+                    bTrimsFollowEdge = bTrimsFollowEdge && TrimFollowsEdge(brep, f, e, eu, edgeuseIsSame(eu), dFirst, dLast, dTol);
+                }
+                for (SCurve2d& rStored : sStoredPCurves)
+                {
+                    double dK0 = 0.0;
+                    double dK1 = 0.0;
+                    ActiveKnotRange(rStored, dK0, dK1);
+                    for (double& rKnot : rStored.dKnots)
+                    {
+                        rKnot = (bTrimsFollowEdge && dK1 > dK0) ? dFirst + (rKnot - dK0) * (dLast - dFirst) / (dK1 - dK0) : rKnot;
+                    }
+                }
+                const SCurve3d& sEdgeCurve = rModel.sCurves[static_cast<size_t>(curve3dIdx[e] - 1)];
+                SCurve2d sP1;
+                bool bPlaneConic = false;
+                if (!bTrimsFollowEdge && sSurf.eType == ESurfaceType::Plane)
+                {
+                    bPlaneConic = !sStoredPCurves.empty() && kv.second.size() == 1 && ProjectConicToPlane(sSurf, sEdgeCurve, dTol, sP1);
+                    sStoredPCurves.clear();
+                }
+                if (!sStoredPCurves.empty())
                 {
                     // OCCT kind-3 seam records assign iPCurve to the forward edge use and
                     // iPCurve2 to the reversed use. Loop traversal order is not that contract.
@@ -1069,21 +1221,13 @@ bool AppendBrep(const UsdBrepView& brep, SOcctModel& rModel, std::vector<SSubSha
                     kStored.dFirst = dFirst;
                     kStored.dLast = dLast;
                     r.sEdge.sReprs.push_back(kStored);
-                    bUsedStoredPCurves = true;
+                    continue;
                 }
-                if (bUsedStoredPCurves)
+                if (sSurf.eType == ESurfaceType::BSpline || (sSurf.eType == ESurfaceType::Plane && !bPlaneConic))
                 {
                     continue;
                 }
-
-                if (sSurf.eType == ESurfaceType::BSpline || sSurf.eType == ESurfaceType::Plane)
-                {
-                    continue;
-                }
-
-                const SCurve3d& sEdgeCurve = rModel.sCurves[static_cast<size_t>(curve3dIdx[e] - 1)];
-                SCurve2d sP1;
-                if (!ProjectCurveToSurfaceLine(sSurf, sEdgeCurve, dFirst, dLast, sP1))
+                if (!bPlaneConic && !ProjectCurveToSurfaceLine(sSurf, sEdgeCurve, dFirst, dLast, sP1))
                 {
                     continue;
                 }
@@ -1138,14 +1282,15 @@ bool AppendBrep(const UsdBrepView& brep, SOcctModel& rModel, std::vector<SSubSha
                     const int iP2 = static_cast<int>(rModel.sCurve2ds.size());
 
                     // OCCT pairs the FORWARD coedge with PCurve() and the REVERSED coedge with PCurve2().
-                    // For a closed surface the loop only winds CCW if the forward coedge sits on the high
-                    // (parameter + period) side and the reversed coedge on the low side; otherwise the UV
-                    // rectangle folds and the surface meshes as a degenerate sliver. So emit the +period
-                    // copy first (PCurve) and the in-range copy second (PCurve2).
+                    // The loop only winds CCW in (u,v) if the forward coedge, which runs along the pcurve,
+                    // has the face on its left: on the high (+period) side of a u-seam running up in v, but
+                    // on the low side of a v-seam running forward in u. Otherwise the UV rectangle folds
+                    // and the surface meshes as a degenerate sliver.
+                    const bool bForwardHigh = bUSeam ? sP1.sXAxis.dY > 0.0 : sP1.sXAxis.dX < 0.0;
                     SCurveRepr k3;
                     k3.iKind = 3;
-                    k3.iPCurve = iP2;
-                    k3.iPCurve2 = iP1;
+                    k3.iPCurve = bForwardHigh ? iP2 : iP1;
+                    k3.iPCurve2 = bForwardHigh ? iP1 : iP2;
                     k3.eContinuity = EContinuity::CN;
                     k3.iSurface = surfaceIdx[f];
                     k3.iLocation = 0;
@@ -1218,6 +1363,7 @@ bool AppendBrep(const UsdBrepView& brep, SOcctModel& rModel, std::vector<SSubSha
                 const bool bSame = edgeuseIsSame(eu);
                 r.sSubShapes.push_back(Ref(edgeStorage[edge], bSame ? EOrientation::Forward : EOrientation::Reversed));
             }
+            InsertPoleEdges(rModel, surfaceIdx[f], dTol, r.sSubShapes);
             SetWireFlags(r);
             rModel.sShapes.push_back(std::move(r));
             wireStorageForFace[f].push_back(static_cast<int>(rModel.sShapes.size()));

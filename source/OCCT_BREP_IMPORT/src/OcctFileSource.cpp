@@ -117,6 +117,23 @@ void AccumulatePCurveExtent(const SCurve2d& rCurve, double dFirst, double dLast,
 
 } // namespace
 
+std::string MakeInstanceKey(int iStorageIndex, const pxr::GfMatrix4d& rXf)
+{
+    std::string sKey;
+    sKey.reserve(64);
+    sKey += std::to_string(iStorageIndex);
+    for (int r = 0; r < 4; ++r)
+    {
+        for (int c = 0; c < 4; ++c)
+        {
+            const double dRounded = std::round(rXf[r][c] * 1.0e6) / 1.0e6;
+            sKey += ':';
+            sKey += std::to_string(dRounded + 0.0); // +0.0 normalizes -0
+        }
+    }
+    return sKey;
+}
+
 OcctFileSource::OcctFileSource(const SOcctModel& rModel) : m_rModel(rModel)
 {
     for (const SShapeRecord& rShape : m_rModel.sShapes)
@@ -357,7 +374,48 @@ bool OcctFileSource::BuildShell(const SSubShapeRef& rShellRef, const pxr::GfMatr
         rError = "shell has no faces";
         return false;
     }
+    // Some writers leave the Closed flag unset on a closed shell.
+    if (!rShell.bClosed)
+    {
+        rShell.bClosed = ShellEdgesUsedTwice(rShell);
+    }
     return true;
+}
+
+bool OcctFileSource::ShellEdgesUsedTwice(const Shell& rShell) const
+{
+    // An OCCT edge is its shape record placed at a location: key it as staging does, so both agree on
+    // which uses share an edge. Count forward and reversed uses (edge, wire and face orientation).
+    std::unordered_map<std::string, std::pair<int, int>> mUses;
+    for (const Face& rFace : rShell.vFaces)
+    {
+        if (rFace.vLoops.empty())
+        {
+            return false; // a natural-restriction face's boundary has no edges to count
+        }
+        for (const Loop& rLoop : rFace.vLoops)
+        {
+            for (const Coedge& rCoedge : rLoop.vCoedges)
+            {
+                const SShapeRecord* pEdge = Shape(rCoedge.iEdgeStorageIndex);
+                if (!pEdge || pEdge->sEdge.bDegenerated)
+                {
+                    continue;
+                }
+                std::pair<int, int>& rUses = mUses[MakeInstanceKey(rCoedge.iEdgeStorageIndex, rCoedge.mEdgeLoc)];
+                const bool bReversed = !rCoedge.bSameOrientationWithLoop ^ !rLoop.bSameOrientationWithSurface ^ !rFace.bSameOrientationWithShell;
+                ++(bReversed ? rUses.second : rUses.first);
+            }
+        }
+    }
+    for (const auto& rEntry : mUses)
+    {
+        if (rEntry.second != std::make_pair(1, 1))
+        {
+            return false;
+        }
+    }
+    return !mUses.empty();
 }
 
 bool OcctFileSource::BuildFace(const SSubShapeRef& rFaceRef, const pxr::GfMatrix4d& rAccLoc, bool bParentReversed, Face& rFace, std::string& rError)

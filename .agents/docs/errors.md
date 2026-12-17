@@ -165,6 +165,7 @@ Any `RuntimeError` from `usd.import_breps` / `usd.import_meshes` / `usd.export_b
 - Bad path: file doesn't exist, or path is to a directory.
 - Stage parses but contains no `BrepArray` (for `import_breps`) or no `UsdGeomMesh` (for `import_meshes`). The bindings raise rather than returning an empty list — see the docstring.
 - Schema mismatch on import: the `BrepArray` was written by an incompatible version. `usd.import_meshes` can read separately authored `UsdGeomMesh` prims, but does not convert an unreadable `BrepArray` to meshes.
+- `heal=True` does not help with these: the import healer runs only after a Brep's topology has been built. It can help when an imported Brep is invalid or any operation on it fails or gives wrong results (see [The `heal` Parameter](../operations/usd_import_export.md#the-heal-parameter)).
 
 ## Catching Errors in Python
 

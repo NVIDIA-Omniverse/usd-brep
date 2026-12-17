@@ -36,11 +36,14 @@
 // omni_solid_brep_data
 #include "UsdBrepArrayData.h"
 #include "UsdBrepWrite.h"
+#include "UsdBrepBuilder.h"
 #include "UsdBrepRead.h"
 #include "UsdBrepDebugTools.h"
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 
 #ifdef APPEND_GIT_BRANCH
 //#    include "../../../_build/generated/SmGitBranch.h"
@@ -1297,6 +1300,106 @@ static SmStatus usdBrep_TestSwappedAnalyticFaceRoundTrip()
     return SM_SUCCESS;
 }
 
+static SmStatus usdBrep_TestEmptyAppendIsRejected()
+{
+    UsdStageRefPtr sStage = UsdStage::CreateInMemory();
+    UsdPrim sPrim = sStage->DefinePrim(SdfPath("/World/EmptyBrep"), TfToken("BrepArray"));
+    std::vector<SmBrep*> sEmptyBreps;
+    const SmStatus sStatus = SMU_BrepConvert::BrepAppend_SMLibToUsd(sEmptyBreps, sPrim);
+    if (sStatus != SM_ERR_INVALID_INPUT)
+    {
+        usdBrep_WriteString("Error: BrepAppend_SMLibToUsd did not reject empty SmBrep vector with SM_ERR_INVALID_INPUT.\n");
+        return SM_ERR;
+    }
+    if (!sPrim.GetCustomDataByKey(UsdBrepSolidTokens->source).IsEmpty())
+    {
+        usdBrep_WriteString("Error: BrepAppend_SMLibToUsd wrote source customData despite empty SmBrep vector.\n");
+        return SM_ERR;
+    }
+    return SM_SUCCESS;
+}
+
+// The float `extent` must be the tightest float box enclosing the double Brep box. This box's min rounds up and its max
+// rounds down to the nearest float, so a plain cast would put `extent` inside the Brep. Checks both writer paths.
+static SmStatus usdBrep_TestExtentEnclosesBrep()
+{
+    auto encloses = [](const GfVec3f& rMin, const GfVec3f& rMax, const GfVec3d& rDMin, const GfVec3d& rDMax)
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            if (rMin[i] > rDMin[i] || rMax[i] < rDMax[i] || std::nextafter(rMin[i], HUGE_VALF) <= rDMin[i] ||
+                std::nextafter(rMax[i], -HUGE_VALF) >= rDMax[i])
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    // SMLib export path
+    SmContext sContext;
+    SmBrep* pBrep = new (sContext) SmBrep();
+    SmObjDelete sClean(pBrep);
+    SmPrimitiveCreation sPC(pBrep->GetInfiniteRegion());
+    SER(sPC.CreateBox(0.5, 0.5, 0.5, SmAxis2Placement(0.1, 0.1, 0.1, 1, 0, 0, 0, 1, 0)));
+    SmExtent3d sBox;
+    SER(pBrep->CalculateBoundingBox(sBox, FALSE, FALSE, FALSE));
+    const GfVec3d sDMin(sBox.GetUMin(), sBox.GetVMin(), sBox.GetWMin());
+    const GfVec3d sDMax(sBox.GetUMax(), sBox.GetVMax(), sBox.GetWMax());
+    if (!(static_cast<float>(sDMin[0]) > sDMin[0] && static_cast<float>(sDMax[0]) < sDMax[0]))
+    {
+        usdBrep_WriteString("Error: extent test box does not exercise rounding.\n");
+        return SM_ERR;
+    }
+
+    std::vector<SmBrep*> sBreps = { pBrep };
+    UsdBrepArrayData sArrays;
+    SER(SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(sBreps, sArrays, nullptr));
+    UsdStageRefPtr sStage = UsdStage::CreateInMemory();
+    UsdPrim sPrim = sStage->DefinePrim(SdfPath("/World/Brep0"), TfToken("BrepArray"));
+    VtArray<GfVec3f> aExtent;
+    if (!BrepWriteToUsdStage(sArrays, sPrim) || !sPrim.GetAttribute(UsdGeomTokens->extent).Get(&aExtent) || aExtent.size() != 2 ||
+        !encloses(aExtent[0], aExtent[1], sDMin, sDMax))
+    {
+        usdBrep_WriteString("Error: written extent is not the tightest float box enclosing the SMLib Brep.\n");
+        return SM_ERR;
+    }
+
+    // UsdBrepBuilder path (OCCT import)
+    UsdBrepArrayData sBuilderArrays;
+    UsdBrepArraySpans sBuilderSpans;
+    UsdBrepBuilder sBuilder(sBuilderArrays, sBuilderSpans);
+    if (!sBuilder.BeginBrep(1.0e-6, GfRange3d(sDMin, sDMax), 2) ||
+        !encloses(sBuilderArrays.m_sBrepArray_BBox.GetMin(), sBuilderArrays.m_sBrepArray_BBox.GetMax(), sDMin, sDMax))
+    {
+        usdBrep_WriteString("Error: UsdBrepBuilder extent is not the tightest float box enclosing the Brep.\n");
+        return SM_ERR;
+    }
+
+    // A box beyond the float range clamps to the largest finite floats
+    const GfRange3f sHuge = EnclosingFloatRange(GfRange3d(GfVec3d(-1.0e300), GfVec3d(1.0e300)));
+    if (sHuge.GetMin() != GfVec3f(-FLT_MAX) || sHuge.GetMax() != GfVec3f(FLT_MAX))
+    {
+        usdBrep_WriteString("Error: EnclosingFloatRange does not clamp a box beyond the float range.\n");
+        return SM_ERR;
+    }
+
+    // Empty and NaN ranges stay empty
+    if (!EnclosingFloatRange(GfRange3d()).IsEmpty())
+    {
+        usdBrep_WriteString("Error: EnclosingFloatRange did not preserve empty range.\n");
+        return SM_ERR;
+    }
+    const double dNan = std::numeric_limits<double>::quiet_NaN();
+    if (!EnclosingFloatRange(GfRange3d(GfVec3d(dNan, 0.0, 0.0), GfVec3d(1.0, 1.0, 1.0))).IsEmpty())
+    {
+        usdBrep_WriteString("Error: EnclosingFloatRange did not return empty for NaN range.\n");
+        return SM_ERR;
+    }
+
+    return SM_SUCCESS;
+}
+
 /***********************************************************************
 PURPOSE --- Verify sparse NURBS UV data through SMLib -> USD -> SMLib IO
 
@@ -1309,8 +1412,10 @@ SmStatus my_test_edgeuse_uvcurves()
     usdBrep_WriteString("Test, my_test_edgeuse_uvcurves: edgeuse UVTrimCurve IO verification\n");
     usdBrep_WriteString("***************************************************************************************************\n");
 
+    SER(usdBrep_TestEmptyAppendIsRejected());
     SER(usdBrep_TestEdgeuseUvCurveWriteOrientation());
     SER(usdBrep_TestAnalyticUvCurvesAreOmitted());
+    SER(usdBrep_TestExtentEnclosesBrep());
     SER(usdBrep_TestSwappedAnalyticFaceRoundTrip());
 
     SmContext sContext;
@@ -2679,14 +2784,14 @@ static SmStatus usdBrep_TestConversionFailurePropagation()
         }
     }
 
-    // Cover both mixed orders so a failure cannot retain an earlier success or
-    // be hidden by a later successful conversion.
-    for (size_t lInvalidBrepIndex = 0; lInvalidBrepIndex < 2; ++lInvalidBrepIndex)
+    // Put the failure first, in the middle and last, so a failure cannot retain an earlier
+    // success or be hidden by a later one, and each Brep after it reads its own geometry.
+    for (size_t lInvalidBrepIndex = 0; lInvalidBrepIndex < 3; ++lInvalidBrepIndex)
     {
         UsdStageRefPtr sStage;
         UsdPrim sBrepArrayPrim;
         UsdBrepArrayData sArrays;
-        SER(createSphereBrepArrayStage(2, sStage, sBrepArrayPrim, sArrays));
+        SER(createSphereBrepArrayStage(3, sStage, sBrepArrayPrim, sArrays));
         if (!setFirstPackedSphereRadius(sArrays, lInvalidBrepIndex, 0.0) ||
             !BrepWriteToUsdStage(sArrays, sBrepArrayPrim))
         {
@@ -2724,16 +2829,31 @@ static SmStatus usdBrep_TestConversionFailurePropagation()
             UsdGeomGprim(sBrepArrayPrim),
             sResults,
             FALSE /*bHealerIsEnabled*/);
-        const size_t lValidBrepIndex = 1 - lInvalidBrepIndex;
-        const bool bResultsAreCorrect =
-            sResultsStatus == SM_SUCCESS && sResults.size() == 2 &&
-            sResults[0].iPackedBrepIndex == 0 && sResults[1].iPackedBrepIndex == 1 &&
-            sResults[lInvalidBrepIndex].status == SM_ERR &&
-            sResults[lInvalidBrepIndex].pBrep == nullptr &&
-            !sResults[lInvalidBrepIndex].bRemainingMembersSkipped &&
-            sResults[lValidBrepIndex].status == SM_SUCCESS &&
-            sResults[lValidBrepIndex].pBrep != nullptr &&
-            !sResults[lValidBrepIndex].bRemainingMembersSkipped;
+        bool bResultsAreCorrect = sResultsStatus == SM_SUCCESS && sResults.size() == 3;
+        for (size_t ii = 0; bResultsAreCorrect && ii < sResults.size(); ++ii)
+        {
+            const SMU_BrepConvert::BrepImportResult& rResult = sResults[ii];
+            bResultsAreCorrect = rResult.iPackedBrepIndex == ii && !rResult.bRemainingMembersSkipped;
+            if (ii == lInvalidBrepIndex)
+            {
+                bResultsAreCorrect = bResultsAreCorrect && rResult.status == SM_ERR && rResult.pBrep == nullptr;
+                continue;
+            }
+            // Brep ii is a sphere of radius ii + 1
+            bResultsAreCorrect = bResultsAreCorrect && rResult.status == SM_SUCCESS && rResult.pBrep != nullptr;
+            SmTArray<SmFace*> sFaces;
+            if (bResultsAreCorrect)
+            {
+                rResult.pBrep->GetFaces(sFaces);
+            }
+            bResultsAreCorrect = sFaces.GetSize() > 0;
+            for (ULONG jj = 0; bResultsAreCorrect && jj < sFaces.GetSize(); ++jj)
+            {
+                const SmSurface* pSurface = sFaces[jj]->GetSurface();
+                bResultsAreCorrect = pSurface->GetType() == SmSphere_TYPE &&
+                                     std::abs(static_cast<const SmSphere*>(pSurface)->GetRadius() - (ii + 1.0)) < 1e-9;
+            }
+        }
 
         for (SMU_BrepConvert::BrepImportResult& rResult : sResults)
         {

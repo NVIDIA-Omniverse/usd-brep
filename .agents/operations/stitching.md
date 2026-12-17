@@ -4,11 +4,11 @@
 # Stitching Operations
 
 **Source:** `source/SM_API/inc/SmApiBrep.h`
-**Python:** `_omni_solid.stitch_into_solid`, `stitch_into_shell`, `unify_normals`, `stitch_advanced`, `stitch_brep`, `stitch_brep_with_face`, `simple_face_stitch`
+**Python:** [`_omni_solid`](../docs/OVERVIEW.md#what-it-is)`.stitch_into_solid`, `stitch_into_shell`, `unify_normals`, `stitch_advanced`, `stitch_brep`, `stitch_brep_with_face`, `simple_face_stitch`
 
 ## Overview
 
-Stitching joins separate faces in a BRep by identifying and gluing edges that are geometrically close. It converts a collection of loose faces (imported from CAD, for instance) into a topologically connected solid or shell.
+Stitching joins separate faces in a [BRep](../docs/OVERVIEW.md#brep-boundary-representation) by identifying and gluing edges that are geometrically close. It converts a collection of loose faces (imported from CAD, for instance) into a topologically connected solid or shell.
 
 This is essential when importing geometry from file formats (STEP, IGES) where faces arrive as disconnected entities. Stitching recovers the topological connectivity.
 
@@ -33,6 +33,8 @@ Attempt to stitch all lamina (unconnected) edges in a BRep to produce a manifold
 - Common reasons for failure: gaps too large, overlapping faces, non-manifold topology (3+ faces sharing an edge).
 
 ```python
+import usd_brep as sm
+
 # After importing geometry with separate faces:
 brep = # ... imported BRep with loose faces
 is_solid, stitched, vert_gap, edge_gap = sm.stitch_into_solid(brep)
@@ -59,6 +61,8 @@ Stitch edges up to a maximum gap distance. Less restrictive than `stitch_into_so
 - Use this when the geometry isn't expected to be a solid (e.g., a surface patch collection) or when edge gaps are larger than the default tolerance.
 
 ```python
+import usd_brep as sm
+
 brep, _, stitched, vert_gap, edge_gap = sm.stitch_into_shell(brep, max_stitching_ratio=2.0)
 ```
 
@@ -79,6 +83,8 @@ Orient all face normals consistently within a BRep, using a reference face as th
 - Choose a `start_face` whose normal direction you're confident about (e.g., a face you know should point outward).
 
 ```python
+import usd_brep as sm
+
 faces = brep.faces()
 flipped = sm.unify_normals(brep, start_face=faces[0], num_samples=100)
 print(f"Flipped {len(flipped)} faces to unify normals")
@@ -98,6 +104,8 @@ print(f"Flipped {len(flipped)} faces to unify normals")
 Full control over stitching behavior:
 
 ```python
+import usd_brep as sm
+
 result = sm.stitch_advanced(brep, tol_3d=0.01,
     squeeze_small_edges=True, split_edges_with_vertices=True,
     making_manifold_solid=True, remove_laminar_slivers=True)

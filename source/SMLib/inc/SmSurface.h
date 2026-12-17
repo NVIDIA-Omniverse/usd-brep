@@ -628,6 +628,8 @@ public:
                                                                                       return SM_ERR;
                                                                                     }
 
+  // Reflect at unchanged NURBS UV coordinates. Analytic subclasses preserve their
+  // concrete type; their STEP coordinates may change to keep a right-handed frame.
   virtual SmStatus CreateMirrorSurface(const SmContext        & crContext,         // in :     
                                        const SmAxis2Placement & crMirrorPlane,     // in :     
                                        SmSurface             *& rpMirrorSurface )  // out:     

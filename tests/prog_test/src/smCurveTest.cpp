@@ -22,9 +22,103 @@
 #include <SmPolynomial.h>
 #include <SmLine.h>
 #include <SmProjectedCurve.h>
+#include <SmPointSet.h>
 #include <SmCubicBezierSurface.h>
 #include <SmMatrix.h>
 #include <SmGeomUtility.h>
+#include <SmAttribute.h>
+#include <SmCurveCache.h>
+#include <nurbs.h>
+#include <limits>
+#include <chrono>
+#include <filesystem>
+
+/*******************************************************************//**
+PURPOSE: Check mirror type, parameters, derivatives, attributes and involution
+    through the standalone virtual curve API, including non-analytic controls.
+***********************************************************************/
+static SmStatus sm_TestCurveMirror(SmCurve & rCurve, const SmAxis2Placement & crPlane)
+{
+  const SmContext &crContext = *rCurve.GetContext();
+  SmExtent1d       sDomain   = rCurve.GetNaturalInterval();
+  SmExtent1d       sSTEP     = rCurve.GetSTEPInterval();
+  rCurve.AddAttribute(new (crContext) SmLongAttribute(SM_AI_USER_1, 2114));
+  SmCurve *pMirror = NULL;
+  SER(rCurve.CreateMirrorCurve(crContext, crPlane, pMirror));
+  NER(pMirror);
+  SmObjDelete sCleanup(pMirror);
+  AERN(pMirror->GetType() == rCurve.GetType(), SM_ERR);
+  AERN(pMirror->GetNaturalInterval().AreEqual(sDomain), SM_ERR);
+  AERN(pMirror->GetSTEPInterval().AreEqual(sSTEP), SM_ERR);
+  SmLongAttribute *pAttribute = (SmLongAttribute *)pMirror->FindAttribute(SM_AI_USER_1);
+  AERN(pAttribute && pAttribute->GetValue() == 2114, SM_ERR);
+  AERN(pMirror->AssertValid(NULL, SM_LEVEL_2), SM_ERR);
+
+  SmCurve *pTwice = NULL;
+  SER(pMirror->CreateMirrorCurve(crContext, crPlane, pTwice));
+  NER(pTwice);
+  SmObjDelete sTwiceCleanup(pTwice);
+  AERN(pTwice->GetType() == rCurve.GetType(), SM_ERR);
+  for (ULONG ii = 0; ii < 7; ii++)
+    {
+      double     dParameter = sDomain.Evaluate(double(ii) / 6.0);
+      SmVector3d aBefore[2], aAfter[2];
+      SmPoint3d  sExpected, sTwice;
+      SER(rCurve.Evaluate(dParameter, 1, TRUE, aBefore));
+      SER(pMirror->Evaluate(dParameter, 1, TRUE, aAfter));
+      crPlane.MirrorPoint(aBefore[0], sExpected);
+      AERN(sExpected.DistanceBetween(aAfter[0]) < 1.0e-8, SM_ERR);
+      crPlane.MirrorVector(aBefore[1], sExpected);
+      AERN(sExpected.DistanceBetween(aAfter[1]) < 1.0e-8, SM_ERR);
+      SER(pTwice->EvaluatePoint(dParameter, sTwice));
+      AERN(sTwice.DistanceBetween(aBefore[0]) < 1.0e-8, SM_ERR);
+      if (rCurve.IsAnalytic())
+        {
+          double dSTEP = sSTEP.Evaluate(double(ii) / 6.0);
+          SER(rCurve.EvaluateSTEPPoint(dSTEP, aBefore[0]));
+          SER(pMirror->EvaluateSTEPPoint(dSTEP, aAfter[0]));
+          crPlane.MirrorPoint(aBefore[0], sExpected);
+          AERN(sExpected.DistanceBetween(aAfter[0]) < 1.0e-8, SM_ERR);
+        }
+    }
+  AERN(rCurve.GetNaturalInterval().AreEqual(sDomain), SM_ERR);
+  return SM_SUCCESS;
+}
+
+static SmStatus sm_TestInfiniteLineMirror(const SmAxis2Placement & crPlane)
+{
+  SmContext sContext;
+  SmLine    sLine(SmPoint3d(2, -4, 6), SmVector3d(5, 7, -5), 3, TRUE, &sContext, FALSE);
+  AERN(!sLine.IsBounded(), SM_ERR);
+  SmCurve * pMirror = NULL;
+  SER(sLine.CreateMirrorCurve(sContext, crPlane, pMirror));
+  NER(pMirror);
+  SmObjDelete sCleanup(pMirror);
+  AERN(pMirror->GetType() == SmLine_TYPE, SM_ERR);
+  AERN(!pMirror->IsBounded(), SM_ERR);
+  for (double dParameter = -3.0; dParameter <= 3.0; dParameter += 1.5)
+    {
+      SmPoint3d sBefore, sAfter, sExpected;
+      SER(sLine.EvaluatePoint(dParameter, sBefore));
+      SER(pMirror->EvaluatePoint(dParameter, sAfter));
+      crPlane.MirrorPoint(sBefore, sExpected);
+      AERN(sExpected.DistanceBetween(sAfter) < 1.0e-8, SM_ERR);
+    }
+  return SM_SUCCESS;
+}
+
+PT_EXPORT SmStatus my_test_analytic_curve_mirrors()
+{
+  MYPRINTF(_T("\nEntered my_test_analytic_curve_mirrors"));
+  SmContext        sContext;
+  SmAxis2Placement sPlane;
+  SER(sPlane.SetCanonical(SmPoint3d(2, 1, -3), SmVector3d(1, 2, 0), SmVector3d(-2, 1, 3)));
+  SmBSplineCurve *pSpline = NULL;
+  SER(SmBSplineCurve::CreateLineSegment(sContext, 3, SmPoint3d(1, 2, 3), SmPoint3d(4, 5, 8), pSpline));
+  NER(pSpline);
+  SmObjDelete sCleanup(pSpline);
+  return sm_TestCurveMirror(*pSpline, sPlane);
+}
 
 /***********************************************************************
 PURPOSE ---
@@ -838,6 +932,23 @@ PT_EXPORT SmStatus my_test_pseudobox()
 } // end my_test_pseudobox
 
 /***********************************************************************
+PURPOSE --- GetCentroid averages every point when the point count is a
+            multiple of the 50-point summation block.
+***********************************************************************/
+PT_EXPORT SmStatus my_test_pointset_centroid()
+{
+    SmPointSet3d sPointSet(50, NULL, 0);
+    for (ULONG ii = 0; ii < 50; ii++)
+        sPointSet.Add(SmPoint3d((double)ii, 2.0 * ii, 1.0));
+
+    SmPoint3d sCentroid = sPointSet.GetCentroid();
+    if (sCentroid.DistanceBetween(SmPoint3d(24.5, 49.0, 1.0)) > 1.0e-9)
+        SER(SM_ERR);
+
+    return SM_SUCCESS;
+} // end my_test_pointset_centroid
+
+/***********************************************************************
 PURPOSE --- Unit tests for classes SmSolution and SmSolutionArray
 
 USAGE NOTES ---
@@ -1102,7 +1213,7 @@ PT_EXPORT SmStatus my_test_solution(void)
 
 //##test RemoveAll
   // Need a new SolutionArray
-  create_solution_array( sContext, 1, pCrv, solArr );
+  SER(create_solution_array( sContext, 1, pCrv, solArr ));
   sCurves.Add( pCrv );
   solArr.RemoveAll();
   long1 = solArr.GetSize();
@@ -1111,7 +1222,7 @@ PT_EXPORT SmStatus my_test_solution(void)
 
 //##test GetAt
   // Need a new SolutionArray
-  create_solution_array( sContext, 1, pCrv, solArr );
+  SER(create_solution_array( sContext, 1, pCrv, solArr ));
   sCurves.Add( pCrv );
   SmSolution sol1 = solArr.GetAt( 0 );
 
@@ -1151,7 +1262,7 @@ PT_EXPORT SmStatus my_test_solution(void)
 //##test Add
   // reinitialize solArr
   solArr.ReSet();
-  create_solution_array( sContext, 1, pCrv, solArr );
+  SER(create_solution_array( sContext, 1, pCrv, solArr ));
   sCurves.Add( pCrv );
   if ( solArr.GetSize() != 1 )
     { SER( SM_ERR ); }
@@ -1164,7 +1275,7 @@ PT_EXPORT SmStatus my_test_solution(void)
 
 //##test Append
   SmSolutionArray solArr2;
-  create_solution_array( sContext, 1, pCrv, solArr2 );
+  SER(create_solution_array( sContext, 1, pCrv, solArr2 ));
   sCurves.Add( pCrv );
 
   // solArr has size 2.
@@ -1176,7 +1287,7 @@ PT_EXPORT SmStatus my_test_solution(void)
 //##test AddSortedSolution
   // It won't add a duplicate solution, so get a different one.
   solArr2.ReSet();
-  create_solution_array( sContext, 2, pCrv, solArr2 );
+  SER(create_solution_array( sContext, 2, pCrv, solArr2 ));
   sCurves.Add( pCrv );
   sol2 = solArr2.GetAt( 0 );
   solArr.AddSortedSolution( sol2, SM_SK_BY_FIRST_PARAMETER );
@@ -1227,9 +1338,9 @@ PT_EXPORT SmStatus my_test_solution(void)
   // For this we need two different SmSolutions, to check.
   solArr.ReSet();
   solArr2.ReSet();
-  create_solution_array( sContext, 1, pCrv, solArr );
+  SER(create_solution_array( sContext, 1, pCrv, solArr ));
   sCurves.Add( pCrv );
-  create_solution_array( sContext, 2, pCrv, solArr2 );
+  SER(create_solution_array( sContext, 2, pCrv, solArr2 ));
   sCurves.Add( pCrv );
   sol1 = solArr2.GetAt( 0 );
   solArr.Add( sol1 );
@@ -1890,12 +2001,35 @@ PT_EXPORT SmStatus my_test_vector2d()
   v6.Dump( lDumpNum );                                 //##test: Dump(ULONG)
   v4.GetTypeString();                                  //##test: GetTypeString()
 
-  // Read() and Write() are not working.
-  // FILE *pFile = SM_FOPEN( _T("vector2d_test"), _T("w") );
-  // v17.Write( pFile );  //##test: Write()
-  // v3 .Read ( pFile );  //##test: Read()
-  // if ( smos_Fabs( v3.x - v17.x ) > SM_EFF_ZERO ) { SER(SM_ERR); }
-  // if ( smos_Fabs( v3.y - v17.y ) > SM_EFF_ZERO ) { SER(SM_ERR); }
+  // Write() then Read() round-trips; a label longer than SM_TBLOCK_SIZE must not overflow Read()'s stack
+  // not tmpfile(): on Windows it writes to the drive root, which may not be writable
+  namespace fs = std::filesystem;
+  struct TempFile
+  {
+    fs::path sPath;
+    FILE *pFile;
+    ~TempFile()
+    {
+      if ( pFile ) { std::fclose( pFile ); }
+      std::error_code e;
+      fs::remove( sPath, e );
+    }
+  };
+  const fs::path sPath = fs::temp_directory_path() /
+    ( "sm_vector2d_" + std::to_string( std::chrono::steady_clock::now().time_since_epoch().count() ) + ".txt" );
+  TempFile sFile{ sPath, SM_FOPEN( sPath.string<TCHAR>().c_str(), _T("w+b") ) }; // closed and removed on every return
+  FILE *pFile = sFile.pFile;
+  if ( pFile == NULL ) { SER(SM_ERR); }
+  SER( v17.Write( pFile ) );  //##test: Write()
+  std::basic_string<TCHAR> sLongLabel( 4 * SM_TBLOCK_SIZE, _T('a') );
+  SM_FPRINTF( pFile, _T("%s 1.5 2.5\n"), sLongLabel.c_str() );
+  std::rewind( pFile );
+  SER( v3.Read( pFile ) );    //##test: Read()
+  if ( smos_Fabs( v3.x - v17.x ) > SM_EFF_ZERO ) { SER(SM_ERR); }
+  if ( smos_Fabs( v3.y - v17.y ) > SM_EFF_ZERO ) { SER(SM_ERR); }
+  SER( v3.Read( pFile ) );
+  if ( smos_Fabs( v3.x - 1.5 ) > SM_EFF_ZERO ) { SER(SM_ERR); }
+  if ( smos_Fabs( v3.y - 2.5 ) > SM_EFF_ZERO ) { SER(SM_ERR); }
 
 
 #ifdef SM_GFX_CODE
@@ -3225,7 +3359,11 @@ PT_EXPORT SmStatus my_test_matrix(void)
         if (! SM_ARE_SAME(sS.GetAt(2), 3.0))
             SER(SM_ERR);
     }
-    
+
+    // an indent wider than Dump()'s 32-character prefix buffer must not overflow it
+    SmTransform sXform;
+    sXform.Dump(FALSE, 64);
+
     return SM_SUCCESS;
 } // end my_test_matrix
 
@@ -3478,6 +3616,27 @@ PT_EXPORT SmStatus my_test_cci_tangent(void)
         // IdenticalSolutions(), which uses domain length / 10000, or 0.0001 as the
         // criterion for parameters being the same.  That value happens to call
         // 0.00001055 and 0.0 the same, but not 0.099939 and 1.0.  [10/6/2016]
+
+        // Line passing 1e-9 from a cusp (zero tangent at t=0.5): one crossing.  Fails with 2
+        // when sm_FilterSolution uses a substituted nonzero tangent at the cusp.
+        SmTArray < SmPoint3d> sCusp;
+        sCusp.Add(SmPoint3d(0, 0, 0));
+        sCusp.Add(SmPoint3d(1, 1, 0));
+        sCusp.Add(SmPoint3d(0, 1, 0));
+        sCusp.Add(SmPoint3d(1, 0, 0));
+        SmBSplineCurve *pCusp = my_create_nurb(sContext, SmPoint3d(0, 0, 0), sCusp, 3, 1, 0, 0);
+        SmObjDelete sCU9(pCusp);
+        SmBSplineCurve *pLine2 = my_create_line(sContext, SmPoint3d(0.5 - 1e-9, -0.25, 0), SmPoint3d(0.5 - 1e-9, 1.75, 0), 0, 0, 1);
+        SmObjDelete sCU10(pLine2);
+        MYPRINTF(_T("Line near cusp\n"));
+        SER(my_test_GlobalCC_intersect(*pCusp, *pLine2, lNumFound));
+        if (lNumFound != 1)
+            {
+                TCHAR sBuffer[128];
+                SM_SPRINTF(sBuffer, _T("Line near cusp: %lu solutions, expected 1\n"), (unsigned long)lNumFound);
+                MYPRINTF(sBuffer);
+                return SM_ERR;
+            }
     }
     
     
@@ -4716,7 +4875,8 @@ USAGE NOTES ---
 ***********************************************************************/
 PT_EXPORT SmStatus my_test_methods()
 {
-    my_test_polynomial();
+    SmStatus sResult = SM_SUCCESS;
+    PT_RUN(sResult, my_test_polynomial());
     
     SmContext sContext;
     
@@ -4823,7 +4983,7 @@ PT_EXPORT SmStatus my_test_methods()
     }
     
     
-    return SM_SUCCESS;
+    return sResult;
 } // end my_test_methods
 
 
@@ -4890,15 +5050,487 @@ SmStatus my_test_analytic_curve(SmBSplineCurve * pCurve, SmExtent1d & rIvlSTEP)
 
 
 /***********************************************************************
-PURPOSE ---
+PURPOSE --- Check the geometry and parameterization after selecting a new arc.
+***********************************************************************/
+static SmStatus my_test_arc_interval_change
+  (SmBoolean          bEllipse,        // in : test an ellipse rather than a circle
+   SmBoolean          bInsideOut,      // in : reverse NURBS traversal
+   const SmExtent1d & crInitial,       // in : original angular interval
+   const SmExtent1d & crRequested,     // in : requested angular interval
+   const SmExtent1d * pOptExpected = NULL) // in : known NURBS interval, if supplied
+{
+    SmContext sContext;
+    SmEllipse *pCurve = NULL;
+    if(bEllipse)
+        { SER(SmEllipse::CreateCanonical(sContext, SmAxis2Placement(), 2.0, 1.0,
+                                        pCurve, &crInitial, &bInsideOut)); }
+    else
+        {
+            SmCircle *pCircle = NULL;
+            SER(SmCircle::CreateCanonical(sContext, SmAxis2Placement(), 2.0,
+                                         pCircle, &crInitial, &bInsideOut));
+            pCurve = pCircle;
+        }
+    SmObjDelete sDeleteCurve(pCurve);
+    SmAssertArray sBeforeReports;
+    if(!pCurve->AssertValid(&sBeforeReports, SM_LEVEL_2) || sBeforeReports.GetSize() != 0)
+        { SER(SM_ERR); }
+    SER(pCurve->EditParameterization(SmExtent1d(2.0, 6.0)));
+    SmExtent1d sExpected;
+    if(pOptExpected)
+        { sExpected = *pOptExpected; }
+    else
+        for(ULONG ii = 0; ii < 2; ii++)
+            {
+                double dAngle = ii == 0 ? crRequested.GetMin() : crRequested.GetMax();
+                double dT;
+                if(crInitial.ContainsValue(dAngle))
+                    { SER(pCurve->ConvertTFromSTEPToNURBS(dAngle, dT)); }
+                else
+                    {
+                        double dFraction = (dAngle - crInitial.GetMin()) / crInitial.GetLength();
+                        dT = bInsideOut ? 6.0 - 4.0 * dFraction : 2.0 + 4.0 * dFraction;
+                    }
+                sExpected.AddValue(dT);
+            }
+    SER(pCurve->AdjustSTEPInterval(crRequested));
+    SmExtent1d sActual = pCurve->GetNaturalInterval();
+    if(!(sActual.GetLength() > 0.0)
+       || !(smos_Fabs(sActual.GetMin() - sExpected.GetMin()) <= 1.0e-10)
+       || !(smos_Fabs(sActual.GetMax() - sExpected.GetMax()) <= 1.0e-10))
+        { SER_MSG(SM_ERR, _T("Arc interval change produced the wrong NURBS interval")); }
+    SmExtent1d sActualSTEP = pCurve->GetSTEPInterval();
+    if(smos_Fabs(sActualSTEP.GetMin() - crRequested.GetMin()) > 1.0e-10
+       || smos_Fabs(sActualSTEP.GetMax() - crRequested.GetMax()) > 1.0e-10)
+        { SER_MSG(SM_ERR, _T("Arc interval change produced the wrong angular interval")); }
+    SmAssertArray sAfterReports;
+    if(!pCurve->AssertValid(&sAfterReports, SM_LEVEL_2) || sAfterReports.GetSize() != 0)
+        { SER(SM_ERR); }
 
-USAGE NOTES ---
+    // Check NURBS geometry and the distinct parameter values at a full-turn seam.
+    for(ULONG ii = 0; ii <= 8; ii++)
+        {
+            double dAngle = crRequested.GetMin() + crRequested.GetLength() * ii / 8.0;
+            double dT;
+            SER(pCurve->ConvertTFromSTEPToNURBS(dAngle, dT));
+            SmPoint3d sPoint;
+            SER(pCurve->SmBSplineCurve::EvaluatePoint(dT, sPoint));
+            double dRadians = dAngle * SM_PI / 180.0;
+            SmPoint3d sExpectedPoint(2.0 * smos_Cosine(dRadians),
+                                    (bEllipse ? 1.0 : 2.0) * smos_Sine(dRadians), 0.0);
+            double dDistance = sPoint.DistanceBetween(sExpectedPoint);
+            if(!(dDistance <= 1.0e-8)) { SER(SM_ERR); }
+            if(ii == 0 || ii == 8)
+                {
+                    double dEnd = ((ii == 0) != (bInsideOut != FALSE))
+                                  ? sActual.GetMin() : sActual.GetMax();
+                    if(smos_Fabs(dT - dEnd) > 1.0e-10) { SER(SM_ERR); }
+                }
+        }
+    SER(pCurve->AdjustSTEPInterval(crRequested));
+    if(!(pCurve->GetNaturalInterval() == sActual)) { SER(SM_ERR); }
+    SmAssertArray sRepeatReports;
+    if(!pCurve->AssertValid(&sRepeatReports, SM_LEVEL_2) || sRepeatReports.GetSize() != 0)
+        { SER(SM_ERR); }
+    return SM_SUCCESS;
+}
+
+/***********************************************************************
+PURPOSE --- Reject collapsed target domains and effectively zero divisors.
+***********************************************************************/
+static SmStatus my_test_curve_parameter_intervals()
+{
+    SmContext sContext;
+    SmBSplineCurve *pCurve = NULL;
+    SER(SmBSplineCurve::CreateLineSegment(sContext, 3, SmPoint3d(0.0, 0.0, 0.0),
+                                        SmPoint3d(2.0, 0.0, 0.0), pCurve));
+    SmObjDelete sDeleteCurve(pCurve);
+    SmExtent1d sOriginal = pCurve->GetNaturalInterval();
+    SmExtent1d aInvalid[] = {SmExtent1d(0.0, 0.0), SmExtent1d(0.0, SM_EFF_ZERO),
+                            SmExtent1d(1.0e6, 1.0e6 + 0.5e-6)};
+    for(ULONG ii = 0; ii < sizeof(aInvalid) / sizeof(aInvalid[0]); ii++)
+        {
+            if(pCurve->EditParameterization(aInvalid[ii]) != SM_ERR_INVALID_INPUT
+               || !(pCurve->GetNaturalInterval() == sOriginal)) { SER(SM_ERR); }
+        }
+
+    // The same span is usable near zero but collapsed at a large parameter offset.
+    SER(pCurve->EditParameterization(SmExtent1d(0.0, 0.5e-6)));
+    SER(pCurve->EditParameterization(SmExtent1d(2.0, 6.0)));
+    SmPoint3d sMidpoint;
+    SER(pCurve->EvaluatePoint(4.0, sMidpoint));
+    if(!(sMidpoint.DistanceBetween(SmPoint3d(1.0, 0.0, 0.0)) <= 1.0e-12)) { SER(SM_ERR); }
+
+    // Install small source knot spans directly, bypassing constructor knot fixup.
+    // Reparameterization may expand a span below the merging threshold, provided
+    // it remains above the division guard. Rejected sources must not be changed.
+    gw_CURVE *pNurb = pCurve->GetOrCreateGwNurbPointer();
+    const double aSourceSpans[] = {0.0, SM_EFF_ZERO_SQ, 1.0e-20, 5.0e-13};
+    for(ULONG ii = 0; ii < sizeof(aSourceSpans) / sizeof(aSourceSpans[0]); ii++)
+        {
+            for(gw_INDEX jj = 0; jj <= pNurb->knt->m; jj++)
+                { pNurb->knt->U[jj] = jj <= pNurb->p ? 0.0 : aSourceSpans[ii]; }
+            // [0,0] already matches these tiny intervals within tolerance.
+            // Success must leave the original knots in place, not collapse them.
+            SER(pCurve->EditParameterization(SmExtent1d(0.0, 0.0)));
+            for(gw_INDEX jj = 0; jj <= pNurb->knt->m; jj++)
+                if(pNurb->knt->U[jj] != (jj <= pNurb->p ? 0.0 : aSourceSpans[ii]))
+                    { SER(SM_ERR); }
+            SmStatus sStatus = pCurve->EditParameterization(SmExtent1d(0.0, 1.0));
+            if(ii < 2)
+                {
+                    if(sStatus != SM_ERR_INVALID_INPUT) { SER(SM_ERR); }
+                    for(gw_INDEX jj = 0; jj <= pNurb->knt->m; jj++)
+                        if(pNurb->knt->U[jj] != (jj <= pNurb->p ? 0.0 : aSourceSpans[ii]))
+                            { SER(SM_ERR); }
+                }
+            else if(sStatus != SM_SUCCESS) { SER(SM_ERR); }
+        }
+    SmAssertArray sReports;
+    if(!pCurve->AssertValid(&sReports, SM_LEVEL_2) || sReports.GetSize() != 0) { SER(SM_ERR); }
+    SER(pCurve->EvaluatePoint(0.5, sMidpoint));
+    if(!(sMidpoint.DistanceBetween(SmPoint3d(1.0, 0.0, 0.0)) <= 1.0e-12)) { SER(SM_ERR); }
+
+    // Individually finite source knots can still have an unrepresentable span.
+    for(gw_INDEX jj = 0; jj <= pNurb->knt->m; jj++)
+        { pNurb->knt->U[jj] = jj <= pNurb->p ? -1.0e308 : 1.0e308; }
+    if(pCurve->EditParameterization(SmExtent1d(0.0, 1.0)) != SM_ERR_INVALID_INPUT) { SER(SM_ERR); }
+    for(gw_INDEX jj = 0; jj <= pNurb->knt->m; jj++)
+        if(pNurb->knt->U[jj] != (jj <= pNurb->p ? -1.0e308 : 1.0e308)) { SER(SM_ERR); }
+    return SM_SUCCESS;
+}
+
+/***********************************************************************
+PURPOSE --- Preserve the domain scale when selecting successive half-circles.
+***********************************************************************/
+static SmStatus my_test_successive_arc_intervals
+  (SmBoolean bEllipse,       // in : test an ellipse rather than a circle
+   SmBoolean bInsideOut)     // in : reverse NURBS traversal
+{
+    SmContext sContext;
+    SmEllipse *pCurve = NULL;
+    if(bEllipse)
+        { SER(SmEllipse::CreateCanonical(sContext, SmAxis2Placement(), 2.0, 1.0,
+                                        pCurve, NULL, &bInsideOut)); }
+    else
+        {
+            SmCircle *pCircle = NULL;
+            SER(SmCircle::CreateCanonical(sContext, SmAxis2Placement(), 2.0,
+                                         pCircle, NULL, &bInsideOut));
+            pCurve = pCircle;
+        }
+    SmObjDelete sDeleteCurve(pCurve);
+    const double aIntervals[][4] = {{0.0, 180.0, 0.0, 0.5},
+                                    {180.0, 360.0, 0.5, 1.0},
+                                    {-180.0, 0.0, -0.5, 0.0},
+                                    {-90.0, 90.0, -0.25, 0.25},
+                                    {0.0, 360.0, 0.0, 1.0}};
+    for(ULONG ii = 0; ii < sizeof(aIntervals) / sizeof(aIntervals[0]); ii++)
+        {
+            SER(pCurve->AdjustSTEPInterval(SmExtent1d(aIntervals[ii][0], aIntervals[ii][1])));
+            SmExtent1d sExpected = bInsideOut
+                ? SmExtent1d(1.0 - aIntervals[ii][3], 1.0 - aIntervals[ii][2])
+                : SmExtent1d(aIntervals[ii][2], aIntervals[ii][3]);
+            SmExtent1d sActual = pCurve->GetNaturalInterval();
+            if(!(smos_Fabs(sActual.GetMin() - sExpected.GetMin()) <= 1.0e-10)
+               || !(smos_Fabs(sActual.GetMax() - sExpected.GetMax()) <= 1.0e-10))
+                { SER_MSG(SM_ERR, _T("Successive arc selection lost its NURBS domain scale")); }
+            SmAssertArray sReports;
+            if(!pCurve->AssertValid(&sReports, SM_LEVEL_2) || sReports.GetSize() != 0) { SER(SM_ERR); }
+        }
+    return SM_SUCCESS;
+}
+
+/***********************************************************************
+PURPOSE --- Record edit notifications without changing the edited object.
+***********************************************************************/
+class SmTestCurveEditCallback : public SmNotifyCallback
+{
+public:
+    SmTArray<SmNotifyOperation> m_sEvents;
+
+    virtual SmStatus Execute(SmNotifyOperation eAction, SmObject *pObject,
+                             SmObject *pData1, SmObject *pData2, SmObject *pData3)
+    {
+        SM_REF4(pObject, pData1, pData2, pData3);
+        if(eAction == SM_NO_PRE_EDIT || eAction == SM_NO_POST_EDIT)
+            { m_sEvents.Add(eAction); }
+        return SM_SUCCESS;
+    }
+};
+
+/***********************************************************************
+PURPOSE --- Verify that a knot edit always sends PRE_EDIT and invalidates
+            the curve cache. Only POST_EDIT is optional.
+***********************************************************************/
+static SmStatus my_test_curve_reparameterization_notify
+  (SmBoolean bNotify) // in : send POST_EDIT after the knot change
+{
+    // Callbacks outlive the context and its objects, including failure exits.
+    SmTestCurveEditCallback sUserCallback;
+    SmTestCurveEditCallback sSystemCallback;
+    SmContext sContext;
+    SmBSplineCurve *pCurve = NULL;
+    SER(SmBSplineCurve::CreateLineSegment(sContext, 3, SmPoint3d(0.0, 0.0, 0.0),
+                                        SmPoint3d(2.0, 0.0, 0.0), pCurve));
+    SmObjDelete sDeleteCurve(pCurve);
+    SER(pCurve->EditParameterization(SmExtent1d(0.0, 0.25)));
+    SER(pCurve->InsertOneKnot(0.125, 1));
+    SmTArray<double> sOldKnots;
+    SER(pCurve->GetKnotsAll(sOldKnots));
+    SmExtent1d sOldInterval = pCurve->GetNaturalInterval();
+    SmCurveCache *pCache = (SmCurveCache *)SmCacheMgr::GetOrCreateObjectCache(SM_OC_CURVE, pCurve);
+    NER(pCache);
+    SmTArray<double> sOldParameters;
+    SmTArray<SmPoint3d> sOldPoints;
+    SER(pCache->GetTessellation(&sOldParameters, &sOldPoints));
+    if(sOldParameters.GetSize() < 2 || sOldParameters.GetSize() != sOldPoints.GetSize())
+        { SER(SM_ERR); }
+
+    sContext.SetUserNotifyCallback(&sUserCallback);
+    sContext.SetSysNotifyCallback(&sSystemCallback);
+
+    // A no-op or a rejected edit must leave the knots, cache and callbacks alone.
+    SER(pCurve->EditParameterization(sOldInterval, bNotify));
+    SER(pCurve->EditParameterization(SmExtent1d(0.0, 0.25 + 0.5 * SM_EFF_ZERO), bNotify));
+    const SmExtent1d aInvalid[] = {SmExtent1d(0.0, 0.0),
+                                   SmExtent1d(0.0, std::numeric_limits<double>::infinity()),
+                                   SmExtent1d(0.0, 1.0e308),        // finite span; span / 0.25 overflows
+                                   SmExtent1d(-1.0e308, 1.0e308)};  // target span itself overflows
+    for(ULONG ii = 0; ii < sizeof(aInvalid) / sizeof(aInvalid[0]); ii++)
+        {
+            if(pCurve->EditParameterization(aInvalid[ii], bNotify) != SM_ERR_INVALID_INPUT
+               || SmCacheMgr::GetObjectCache(SM_OC_CURVE, pCurve) != pCache
+               || sUserCallback.m_sEvents.GetSize() != 0
+               || sSystemCallback.m_sEvents.GetSize() != 0) { SER(SM_ERR); }
+            SmTArray<double> sKnots;
+            SER(pCurve->GetKnotsAll(sKnots));
+            if(!(sKnots == sOldKnots)) { SER(SM_ERR); }
+        }
+
+    SmExtent1d sNewInterval(2.0, 6.0);
+    SER(pCurve->EditParameterization(sNewInterval, bNotify));
+    ULONG lExpectedEvents = bNotify ? 2 : 1;
+    if(sUserCallback.m_sEvents.GetSize() != lExpectedEvents
+       || sSystemCallback.m_sEvents.GetSize() != lExpectedEvents
+       || sUserCallback.m_sEvents[0] != SM_NO_PRE_EDIT
+       || sSystemCallback.m_sEvents[0] != SM_NO_PRE_EDIT) { SER(SM_ERR); }
+    if(bNotify && (sUserCallback.m_sEvents[1] != SM_NO_POST_EDIT
+                   || sSystemCallback.m_sEvents[1] != SM_NO_POST_EDIT)) { SER(SM_ERR); }
+    if(SmCacheMgr::GetObjectCache(SM_OC_CURVE, pCurve) != NULL) { SER(SM_ERR); }
+
+    // Rebuild through the normal cache path and verify the mapped parameters
+    // still describe the same geometry. Do not dereference the deleted cache.
+    pCache = (SmCurveCache *)SmCacheMgr::GetOrCreateObjectCache(SM_OC_CURVE, pCurve);
+    NER(pCache);
+    SmTArray<double> sNewParameters;
+    SmTArray<SmPoint3d> sNewPoints;
+    SER(pCache->GetTessellation(&sNewParameters, &sNewPoints));
+    if(sNewParameters.GetSize() != sOldParameters.GetSize()
+       || sNewPoints.GetSize() != sOldPoints.GetSize()
+       || !(pCurve->GetNaturalInterval() == sNewInterval)) { SER(SM_ERR); }
+    for(ULONG ii = 0; ii < sOldParameters.GetSize(); ii++)
+        {
+            double dFraction = (sOldParameters[ii] - sOldInterval.GetMin()) / sOldInterval.GetLength();
+            double dExpectedParameter = sNewInterval.Evaluate(dFraction);
+            SmPoint3d sEvaluatedPoint;
+            SER(pCurve->EvaluatePoint(sNewParameters[ii], sEvaluatedPoint));
+            if(!SM_IS_ZERO_TO_TOL(sNewParameters[ii] - dExpectedParameter, 1.0e-12)
+               || sNewPoints[ii].DistanceBetween(sOldPoints[ii]) > 1.0e-12
+               || sEvaluatedPoint.DistanceBetween(sOldPoints[ii]) > 1.0e-12) { SER(SM_ERR); }
+        }
+    SmAssertArray sReports;
+    if(!pCurve->AssertValid(&sReports, SM_LEVEL_2) || sReports.GetSize() != 0) { SER(SM_ERR); }
+    return SM_SUCCESS;
+}
+
+/***********************************************************************
+PURPOSE --- Check the angular span limits without changing a rejected arc.
+***********************************************************************/
+static SmStatus my_test_arc_span_limits
+  (SmBoolean bEllipse,       // in : test an ellipse rather than a circle
+   SmBoolean bInsideOut)     // in : reverse NURBS traversal
+{
+    SmContext sContext;
+    SmEllipse *pCurve = NULL;
+    if(bEllipse)
+        { SER(SmEllipse::CreateCanonical(sContext, SmAxis2Placement(), 2.0, 1.0,
+                                        pCurve, NULL, &bInsideOut)); }
+    else
+        {
+            SmCircle *pCircle = NULL;
+            SER(SmCircle::CreateCanonical(sContext, SmAxis2Placement(), 2.0,
+                                         pCircle, NULL, &bInsideOut));
+            pCurve = pCircle;
+        }
+    SmObjDelete sDeleteCurve(pCurve);
+    SER(pCurve->EditParameterization(SmExtent1d(2.0, 6.0)));
+    SmAssertArray sBeforeReports;
+    if(!pCurve->AssertValid(&sBeforeReports, SM_LEVEL_2) || sBeforeReports.GetSize() != 0)
+        { SER(SM_ERR); }
+    const gw_CURVE *pOriginalNurb = pCurve->GetGwNurbPointer();
+    SmPoint3d aBefore[5];
+    for(ULONG ii = 0; ii < 5; ii++)
+        { SER(pCurve->SmBSplineCurve::EvaluatePoint(2.0 + ii, aBefore[ii])); }
+
+    SmTArray<SmExtent1d> sInvalid;
+    sInvalid.Add(SmExtent1d(0.0, 1.0e-8));
+    sInvalid.Add(SmExtent1d(0.0, 0.5 * SM_EFF_ZERO_SQRT));
+    sInvalid.Add(SmExtent1d(0.0, SM_EFF_ZERO_SQRT));
+    sInvalid.Add(SmExtent1d(-180.0, -180.0 + 0.5 * SM_EFF_ZERO_SQRT));
+    sInvalid.Add(SmExtent1d(0.0, 360.0 + SM_EFF_ZERO_SQRT)); // Strict upper limit.
+    sInvalid.Add(SmExtent1d(0.0, 360.00005));
+    if(bInsideOut)
+        // Reversing the angles about 360 can round this span below the minimum.
+        { sInvalid.Add(SmExtent1d(0.0, SM_EFF_ZERO_SQRT * (1.0 + 1.0e-10))); }
+    for(ULONG ii = 0; ii < sInvalid.GetSize(); ii++)
+        {
+            SmAssertArray sReports;
+            if(pCurve->AdjustSTEPInterval(sInvalid[ii]) != SM_ERR_INVALID_INPUT
+               || pCurve->GetGwNurbPointer() != pOriginalNurb
+               || !(pCurve->GetNaturalInterval() == SmExtent1d(2.0, 6.0))
+               || !(pCurve->GetSTEPInterval() == SmExtent1d(0.0, 360.0))
+               || !pCurve->AssertValid(&sReports, SM_LEVEL_2)
+               || sReports.GetSize() != 0) { SER(SM_ERR); }
+            for(ULONG jj = 0; jj < 5; jj++)
+                {
+                    SmPoint3d sAfter;
+                    SER(pCurve->SmBSplineCurve::EvaluatePoint(2.0 + jj, sAfter));
+                    if(sAfter.DistanceBetween(aBefore[jj]) != 0.0) { SER(SM_ERR); }
+                }
+        }
+    // Extend from a half turn so both accepted cases exercise the rebuild.
+    const double aFullTurns[] = {360.0, 360.0 + 0.5 * SM_EFF_ZERO_SQRT};
+    for(ULONG ii = 0; ii < sizeof(aFullTurns) / sizeof(aFullTurns[0]); ii++)
+        {
+            SER(pCurve->AdjustSTEPInterval(SmExtent1d(0.0, 180.0)));
+            SER(pCurve->AdjustSTEPInterval(SmExtent1d(0.0, aFullTurns[ii])));
+            SmExtent1d sStep = pCurve->GetSTEPInterval();
+            if(!SM_IS_ZERO_TO_TOL(sStep.GetMin(), SM_EFF_ZERO_SQRT)
+               || !SM_IS_ZERO_TO_TOL(sStep.GetMax() - aFullTurns[ii], SM_EFF_ZERO_SQRT)
+               || !SM_IS_ZERO_TO_TOL(sStep.GetLength() - 360.0, SM_EFF_ZERO_SQRT))
+                { SER(SM_ERR); }
+        }
+    return SM_SUCCESS;
+}
+
+/***********************************************************************
+PURPOSE --- An unrepresentable extension must leave the original arc intact.
+***********************************************************************/
+static SmStatus my_test_overflowing_arc_extension()
+{
+    SmContext sContext;
+    SmEllipse *pCurve = NULL;
+    const SmExtent1d sHalfTurn(0.0, 180.0);
+    SER(SmEllipse::CreateCanonical(sContext, SmAxis2Placement(), 2.0, 1.0, pCurve, &sHalfTurn));
+    SmObjDelete sDeleteCurve(pCurve);
+    const SmExtent1d sNurbsIvl(0.0, 1.0e308);
+    SER(pCurve->EditParameterization(sNurbsIvl));
+    SmTArray<double> sOldKnots, sKnots;
+    SER(pCurve->GetKnotsAll(sOldKnots));
+
+    // The mapped bounds are individually finite; their difference is not.
+    if(pCurve->AdjustSTEPInterval(SmExtent1d(-180.0, 180.0)) != SM_ERR_INVALID_INPUT)
+        { SER(SM_ERR); }
+    SER(pCurve->GetKnotsAll(sKnots));
+    if(!(pCurve->GetSTEPInterval() == sHalfTurn)
+       || !(pCurve->GetNaturalInterval() == sNurbsIvl)
+       || !(sKnots == sOldKnots)) { SER(SM_ERR); }
+    return SM_SUCCESS;
+}
+
+/***********************************************************************
+PURPOSE --- Cover trims, extensions, shifted periods and reversed arcs.
+***********************************************************************/
+static SmStatus my_test_arc_interval_changes()
+{
+    MYPRINTF(_T("Arc interval-change regressions\n"));
+    const double aIntervals[][4] = {
+        {0.0, 360.0, -180.0, 0.0}, {0.0, 360.0, -180.0, -90.0},
+        {0.0, 360.0, -90.0, 90.0}, {0.0, 360.0, -180.0, 180.0},
+        {0.0, 360.0, -360.0, 0.0}, {90.0, 180.0, 180.0, 270.0},
+        {90.0, 180.0, 0.0, 270.0}, {0.0, 360.0, 90.0, 270.0},
+        {0.0, 360.0, 0.0, 360.0}, {0.0, 360.0, 17.0, 143.0},
+        {0.0, 360.0, -23.0, 137.0}, {0.0, 180.0, 37.0, 247.0},
+        {17.0, 143.0, 143.0, 269.0}, {17.0, 143.0, -11.0, 149.0},
+        {0.0, 360.0, 0.0, 1.01 * SM_EFF_ZERO_SQRT},
+        {0.0, 360.0, 45.0, 45.0 + 1.01 * SM_EFF_ZERO_SQRT}};
+    SmStatus sResult = SM_SUCCESS;
+    // [0,90] degrees spans [2,6] in NURBS. Extending either end by 45
+    // degrees adds two parameter units; inside-out swaps which end moves.
+    const SmExtent1d sQuarter(0.0, 90.0), sExtendStart(-45.0, 90.0), sExtendEnd(0.0, 135.0);
+    const SmExtent1d sLower(0.0, 6.0), sUpper(2.0, 8.0);
+    PT_RUN(sResult, my_test_arc_interval_change(FALSE, FALSE, sQuarter, sExtendStart, &sLower));
+    PT_RUN(sResult, my_test_arc_interval_change(FALSE, TRUE,  sQuarter, sExtendStart, &sUpper));
+    PT_RUN(sResult, my_test_arc_interval_change(FALSE, FALSE, sQuarter, sExtendEnd,   &sUpper));
+    PT_RUN(sResult, my_test_arc_interval_change(FALSE, TRUE,  sQuarter, sExtendEnd,   &sLower));
+    for(ULONG ii = 0; ii < sizeof(aIntervals) / sizeof(aIntervals[0]); ii++)
+        {
+            SmExtent1d sInitial(aIntervals[ii][0], aIntervals[ii][1]);
+            SmExtent1d sRequested(aIntervals[ii][2], aIntervals[ii][3]);
+            for(int iEllipse = 0; iEllipse < 2; iEllipse++)
+                // SmEllipse permits the inside-out representation only for SmCircle.
+                for(int iInsideOut = 0; iInsideOut < (iEllipse ? 1 : 2); iInsideOut++)
+                    {
+                        SmStatus sCase = my_test_arc_interval_change(iEllipse, iInsideOut, sInitial, sRequested);
+                        if(sCase != SM_SUCCESS)
+                            {
+                                TCHAR sBuffer[128];
+                                SM_SPRINTF(sBuffer, _T("Arc case %lu ellipse=%d insideOut=%d failed\n"), ii, iEllipse, iInsideOut);
+                                MYPRINTF(sBuffer);
+                            }
+                        PT_RUN(sResult, sCase);
+                    }
+        }
+    PT_RUN(sResult, my_test_curve_parameter_intervals());
+    PT_RUN(sResult, my_test_overflowing_arc_extension());
+    PT_RUN(sResult, my_test_successive_arc_intervals(FALSE, FALSE));
+    PT_RUN(sResult, my_test_successive_arc_intervals(FALSE, TRUE));
+    PT_RUN(sResult, my_test_successive_arc_intervals(TRUE, FALSE));
+    PT_RUN(sResult, my_test_curve_reparameterization_notify(FALSE));
+    PT_RUN(sResult, my_test_curve_reparameterization_notify(TRUE));
+    PT_RUN(sResult, my_test_arc_span_limits(FALSE, FALSE));
+    PT_RUN(sResult, my_test_arc_span_limits(FALSE, TRUE));
+    PT_RUN(sResult, my_test_arc_span_limits(TRUE, FALSE));
+    return sResult;
+}
+
+/***********************************************************************
+PURPOSE --- Test analytic curves and their NURBS parameterizations.
+
+USAGE NOTES --- Includes STEP interval changes for circles and ellipses.
 ***********************************************************************/
 PT_EXPORT SmStatus my_test_analytic_curves()
 {
     SmContext sContext;
     SmBSplineCurve * pCurve = NULL;
+    SmStatus sResult = SM_SUCCESS;
+    PT_RUN(sResult, my_test_arc_interval_changes());
     
+    // Standalone mirror regression for Line.
+    {
+      SmAxis2Placement sMirrorPlane;
+      SER(sMirrorPlane.SetCanonical(SmPoint3d(2, 1, -3), SmVector3d(1, 2, 0), SmVector3d(-2, 1, 3)));
+      MYPRINTF(_T("Line mirror: segment\n"));
+      SmLine sMirrorLine(SmPoint3d(2, -4, 6), SmPoint3d(7, 3, 1), 3, &sContext);
+      PT_RUN(sResult, sm_TestCurveMirror(sMirrorLine, sMirrorPlane));
+
+      // Scale != 1: the mirror must leave m_dScale and the analytic domain unchanged.
+      MYPRINTF(_T("Line mirror: scaled\n"));
+      SmLine sScaledLine(SmPoint3d(2, -4, 6), SmVector3d(5, 7, -5), SmExtent1d(-1.0, 2.5), 3.7, 3, &sContext);
+      PT_RUN(sResult, sm_TestCurveMirror(sScaledLine, sMirrorPlane));
+
+      // bInsideOut = TRUE: the NURBS tangent is -LineVector.
+      MYPRINTF(_T("Line mirror: inside-out\n"));
+      SmLine sInsideOutLine(SmPoint3d(2, -4, 6), SmVector3d(5, 7, -5), SmExtent1d(0.0, 1.0), 1.0, 3,
+                            &sContext, NULL, TRUE);
+      PT_RUN(sResult, sm_TestCurveMirror(sInsideOutLine, sMirrorPlane));
+
+      // Infinite line: sm_TestCurveMirror samples the natural interval, which is unbounded here.
+      MYPRINTF(_T("Line mirror: infinite\n"));
+      PT_RUN(sResult, sm_TestInfiniteLineMirror(sMirrorPlane));
+    }
+
     if (TRUE)
     {
         // Line Tests
@@ -4928,6 +5560,22 @@ PT_EXPORT SmStatus my_test_analytic_curves()
         SER(my_test_analytic_curve(pCurve, sIvlSTEP));
     }
     
+    // Standalone mirror regression for Ellipse.
+    {
+      SmAxis2Placement sMirrorFrame, sMirrorPlane;
+      SER(sMirrorFrame.SetCanonical(SmPoint3d(3, -2, 7), SmVector3d(0, 1, 0), SmVector3d(0, 0, 1)));
+      SER(sMirrorPlane.SetCanonical(SmPoint3d(2, 1, -3), SmVector3d(1, 2, 0), SmVector3d(-2, 1, 3)));
+      SmExtent1d sMirrorArc(-35.0, 230.0);
+      SmEllipse sMirrorEllipse(sMirrorFrame.GetOriginRef(), sMirrorFrame.GetXAxisRef(), sMirrorFrame.GetYAxisRef(),
+                               sMirrorArc, 5.0, 2.0, 3, &sContext);
+      SmCircle sMirrorCircle(sMirrorFrame.GetOriginRef(), sMirrorFrame.GetXAxisRef(), sMirrorFrame.GetYAxisRef(),
+                             sMirrorArc, 4.0, 3, &sContext, NULL, TRUE);
+      MYPRINTF(_T("Ellipse mirror\n"));
+      PT_RUN(sResult, sm_TestCurveMirror(sMirrorEllipse, sMirrorPlane));
+      MYPRINTF(_T("Circle mirror: inside-out\n"));
+      PT_RUN(sResult, sm_TestCurveMirror(sMirrorCircle, sMirrorPlane));
+    }
+
     if (TRUE)
     {
         // Ellipse Tests
@@ -4944,6 +5592,17 @@ PT_EXPORT SmStatus my_test_analytic_curves()
         SER(my_test_analytic_curve(pCurve, sIvlSTEP));
     }
     
+    // Standalone mirror regression for Parabola.
+    {
+      SmAxis2Placement sMirrorFrame, sMirrorPlane;
+      SER(sMirrorFrame.SetCanonical(SmPoint3d(3, -2, 7), SmVector3d(0, 1, 0), SmVector3d(0, 0, 1)));
+      SER(sMirrorPlane.SetCanonical(SmPoint3d(2, 1, -3), SmVector3d(1, 2, 0), SmVector3d(-2, 1, 3)));
+      SmParabola sMirrorParabola(sMirrorFrame.GetOriginRef(), sMirrorFrame.GetXAxisRef(), sMirrorFrame.GetYAxisRef(),
+                                 SmExtent1d(-0.7, 1.3), 2.0, 3, &sContext);
+      MYPRINTF(_T("Parabola mirror\n"));
+      PT_RUN(sResult, sm_TestCurveMirror(sMirrorParabola, sMirrorPlane));
+    }
+
     if (TRUE)
     {
         // Parabola Tests
@@ -4960,6 +5619,17 @@ PT_EXPORT SmStatus my_test_analytic_curves()
         SER(my_test_analytic_curve(pCurve, sIvlSTEP));
     }
     
+    // Standalone mirror regression for Hyperbola.
+    {
+      SmAxis2Placement sMirrorFrame, sMirrorPlane;
+      SER(sMirrorFrame.SetCanonical(SmPoint3d(3, -2, 7), SmVector3d(0, 1, 0), SmVector3d(0, 0, 1)));
+      SER(sMirrorPlane.SetCanonical(SmPoint3d(2, 1, -3), SmVector3d(1, 2, 0), SmVector3d(-2, 1, 3)));
+      SmHyperbola sMirrorHyperbola(sMirrorFrame.GetOriginRef(), sMirrorFrame.GetXAxisRef(), sMirrorFrame.GetYAxisRef(),
+                                   SmExtent1d(-0.7, 1.3), 3.0, 2.0, 3, &sContext);
+      MYPRINTF(_T("Hyperbola mirror\n"));
+      PT_RUN(sResult, sm_TestCurveMirror(sMirrorHyperbola, sMirrorPlane));
+    }
+
     if (TRUE)
     {
         // Hyperbola Tests
@@ -4976,7 +5646,7 @@ PT_EXPORT SmStatus my_test_analytic_curves()
         SER(my_test_analytic_curve(pCurve, sIvlSTEP));
     }
     
-    return SM_SUCCESS;
+    return sResult;
 } // end my_test_analytic_curves
 
 
@@ -8002,7 +8672,8 @@ USAGE NOTES ---
 ***********************************************************************/
 PT_EXPORT SmStatus my_test_curve_properties(void)
 {
-    my_test_creation();
+    SmStatus sResult = SM_SUCCESS;
+    PT_RUN(sResult, my_test_creation());
     //    SmContext sContext(pPool);
     SmContext sContext;
     SmTArray<SmPoint3d> sCombPoints, sCombVecs ;
@@ -8057,7 +8728,7 @@ PT_EXPORT SmStatus my_test_curve_properties(void)
         }
 #endif
         ULONG lTotalFound;
-        my_test_one_curve_prop(pNurb1, SmVector3d(2.5, 0, 0), lTotalFound);
+        PT_RUN(sResult, my_test_one_curve_prop(pNurb1, SmVector3d(2.5, 0, 0), lTotalFound));
         SM_ASSERT(lTotalFound == 124);  // bd: I reviewed these quite thoroughly
                                         // recently, and 118 should be correct.   (3/23/09)
                                         // Then add 6 for new tan-to-circle test. (3/25/09)
@@ -8093,7 +8764,7 @@ PT_EXPORT SmStatus my_test_curve_properties(void)
         }
 #endif
         ULONG lTotalFound;
-        my_test_one_curve_prop(pNurb1, SmVector3d(2.5, 0, 0), lTotalFound);
+        PT_RUN(sResult, my_test_one_curve_prop(pNurb1, SmVector3d(2.5, 0, 0), lTotalFound));
         SM_ASSERT(lTotalFound == 113); // gwc: I reviewed this 3/14/09 (lTotalFound == 102) and can't find
                                        //      any glaring errors.
                                        // gwc: 10/15/10 plus 11 more for final new case (lTotalFound == 113)
@@ -8104,7 +8775,7 @@ PT_EXPORT SmStatus my_test_curve_properties(void)
     //    pPool->Free();
     //    delete pPool; pPool = NULL ;
 
-    return SM_SUCCESS;
+    return sResult;
 } // end my_test_curve_properties
 
 /***********************************************************************
@@ -8222,10 +8893,16 @@ PT_EXPORT SmStatus my_test_bsplinecurve(void)
     SER(my_test_curve_properties());
     SER(my_test_scale_knot_vector_heal());
     SER(my_test_reverse_direction_check_is_const());
-    
+
     SmContext sContext;
-    
-    
+    MYPRINTF(_T("Zero-height helix returns an error and no curve\n"));
+    SmBSplineCurve * pHelix = NULL;
+    const SmStatus eHelixStatus = SmBSplineCurve::CreateHelixSegment(
+        sContext,SmAxis2Placement(),0.0,2.0,2.0,5.0,TRUE,1e-3,pHelix);
+    SmObjDelete sHelixCleanup(pHelix);
+    if(eHelixStatus != SM_ERR || pHelix != NULL)
+      { return SM_ERR; }
+
     SmTArray < SmPoint3d> sPnts;
     sPnts.Add(SmPoint3d(0, 0.1, 0));
     sPnts.Add(SmPoint3d(0.2, 0, 0));

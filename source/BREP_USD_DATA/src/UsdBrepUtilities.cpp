@@ -16,7 +16,11 @@
 
 #include <pxr/usd/usd/schemaRegistry.h>
 
+#include <algorithm>
+#include <atomic>
 #include <cassert>
+#include <cfloat>
+#include <cmath>
 #include <filesystem>
 
 /******************************************************************/
@@ -179,6 +183,13 @@ bool UsdBrepData::RegisterOmniSolidResourcesPlugin()
  ********************************************************************************************************************/
 bool UsdBrepData::IsOmniSolidResourcesPluginRegistered()
 {
+    // A registered plugin stays registered, so only a "no" is checked again; the reader calls this for every Brep
+    static std::atomic<bool> s_bRegistered(false);
+    if (s_bRegistered)
+    {
+        return true;
+    }
+
     const std::string partialPath = "omniSolid/resources";
     pxr::PlugPluginPtrVector plugins = pxr::PlugRegistry::GetInstance().GetAllPlugins();
     for (const pxr::PlugPluginPtr& plugin : plugins)
@@ -191,12 +202,25 @@ bool UsdBrepData::IsOmniSolidResourcesPluginRegistered()
 
         if (name.find(partialPath) != std::string::npos || path.find(partialPath) != std::string::npos)
         {
+            s_bRegistered = true;
             return true;
         }
     }
     return false;
 
 } // end UsdBrepData::IsOmniSolidResourcesPluginRegistered
+
+/*********************************************************************************************************************
+ PURPOSE: checks whether a prim holds Breps
+
+ NOTES: The type name is not enough: a BrepArray written without the omniSolid schema has only its attributes.
+ ********************************************************************************************************************/
+bool UsdBrepData::IsBrepArrayPrim(const pxr::UsdPrim& rPrim)
+{
+    static const pxr::TfToken s_brepArray("BrepArray");
+    return rPrim.GetTypeName() == s_brepArray || rPrim.HasAttribute(pxr::UsdBrepSolidTokens->brepRegionCount);
+
+} // end UsdBrepData::IsBrepArrayPrim
 
 /*********************************************************************************************************************
  PURPOSE: checks that OpenUSD knows the 'omniSolid/resources' applied-API schemas
@@ -422,3 +446,38 @@ pxr::SdfAttributeSpecHandle UsdBrepData::setMultiAppliedAttributeSpec(
     return UsdBrepData::setAttributeSpec(rOwnerPrimSpecHandle, nameSpacePropertyToken, rTypeName, rValue, variability, custom);
 
 } // end UsdBrepData::setMultiAppliedAttributeSpec
+
+pxr::GfRange3f UsdBrepData::EnclosingFloatRange(const pxr::GfRange3d& rRange)
+{
+    if (rRange.IsEmpty())
+    {
+        return pxr::GfRange3f();
+    }
+    for (size_t i = 0; i < 3; ++i)
+    {
+        if (std::isnan(rRange.GetMin()[i]) || std::isnan(rRange.GetMax()[i]))
+        {
+            return pxr::GfRange3f();
+        }
+    }
+    // Casting a double outside the float range is undefined, so clamp first; such a box stays finite but cannot enclose.
+    auto toFloat = [](double d)
+    {
+        return static_cast<float>(std::clamp(d, -double(FLT_MAX), double(FLT_MAX)));
+    };
+    pxr::GfVec3f sMin, sMax;
+    for (size_t i = 0; i < 3; ++i)
+    {
+        sMin[i] = toFloat(rRange.GetMin()[i]);
+        if (sMin[i] > rRange.GetMin()[i] && sMin[i] > -FLT_MAX)
+        {
+            sMin[i] = std::nextafter(sMin[i], -HUGE_VALF);
+        }
+        sMax[i] = toFloat(rRange.GetMax()[i]);
+        if (sMax[i] < rRange.GetMax()[i] && sMax[i] < FLT_MAX)
+        {
+            sMax[i] = std::nextafter(sMax[i], HUGE_VALF);
+        }
+    }
+    return pxr::GfRange3f(sMin, sMax);
+}

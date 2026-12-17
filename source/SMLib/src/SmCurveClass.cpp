@@ -11514,6 +11514,9 @@ const
   if(pFace == NULL || pSurface == NULL)
     { return(SM_SUCCESS) ; }    
 
+  if(lCrvClassification_IvlCnt == 0)
+    { return SM_SUCCESS; }
+
   // ClassifyCrv Props
   const SmCurve * pClassifyCrv             = GetCurve() ;
   SmExtent1d      sClassifyCrv_Ivl         = pClassifyCrv->GetNaturalInterval() ;  // inv stored in pClassifyCrv: expect CrvClassification_Interval == ClassifyCrv_Ivl
@@ -11528,6 +11531,12 @@ const
   // check state - missing or degen geometry - return no crossings/no touches
   if(pClassifyCrv == NULL || bClassifyCrv_Degen)
     { return(SM_SUCCESS) ; }    
+
+  // Only sample the curve and its surface seams when it touches a target loop.
+  SER(GetPointClassifiesConnectedTo((SmTArray<SmTopology*>&)crLoops, *pRawTouchDirList));
+  ULONG lTouch_Cnt = pRawTouchDirList->GetSize();
+  if(lTouch_Cnt == 0)
+    { return SM_SUCCESS; }
 
   // ClassifyCrv 3d Start/Stop 
   pClassifyCrv->Evaluate(sCrvClassification_Interval.GetMin(), 1, TRUE, sClassifyCrv_StartPN) ;
@@ -11599,7 +11608,6 @@ SmBoolean bDebugMe = FALSE;
 #endif // SM_DEBUG_CODE
 
   // TouchList Props
-  ULONG     lTouch_Cnt ;  // size of pRawTouchDirList array
   ULONG     lTouch_1stOnPole  = SM_SS_NONE ;
   ULONG     lTouch_LastOnPole = SM_SS_NONE ;
   SmPoint3d sTouch_1stPN[2], sTouch_LastPN[2] ;
@@ -11607,16 +11615,6 @@ SmBoolean bDebugMe = FALSE;
   SmExtentPointType eTouch_1stType  = SM_EP_UNKNOWN ;
   SmExtentPointType eTouch_LastType = SM_EP_UNKNOWN ;
     { // begin scope - Build Raw Touch List
-
-      // Init pRawTouchDirList with one TouchEntry per ClassifyCrv->PtClassification connected to any TgtLoop (it's going to have two entries per touch)
-      GetPointClassifiesConnectedTo((SmTArray<SmTopology*>&)crLoops, *pRawTouchDirList) ;
-      lTouch_Cnt = pRawTouchDirList->GetSize() ;
-
-      // no work - ClassifyCrv does not touch any TgtLoop - output already initialized
-      if(pRawTouchDirList->GetSize() == 0)
-        { 
-          return(SM_SUCCESS) ; 
-        }
 
       // Double RawTouchDirList Size (two entries per Touch:[ArrivalDir DepartureDir]
       pRawTouchDirList->SetSize(lTouch_Cnt * 2) ;
@@ -17892,10 +17890,6 @@ SmBoolean bDebugMe3=FALSE;
             } // end large UVTrimCurve/3DCurve dist check
         } // end need to compute EdgeTol from UVTrimCurve/3DCurve distance check
 
-      // don't clean pCurve3d or pCurveUC, they will be used
-      sCleanCurve3d.Clear() ;
-      sCleanCurveUV.Clear() ;
-
       // locals
       SmVertexuse     * pStartVU   = NULL ;
       SmVertexuse     * pEndVU     = NULL ;
@@ -18141,20 +18135,25 @@ SmBoolean bDebugMe3=FALSE;
 #endif // SM_DEBUG_CODE
 
       // insert the interval into the face
-      SER(pBrep->MakeEdgeInFaceWithVU(pFace,              // in : Face where new edge goes
-                                      pStartVU,           // in : Edge starts at this vertex
-                                      pEndVU,             // in : Edge ends at this vertex.
-                                      pCurve3d,           // in : 3D Geometry of edge - required
-                                      pUVCurve,           // in : Opt 2D Geometry of edge in UV of face - Consumed by this method -- do not delete.
-                                      rIvl.m_vInterval,   // in : Ivl of 3D curve corresponding to edge:[start end]
-                                      SM_OT_SAME,         // in : Orientation of the edge relative to the geometry.
-                                      sWithGap_ZoneTol3d, // note: This ZoneTol3d has been set to SrcZoneTol3d + (Gap-XSectTol3d) - it should be used as the new edge ZoneTol3d value.
-                                                          //       update MakeEdgeInFaceWithVU() and make sure this arg is being used the same way  
-                                                          // in : old: Max(Tol to create curve, dist(crv, surf)) to be associated with this edge
-                                                          //      new: MaxGap3d from pSrcCurve3d to pOptUVCurve, not used when pOptUVCurve == NULL
-                                      pNewE,              // out: Newly created manifold edge
-                                      pNewL,              // out: New loop - created when both vertices lie on same loop
-                                      pNewF));            // out: New face - created when both vertices lie on same loop and face is split
+      SmStatus eStat = pBrep->MakeEdgeInFaceWithVU(pFace,              // in : Face where new edge goes
+                                                   pStartVU,           // in : Edge starts at this vertex
+                                                   pEndVU,             // in : Edge ends at this vertex.
+                                                   pCurve3d,           // in : 3D Geometry of edge - required
+                                                   pUVCurve,           // in : Opt 2D Geometry of edge in UV of face - Consumed by this method -- do not delete.
+                                                   rIvl.m_vInterval,   // in : Ivl of 3D curve corresponding to edge:[start end]
+                                                   SM_OT_SAME,         // in : Orientation of the edge relative to the geometry.
+                                                   sWithGap_ZoneTol3d, // note: This ZoneTol3d has been set to SrcZoneTol3d + (Gap-XSectTol3d) - it should be used as the new edge ZoneTol3d value.
+                                                                       //       update MakeEdgeInFaceWithVU() and make sure this arg is being used the same way  
+                                                                       // in : old: Max(Tol to create curve, dist(crv, surf)) to be associated with this edge
+                                                                       //      new: MaxGap3d from pSrcCurve3d to pOptUVCurve, not used when pOptUVCurve == NULL
+                                                   pNewE,              // out: Newly created manifold edge
+                                                   pNewL,              // out: New loop - created when both vertices lie on same loop
+                                                   pNewF);             // out: New face - created when both vertices lie on same loop and face is split
+
+      // the new edge owns each curve it attached, even if it then failed; the guards delete the others
+      if (pCurve3d->GetOwner())             { sCleanCurve3d.Clear() ; }
+      if (pUVCurve && pUVCurve->GetOwner()) { sCleanCurveUV.Clear() ; }
+      SER(eStat);
 
       // update the outputs
       if (pNewF && pOptNewFaces) { pOptNewFaces->Add(pNewF); }

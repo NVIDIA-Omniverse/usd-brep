@@ -603,6 +603,9 @@ SmApiStatus SmApiCreateTorus
 )
 {
     rpResult = NULL;
+    if( !SmApiIsPositiveDim( dRadiusMajor ) || !SmApiIsPositiveDim( dRadiusMinor ) )
+        return( SM_ERR_INVALID_INPUT );
+
     SmVector3d sXaxis(1.0,0.0,0.0);
     SmVector3d sYaxis(0.0,1.0,0.0);
     
@@ -648,6 +651,10 @@ SmApiStatus SmApiCreateTorus
     SmSurface*& rpResult        ///< [out]: Resulting SmTorus
 )
 {
+    rpResult = NULL;
+    if( !SmApiIsPositiveDim( dRadiusMajor ) || !SmApiIsPositiveDim( dRadiusMinor ) )
+        return( SM_ERR_INVALID_INPUT );
+
     SmVector3d sXaxis(1.0,0.0,0.0);
     SmVector3d sYaxis(0.0,1.0,0.0);
     
@@ -742,9 +749,12 @@ SmApiStatus SmApiCreatePyramid
 
       SmTArray<SmCurve*> sLoop;
       SmLine* pLine = NULL;
-      SER( SmLine::CreateLineSegment( *pContext, 3, sP0,   sP1,   pLine ) ); sLoop.Add( pLine );
-      SER( SmLine::CreateLineSegment( *pContext, 3, sP1,   sApex, pLine ) ); sLoop.Add( pLine );
-      SER( SmLine::CreateLineSegment( *pContext, 3, sApex, sP0,   pLine ) ); sLoop.Add( pLine );
+      SER( SmLine::CreateLineSegment( *pContext, 3, sP0,   sP1,   pLine ) );
+      sLoop.Add( pLine );
+      SER( SmLine::CreateLineSegment( *pContext, 3, sP1,   sApex, pLine ) );
+      sLoop.Add( pLine );
+      SER( SmLine::CreateLineSegment( *pContext, 3, sApex, sP0,   pLine ) );
+      sLoop.Add( pLine );
 
       SmFace* pFace = NULL;
       SER( pBrep->CreatePlanarFaceWith3DCurves( pRegion, sLoop, dTol, pFace ) );
@@ -1370,7 +1380,7 @@ SmApiStatus SmApiCreateSkinFromFaces
 
     // NLib's surface evaluators size their basis-function stack arrays by
     // NL_MAXDEG, so evaluating a loft of higher degree overflows the stack.
-    if( lDegree < 1 || lDegree > NL_MAXDEG )
+    if( lDegree < 1 || lDegree > NL_MAXDEG || rFaces.IsEmpty() || rFaces.IsIn(NULL) )
     {
         rNewFaces.ReSet();
         return SM_ERR_INVALID_INPUT;

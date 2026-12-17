@@ -1,0 +1,27 @@
+<project toolsVersion="5.6">
+  <!-- OpenUSD 26.08, the default usd_ver in repo.toml. Like 25.11, it is a conan-built
+       py312.imaging build: openusd, plus the libraries it was built against as separate packages.
+       Windows links OpenSubdiv statically. Only OpenUSD's usdAbc plugin needs Alembic and Imath,
+       so the release packages leave out all three.
+       These packages are built without usdview (it needs PySide6 from pip).
+       The wheel runs on usd-exchange 3.1.0's OpenUSD 26.08 instead (no imaging), which has
+       the same headers as build 30 apart from imaging. Their library exports differ only in
+       libusd_sdf's internal crate-file templates, which nothing else imports. Keep the OpenUSD
+       version in step with the usd-exchange pin in tools/pyproject/pyproject.toml.
+       Linux filters must be globs: abi = "2.35" makes packman see manylinux_2_35_<arch>. -->
+  <dependency name="usd-${config}" linkPath="../_build/target-deps/usd/${config}">
+    <package name="openusd" version="0.26.08-30-windows_v143_x86_64-dynamic-${config}-py312.imaging" platforms="windows_v143_x86_64" />
+    <package name="openusd" version="0.26.08-30-${platform_target_abi}-dynamic-${config}-py312.imaging" platforms="linux-* manylinux_*" />
+  </dependency>
+  <dependency name="onetbb-${config}" linkPath="../_build/target-deps/onetbb/${config}">
+    <package name="onetbb" version="2021.13.0-5-windows_v143_x86_64-${config}" platforms="windows_v143_x86_64" />
+    <package name="onetbb" version="2021.13.0-5-${platform_target_abi}-${config}-gcc" platforms="linux-* manylinux_*" />
+  </dependency>
+  <dependency name="materialx-${config}" linkPath="../_build/target-deps/materialx/${config}">
+    <package name="materialx" version="1.39.5-16-windows_v143_x86_64-${config}-py312" platforms="windows_v143_x86_64" />
+    <package name="materialx" version="1.39.5-16-${platform_target_abi}-${config}-py312" platforms="linux-* manylinux_*" />
+  </dependency>
+  <dependency name="opensubdiv-${config}" linkPath="../_build/target-deps/opensubdiv/${config}">
+    <package name="opensubdiv" version="3.6.1-3-${platform_target_abi}-dynamic-${config}" platforms="linux-* manylinux_*" />
+  </dependency>
+</project>

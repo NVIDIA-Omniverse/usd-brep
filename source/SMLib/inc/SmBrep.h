@@ -344,7 +344,8 @@ public:
                                     double                       & rdArea,     // out: 
                                     double                       & rdVolume,   // out: 
                                     double                       & rdMass,     // out: Must specify density with crBehavior above 
-                                    SmTArray<SmVector3d>         & rMoments)   // out: [0] Ix, Iy, Iz    - Area static (first) moments:       integral of (x, y, z) dA 
+                                    SmTArray<SmVector3d>         & rMoments,   // out: [0] Ix, Iy, Iz    - Area static (first) moments:       integral of (x, y, z) dA 
+                                    ULONG lPropertyFlags = 0x3f)               // in : SmPrecisePropertyFlags for the face integrals (default SM_PPF_ALL)
                                    const ;                                     //    : [1] Ixx, Iyy, Izz - Area second moments about the planes:  integral of (x^2, y^2, z^2) dA 
                                                                                //    : [2] Iyz, Izx, Ixy - Area products of inertia:              integral of (yz, zx, xy) dA 
                                                                                //    : [3] Ixx, Iyy, Izz - Area moments of inertia about the axes: integral of (y^2+z^2, x^2+z^2, x^2+y^2) dA 
@@ -1120,8 +1121,8 @@ public:
                                                                        //        SM_HO_FIX_BADSHEETS,                      // Ran All Healer Steps thru SmHealData::Fix_BadSheets()          
                                                                        //                                                                                                                    
                                                                        //        SM_HO_CACHE_FACEPROPS_3,                  // Ran All Healer Steps thru SmHealData::Cache_FaceProps_Stage3() 
-                                                                       //        SM_HO_CACHE_COIN_EDGES,        /* TODO */ // Ran All Healer Steps thru SmHealData::Cache_CoinEdges()
-                                                                       //        SM_HO_FIX_COIN_EDGES,          /* TODO */ // Ran All Healer Steps thru SmHealData::Fix_CoinEdges()
+                                                                       //        SM_HO_CACHE_COIN_EDGES,                   // Ran All Healer Steps thru SmHealData::Cache_CoinEdges()
+                                                                       //        SM_HO_FIX_COIN_EDGES,                     // Ran All Healer Steps thru SmHealData::Fix_CoinEdges()
                                                                        //        SM_HO_CACHE_FACEPROPS_4,                  // Ran All Healer Steps thru SmHealData::Cache_FaceProps_Stage4()
                                                                        //                                                                                                                    
                                                                        //        SM_HO_FIX_SPLITFACE_ATSEAMS,              // Ran All Healer Steps thru SmHealData::Fix_SplitFaceAtSeams()   

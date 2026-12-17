@@ -25,6 +25,7 @@ PROG_TEST_SUITES = (
     "booleans",
     "offset",
     "fillets",
+    "defeature",
     "local-ops",
     "sweeps",
     "primitives",

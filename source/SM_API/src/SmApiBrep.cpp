@@ -1323,6 +1323,8 @@ SmApiStatus SmApiCreateDraftSweep
 )
 {
     rpResult = NULL;
+    if( rCurvesToSweep.IsEmpty() )
+        return SM_ERR_INVALID_INPUT;
 
 #if SM_DEBUG_CODE
   SmBoolean bDebugMe = FALSE;
@@ -1443,6 +1445,19 @@ SmApiStatus SmApiCreateSweepAlongPlanarPath
 
     SmBrep* pBrep = NULL;
     double dTol = SM_ZONE_TOL_3D;
+
+    // The kernel joins each curve's end to the next curve's start as given;
+    // it does not reorder or reverse curves.
+    SmPoint3d sStart, sEnd;
+    rPathCurves[0]->GetEnds( sStart, sEnd );
+    for( ULONG ii = 1; ii < rPathCurves.GetSize(); ii++ )
+    {
+        SmPoint3d sPrevEnd = sEnd;
+        rPathCurves[ii]->GetEnds( sStart, sEnd );
+        if( sPrevEnd.DistanceBetween( sStart ) > dTol )
+            return SM_ERR_INVALID_INPUT;
+    }
+
     SmBoolean bCapStart = ( iCapEnds & 1 ) ? TRUE : FALSE;
     SmBoolean bCapEnd = ( iCapEnds & 2 ) ? TRUE : FALSE;
 
@@ -2243,7 +2258,11 @@ SmApiStatus SmApiSurfaceSurfaceFillet
             pSurface2->GetNaturalUVDomain(), pFace2 );
         if( faceStat != SM_SUCCESS || pFace2 == NULL )
         {
-            if( pTempBrep1 ) { pSurface1->SetOwner( NULL ); delete pTempBrep1; }
+            if( pTempBrep1 )
+            {
+                pSurface1->SetOwner( NULL );
+                delete pTempBrep1;
+            }
             pSurface2->SetOwner( NULL );
             delete pTempBrep2;
             return faceStat != SM_SUCCESS ? faceStat : SM_ERR;

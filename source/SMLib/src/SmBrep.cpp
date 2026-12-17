@@ -1644,6 +1644,7 @@ SmStatus SmBrep::ComputePreciseProperties
                                              //      [6] Iyz, Izx, Ixy - Mass products of inertia:           integral of (yz, zx, xy) dm
                                              //      [7] Ixx, Iyy, Izz - Mass moments of inertia about axes: integral of (y^2+z^2, x^2+z^2, x^2+y^2) dm
                                              //      ([4..7] are density-weighted (dm) here; the Face / Region layers return geometric dV integrals)
+  ,ULONG lPropertyFlags                      // in : SmPrecisePropertyFlags for the face integrals
 ) const                                         
 {
     rdArea = 0.0;
@@ -1732,7 +1733,7 @@ SmStatus SmBrep::ComputePreciseProperties
             if (bVolumeSeparating) {
                 SER(pFU->GetFace()->ComputePreciseProperties(pFU->GetOrientation(),
                     dRelativeAccuracy,crOriginOfComputation,dEstimatedArea,0.0,
-                    dDeltaArea,dDeltaVolume,sDeltaMoments));
+                    dDeltaArea,dDeltaVolume,sDeltaMoments,lPropertyFlags));
 
                 // Now figure out how to use this faceuses data in the total computation
                 rdVolume += dDeltaVolume;
@@ -1753,7 +1754,7 @@ SmStatus SmBrep::ComputePreciseProperties
 
                 SER( pFace->ComputePreciseProperties(pFU->GetOrientation(),
                     dRelativeAccuracy,crOriginOfComputation,dEstimatedArea,dFaceThickness,
-                    dDeltaArea,dDeltaVolume,sDeltaMoments));
+                    dDeltaArea,dDeltaVolume,sDeltaMoments,lPropertyFlags));
                 rdVolume += dDeltaVolume;
                 rdArea += dDeltaArea;
                 rdMass += dDeltaVolume * sMassVector.x; // mass = volume times density
@@ -4946,8 +4947,6 @@ SmStatus SmBrep::CreateParallelProjectionCurves
   SmObjsDelete<SmCurve*> sClean1(pOpt3DProjectedCurves);
   SmObjsDelete<SmCurve*> sClean2(pOptUVProjectedCurves);
 
-  SmTArray<SmCurve*> sTrimUVCurves;
-  SmTArray<SmCurve*> sTrim3DCurves;
   SmTArray<SmFace*> sFaces;
   ULONG ii, jj;
 
@@ -4969,6 +4968,10 @@ SmStatus SmBrep::CreateParallelProjectionCurves
       SmTArray<SmCurve*> sUVCurves;
       SmObjsDelete<SmCurve*> sClean3D(&s3DCurves);
       SmObjsDelete<SmCurve*> sCleanUV(&sUVCurves);
+      SmTArray<SmCurve*> sTrimUVCurves;
+      SmTArray<SmCurve*> sTrim3DCurves;
+      SmObjsDelete<SmCurve*> sCleanTrim3D(&sTrim3DCurves); // deletes the curves not handed out below
+      SmObjsDelete<SmCurve*> sCleanTrimUV(&sTrimUVCurves);
       SER(pSurface->CreateParallelProjectionCurves(crContext,
                                                    sUVDomain,
                                                    crCurveToProject,
@@ -9575,6 +9578,47 @@ void SmBrep::GetTopologicalVertices(SmTArray<SmVertex*> & rTopoVertices) const
 } // end SmBrep::GetTopologicalVertices
 
 /*******************************************************************//**
+PURPOSE: Remove inner vertex loops made redundant by gluing two vertices
+         on the same face. An edge through the vertex already represents
+         it on that face. An isolated vertex needs one loop.
+***********************************************************************/
+static SmStatus sm_RemoveRedundantVertexLoops
+  (SmFace   *pFace,    // in : face shared by the two vertices before gluing
+   SmVertex *pVertex)  // in : surviving vertex with all its vertexuses
+{
+  SmFaceuse *pFaceuse = pFace->GetUpwardFaceuse();
+
+  // The caller selects faces with more than one loop. If the first loop
+  // is a point, leave the face's loops intact for boundary repair.
+  if (pFaceuse->Get1stLoopuse()->IsVertexLoopuse())
+    { return SM_SUCCESS; }
+
+  SM_PTR_ARRAY(sVertexuses, SmVertexuse, 16);
+  SM_PTR_ARRAY(sPointLoops, SmLoop, 4);
+  pVertex->GetVertexusesOfFace(pFace,sVertexuses);
+
+  SmBoolean bHasIncidentEdge = FALSE;
+  for (ULONG ii = 0; ii < sVertexuses.GetSize(); ++ii)
+    {
+      SmVertexuse *pVU = sVertexuses[ii];
+      if (pVU->GetFaceuse() != pFaceuse) { continue; } // visit each loop once
+
+      if (pVU->IsEdgeVertexuse())
+        { bHasIncidentEdge = TRUE; }
+      else
+        { sPointLoops.Add(pVU->GetLoopuse()->GetLoop()); }
+    }
+
+  // An incident edge already represents the vertex on this face.
+  // Otherwise retain the first point loop. DeleteInnerLoop removes both uses.
+  ULONG lFirstToDelete = bHasIncidentEdge ? 0 : 1;
+  for (ULONG ii = lFirstToDelete; ii < sPointLoops.GetSize(); ++ii)
+    { SER(pFace->DeleteInnerLoop(sPointLoops[ii])); }
+
+  return SM_SUCCESS;
+}
+
+/*******************************************************************//**
 PURPOSE: Combine the topology of two vertices, delete one, and
     save the other.
 
@@ -9584,6 +9628,7 @@ NOTES:
     The surviving vertex retains its point,
     inherits the deleted vertex's vertexuses, and
     has its tolerance increased to contain the deleted vertex if needed.
+    Redundant inner vertex loops are removed on faces shared by both vertices.
 
     When glueing these vertices together causes two shells to merge,
     all the faceuses of one shell are moved to the other and that
@@ -9629,11 +9674,14 @@ SmBoolean bDebugMe = FALSE;
   // Notify faces of vertex being deleted of editing operation
   SmFace *pFData[16];
   SmTArray<SmFace*> sFaces(16,pFData);
+  SM_PTR_ARRAY(sSharedFaces, SmFace, 8);
   pVertexToDelete->GetFaces(sFaces);
   for (ULONG kk=0; kk<sFaces.GetSize(); kk++)
     {
       SmFace *pFace = sFaces[kk];
       pFace->Notify(SM_NO_PRE_EDIT, pFace, this, NULL);
+      if (pFace->GetUpwardFaceuse()->GetSize() > 1 && pSurvivingVertex->IsConnectedTo(pFace))
+        { sSharedFaces.Add(pFace); }
     }
 
   // get distance between vertex pair
@@ -9814,9 +9862,14 @@ SmBoolean bDebugMe = FALSE;
       SM_ASSERT(pDelVShell != NULL) ; delete pDelVShell ; pDelVShell = NULL ;
     }
 
-  // all done
-  return SM_SUCCESS;
+  for (ULONG ii = 0; ii < sSharedFaces.GetSize(); ++ii)
+    {
+      SER(sm_RemoveRedundantVertexLoops
+        (sSharedFaces[ii],     // in : face shared by the two vertices before gluing
+         pSurvivingVertex));  // in : surviving vertex with all its vertexuses
+    }
 
+  return SM_SUCCESS;
 } // end SmBrep::GlueVertices
 
 /*******************************************************************//**
@@ -12644,21 +12697,6 @@ SmBoolean bDebugMe=FALSE;
      pOnSurf,     // in : defining 3D seam curve
      crInterval); // in : interval of the seam curve
 
-  // Memory allocation
-  // create 1 new Edge and 4 new Edgeuses and 1 new Vertexuse for each Edgeuse.
-  // 4 Edgeuses are needed because an edge is used twice on each side of the face.
-  // let Edgeuse 1 & 2 = top Edgeuses and
-  //     Edgeuse 3 & 4 = bottom Edgeuses.
-  SmEdge      * pNewE   = new (this) SmEdge();      NER(pNewE);
-  SmEdgeuse   * pNewEU1 = new (this) SmEdgeuse();   NER(pNewEU1);
-  SmEdgeuse   * pNewEU2 = new (this) SmEdgeuse();   NER(pNewEU2);
-  SmEdgeuse   * pNewEU3 = new (this) SmEdgeuse();   NER(pNewEU3);
-  SmEdgeuse   * pNewEU4 = new (this) SmEdgeuse();   NER(pNewEU4);
-  SmVertexuse * pNewVU1 = new (this) SmVertexuse(); NER(pNewVU1);
-  SmVertexuse * pNewVU2 = new (this) SmVertexuse(); NER(pNewVU2);
-  SmVertexuse * pNewVU3 = new (this) SmVertexuse(); NER(pNewVU3);
-  SmVertexuse * pNewVU4 = new (this) SmVertexuse(); NER(pNewVU4);
-
   // Create UV Curve if it is not input
 // GWC:NOTE??? could this all be replaced with a call to SmEdgeuse::CreateUVTrimCurve
 // cbi: Only reasons why not obvious: (1) which EU? (2) What's up with bNewLoopWithoutNewFace?
@@ -12757,6 +12795,31 @@ SmBoolean bDebugMe=FALSE;
     {
       SE(SM_ERR); 
     }
+
+  // copy the UV trim for the bottom Edgeuses before attaching any curve, so a failed copy leaves them all free
+  SmObjDelete sCleanBuiltUV(pUVTrimCurve != pOptUVTrimCurve ? pUVTrimCurve : NULL); // a trim made here, until a top Edgeuse takes it
+  SmTypedDelete<SmDropCurveFail*> sCleanBuiltFail(pUVTrimCurve != pOptUVTrimCurve ? pUVDropCurveFail : NULL); // made with that trim
+  SmCurve * pCopy = NULL;
+  if(pUVTrimCurve != NULL) { SER(pUVTrimCurve->Copy(*GetContext(),pCopy)); }
+  SmObjDelete sCleanCopy(pCopy); // until a bottom Edgeuse takes it
+  SmDropCurveFail * pUVDropCurveFailCopy = NULL ;
+  if(pUVTrimCurve != NULL && pUVDropCurveFail) { SER(pUVDropCurveFail->Copy(pUVDropCurveFailCopy)); }
+  SmTypedDelete<SmDropCurveFail*> sCleanFailCopy(pUVDropCurveFailCopy);
+
+  // Memory allocation, after the steps that can fail, so a failure leaves nothing half-built
+  // create 1 new Edge and 4 new Edgeuses and 1 new Vertexuse for each Edgeuse.
+  // 4 Edgeuses are needed because an edge is used twice on each side of the face.
+  // let Edgeuse 1 & 2 = top Edgeuses and
+  //     Edgeuse 3 & 4 = bottom Edgeuses.
+  SmEdge      * pNewE   = new (this) SmEdge();      NER(pNewE);
+  SmEdgeuse   * pNewEU1 = new (this) SmEdgeuse();   NER(pNewEU1);
+  SmEdgeuse   * pNewEU2 = new (this) SmEdgeuse();   NER(pNewEU2);
+  SmEdgeuse   * pNewEU3 = new (this) SmEdgeuse();   NER(pNewEU3);
+  SmEdgeuse   * pNewEU4 = new (this) SmEdgeuse();   NER(pNewEU4);
+  SmVertexuse * pNewVU1 = new (this) SmVertexuse(); NER(pNewVU1);
+  SmVertexuse * pNewVU2 = new (this) SmVertexuse(); NER(pNewVU2);
+  SmVertexuse * pNewVU3 = new (this) SmVertexuse(); NER(pNewVU3);
+  SmVertexuse * pNewVU4 = new (this) SmVertexuse(); NER(pNewVU4);
 
   // connect the 3DCurve to the new Edge
   pNewE->SetCurve(p3DCurve, FALSE) ; // FALSE = don't delete preExisting Curve, only because pNewE->Curve == NULL
@@ -12873,13 +12936,11 @@ SmBoolean bDebugMe=FALSE;
              pUVTrimCurve->SetOwner(pNewEU2) ;
              pNewEU2->m_pDropCurveFail = pUVDropCurveFail;
            }
+      sCleanBuiltUV.Clear();
+      sCleanBuiltFail.Clear();
 
-      // connect a copy of UVCurve to bottom Edgeuse
-      SmCurve * pCopy = NULL;
-      SER(pUVTrimCurve->Copy(*GetContext(),pCopy));
+      // connect the copy of UVCurve to bottom Edgeuse
       SmBSplineCurve *pUVTrimCurveCopy = SM_CAST_PTR(SmBSplineCurve,pCopy);
-      SmDropCurveFail * pUVDropCurveFailCopy = NULL ; 
-      if(pUVDropCurveFail) { SER(pUVDropCurveFail->Copy(pUVDropCurveFailCopy)); }
 
       // If this is a seam, translate the uv curve to the opposite side of the domain.
 
@@ -12943,6 +13004,8 @@ SmBoolean bDebugMe=FALSE;
                                                    pUVTrimCurveCopy->SetOwner(pNewEU3) ;
                                                    pNewEU3->m_pDropCurveFail = pUVDropCurveFailCopy;
                                   }
+      sCleanCopy.Clear();
+      sCleanFailCopy.Clear();
     } // end pUVTrimCurve existence check
 
   // let new Edge tolerance = max(uvCurve Project Distance (if any),
@@ -15927,6 +15990,23 @@ SmStatus SmBrep::MakeFaceWithCurvesUVHeal
   return SM_SUCCESS;
 }
 
+// Deletes the curves of an array that nothing owns (trims not yet in an edge) and nulls their entries.
+// An edge that adopted a curve keeps it, even if the edge's construction then failed.
+class SmFreeCurvesDelete
+{
+  SmTArray<SmCurve*> * m_pArray;
+public:
+  explicit SmFreeCurvesDelete(SmTArray<SmCurve*> * pArray) : m_pArray(pArray) {}
+  ~SmFreeCurvesDelete()
+    { if (!m_pArray) return;
+      for (ULONG ii = 0; ii < m_pArray->GetSize(); ii++)
+        { SmCurve * pCurve = (*m_pArray)[ii];
+          if (pCurve && pCurve->GetOwner() == NULL) { delete pCurve; m_pArray->SetAt(ii, NULL); }
+        }
+    }
+  void Clear() { m_pArray = NULL; }
+};
+
 /*******************************************************************//**
 PURPOSE: Make a face given a surface and a set of bounding
             curves and single loop points.
@@ -15993,6 +16073,12 @@ SmStatus SmBrep::MakeFaceWithCurves
   rpNewShell    = NULL;
   rpNewFace     = NULL;
 
+  // All trims are consumed (note 1), also on an early error: guard them before any check
+  SmTArray<SmCurve*>   sTmpCurves  ; // 3D curves lifted from the UV curves
+  SmTArray<SmCurve*> * p3DCurves   =  cpOpt3DCurves ? SM_CONST_CAST(SmTArray<SmCurve*>*,cpOpt3DCurves) : &sTmpCurves ;
+  SmFreeCurvesDelete sCleanFreeCurves(p3DCurves);
+  SmObjsDelete<SmBSplineCurve*> sCleanUVCurves(cpOptUVCurves); // We promised to delete these, but with updates they are used directly anymore. So clean them when done.
+
   // bad input - both 3D and UV Curves are NULL
   if(   (cpOpt3DCurves == NULL)
      && (cpOptUVCurves == NULL))
@@ -16017,8 +16103,6 @@ SmStatus SmBrep::MakeFaceWithCurves
   // locals
   ULONG ii, jj ;
   ULONG                lCurveTotal = 0 ; // accumulated Edge count of all loops already processed - gives offset into Curve arrays for current Loop target of ii Loop iteration.
-  SmTArray<SmCurve*>   sTmpCurves  ;
-  SmTArray<SmCurve*> * p3DCurves   =  cpOpt3DCurves ? SM_CONST_CAST(SmTArray<SmCurve*>*,cpOpt3DCurves) : &sTmpCurves ;
   SM_OBJ_ARRAY(sCurveLoops, ULONG, 64) ; // SmTArray<ULONG>
   sCurveLoops.SetSize(crCurveLoops.GetSize());
   SmTArray<SmVertex*> sVertices;
@@ -16026,7 +16110,6 @@ SmStatus SmBrep::MakeFaceWithCurves
                                      // (culled of degenerate edges and may contain same edge multiple times
                                      //  for loops that contain coincident edgeuses)
   SmTArray<ULONG>     sEdgeOrients;  // associated edgeuse orientations
-  SmObjsDelete<SmBSplineCurve*> sCleanUVCurves(cpOptUVCurves); // We promised to delete these, but with updates they are used directly anymore. So clean them when done.
 
   // tolerance
   SmZoneTol3d sZoneTol3d = SmTol::GetZoneTol3d(this) ;
@@ -17006,6 +17089,7 @@ SmBoolean bDebugCheckSurface = FALSE;
 #endif // SM_DEBUG_CODE
 
   // all done
+  sCleanFreeCurves.Clear(); // on success every trim is in an edge or deleted; leave the array as it is
   return SM_SUCCESS;
 
 } // end SmBrep::MakeFaceWithCurves
@@ -21040,8 +21124,8 @@ SmStatus SmBrep::HealBrep
                                                //      SM_HO_FIX_BADSHEETS,                      // Ran All Healer Steps thru SmHealData::Fix_BadSheets()          <br>
                                                //                                                                                                                  <br>
                                                //      SM_HO_CACHE_FACEPROPS_3,                  // Ran All Healer Steps thru SmHealData::Cache_FaceProps_Stage3() <br>
-                                               //      SM_HO_CACHE_COIN_EDGES,        /* TODO */ // Ran All Healer Steps thru SmHealData::Cache_CoinEdges()        <br>
-                                               //      SM_HO_FIX_COIN_EDGES,          /* TODO */ // Ran All Healer Steps thru SmHealData::Fix_CoinEdges()          <br>
+                                               //      SM_HO_CACHE_COIN_EDGES,                   // Ran All Healer Steps thru SmHealData::Cache_CoinEdges()        <br>
+                                               //      SM_HO_FIX_COIN_EDGES,                     // Ran All Healer Steps thru SmHealData::Fix_CoinEdges()          <br>
                                                //      SM_HO_CACHE_FACEPROPS_4,                  // Ran All Healer Steps thru SmHealData::Cache_FaceProps_Stage4() <br>
                                                //                                                                                                                  <br>
                                                //      SM_HO_FIX_SPLITFACE_ATSEAMS,              // Ran All Healer Steps thru SmHealData::Fix_SplitFaceAtSeams()   <br>
@@ -21709,7 +21793,14 @@ SmBoolean bDebugMe = FALSE;
     {
       // copy curve
       SmCurve *pNew3DCurve;
-      SER(p3DCurve->Copy(*this->GetContext(),pNew3DCurve));  NER(pNew3DCurve);
+      {
+        // pNewE2 and pNewV are not linked yet, so unlike later errors ([B361]) they can be freed here
+        SmObjDelete sClean1(pNewE2);
+        SmObjDelete sClean2(pNewV);
+        SER(p3DCurve->Copy(*this->GetContext(),pNew3DCurve));  NER(pNew3DCurve);
+        sClean1.Clear();
+        sClean2.Clear();
+      }
 
       // bind each splitEdge to its own curve
       pNewE2->SetCurve(pNew3DCurve, FALSE) ; // FALSE = don't delete preExisting Curve, expect pNewE2->Curve == NULL
@@ -23254,6 +23345,16 @@ SmStatus SmBrep::MergeBrep
       SmFaceuse *pFU1 = pF->m_pFU;
       SmFaceuse *pFU2 = pFU1->m_pFUMate;
 
+      // Copy the surface first, so a failure leaves no unlinked face to leak
+      SmSurface * pFaceSurf = pF->GetSurface();
+      SmSurface * pNewSurface;
+
+      // Analytic recognition is the historical default, but API copies preserve representation.
+      if (bAddAnalytics)
+        { SER(pFaceSurf->CopyAndAddAnalytics(*this->GetContext(), pNewSurface)); }
+      else
+        { SER(pFaceSurf->Copy(*this->GetContext(), pNewSurface)); }
+
       // Allocate new face and faceuses
       SmFace    *pNewF = new (this) SmFace();
       SmFaceuse *pNewFU1 = new (this) SmFaceuse();
@@ -23265,14 +23366,6 @@ SmStatus SmBrep::MergeBrep
       sm_SetObjectMap( pFU2, pNewFU2, sSourceToCopyMap, pOptCopyBrepMap, pOptReverseMap) ;
 
       // Set Copy Face data
-      SmSurface * pFaceSurf = pF->GetSurface();
-      SmSurface * pNewSurface;
-
-      // Analytic recognition is the historical default, but API copies preserve representation.
-      if (bAddAnalytics)
-        { SER(pFaceSurf->CopyAndAddAnalytics(*this->GetContext(), pNewSurface)); }
-      else
-        { SER(pFaceSurf->Copy(*this->GetContext(), pNewSurface)); }
       pNewF->m_bRectangularTrim = pF->m_bRectangularTrim;
       pNewF->m_pSurface = pNewSurface;
       pNewSurface->SetOwner( pNewF) ;
@@ -23860,10 +23953,8 @@ SmBoolean bDebugMe = FALSE;
 
       pFace->Notify(SM_NO_PRE_EDIT, pFace, this, NULL);
 
-      SmSurface *pNewSurface;
-      SmSurface *pTmpSurface;
-      SER(pSurface->CreateMirrorSurface(*pContext,crMirrorPlane,pTmpSurface));
-      SmObjDelete sClean(pTmpSurface);
+      SmSurface *pNewSurface = NULL;
+      SER(pSurface->CreateMirrorSurface(*pContext,crMirrorPlane,pNewSurface));
 
 #ifdef SM_DEBUG_CODE
 SmBoolean bDebugMe2 = FALSE;
@@ -23871,14 +23962,13 @@ SmBoolean bDebugMe2 = FALSE;
         {
           smgfx_Erase();
           smgfx_SetLook( 2,3, 0,0,1) ; pSurface->Draw();    sm_GraphicsLoop();
-          smgfx_SetLook( 2,3, 0,1,0) ; pTmpSurface->Draw(); sm_GraphicsLoop();
+          smgfx_SetLook( 2,3, 0,1,0) ; pNewSurface->Draw(); sm_GraphicsLoop();
           smgfx_SetLook( 1,2, 0,1,1) ; this->Draw();        sm_GraphicsLoop();
           sm_GraphicsLoop();
         }
 #endif // SM_DEBUG_CODE
 
-      // Copy pTmpSurface for new face, when possible as an analytic surface
-      SER( pTmpSurface->CopyAndAddAnalytics( *pContext, pNewSurface ));
+      // Geometry classes preserve their representation; BRep owns replacement and orientation.
       SER( ReplaceSurface( pFace, pNewSurface, FALSE, &sFaces ));
 
       // for every Face using pSurface - remove UVTrimCurves, swap Faceuse shells
@@ -27178,8 +27268,6 @@ SmStatus SmBrep::SqueezeEdge
       // change neighbor CW and CCW pointers to skip this squeeze edge.
       // Convert any loop consisting of just the squeeze edge to a vertexLoop.
 
-      SmNewMarkAndLock sMarkLock( GetContext(), SM_MT_ALLMARKS) ;
-      SmMarkType       eMarkType = sMarkLock.GetMarkType();
       for ( ii=0; ii<lNumEUs; ii++ )
         {
           SmEdgeuse *pEU = sEdgeuses[ii];
@@ -27195,35 +27283,8 @@ SmStatus SmBrep::SqueezeEdge
               pEU->m_pUVTrimCurve = NULL;
             }
 
-          // If the edge is a strut on both ends, we turn it into a Vertex Loop.
-          SmBoolean bStrutStart = FALSE;
-          SmBoolean bStrutEnd   = FALSE;
-
-          // See if squeeze edge is a strut edge in CW direction.
-          SmEdgeuse *pEUCW = pEU->GetCWEdgeuse();
-          if (pEUCW->GetEdge() == pEdgeToSqueeze)
-            {
-              bStrutStart = TRUE;
-              // No: this just sets pEUCW back to pEU, and it's used later.
-              // pEUCW = pEUCW->GetCWEdgeuse();
-              // if (pEUCW->GetEdge() == pEdgeToSqueeze)
-              //   {
-              //     bStrutEnd = TRUE;
-              //   }
-            }
-
-          // See if squeeze edge is a strut edge in CCW direction.
+          SmEdgeuse *pEUCW  = pEU->GetCWEdgeuse();
           SmEdgeuse *pEUCCW = pEU->GetCCWEdgeuse();
-          if (pEUCCW->GetEdge() == pEdgeToSqueeze)
-            {
-              bStrutEnd = TRUE;
-              // No: this just sets pEUCCW back to pEU, and it's used later.
-              // pEUCCW = pEUCCW->GetCCWEdgeuse();
-              // if (pEUCCW->GetEdge() == pEdgeToSqueeze)
-              //   {
-              //     bStrutStart = TRUE;
-              //   }
-            }
 
           // Make sure loop's primary edgeuse is not pEU.
           // If so, move it to a different EU in the same Loop.
@@ -27232,16 +27293,10 @@ SmStatus SmBrep::SqueezeEdge
               pEU->GetLoopuse()->m_pEUorVU = pEUCW;
             }
 
-          // When edgeuse is a strut on both ends (skipping radials) ...
-          // Was previously based on ordering in sEdgeuses
-          // No, don't skip anything, have to do both, or there will be stale pointers
-          // in the Mate Loopuse. [Bug_230221]
-          if(  bStrutStart
-              && bStrutEnd
-           // && !pEU->IsMarked(eMarkType)  // Don't skip anything.
-             )
+          // Earlier occurrences have already been unlinked. Promote each loopuse
+          // once, when removing its last edgeuse, including the mate
+          if (pEUCW == pEU && pEUCCW == pEU)
             {
-              // ... convert loop into a vertex loop.
               SmVertexuse *pVUofLoop = new (this) SmVertexuse();
               pSurvivingVertex->PreInsert(pVUofLoop);
               pVUofLoop->m_pSorLUorEU           = pEU->GetLoopuse();
@@ -27249,10 +27304,6 @@ SmStatus SmBrep::SqueezeEdge
               pEU->GetLoopuse()->m_pEUorVU      = pVUofLoop;
               pEU->GetLoopuse()->m_tLoopuseType = SmVertexuse_TYPE;
             }
-
-          // Mark radials to skip
-          pEU->Mark( eMarkType) ;
-          pEU->GetRadial()->Mark( eMarkType) ;
 
           // Change neighbor edgeuse pointers to skip this squeeze edge.
           pEUCW->m_pCCW = pEUCCW;
@@ -37857,6 +37908,7 @@ SmStatus SmBrep::ConvertToPolyBrep
   // get every PolyBrep face
   SmTArray<SmPolyFace*> sPolyFaces;
   pPolyBrep->GetPolyFaces( sPolyFaces) ;
+  pPolyBrep->SetOriginalFaces(sOrigFaces);
   SmFace *pLastCopyF = NULL, *pOrigF = NULL;
 
   // for every PolyBrep face

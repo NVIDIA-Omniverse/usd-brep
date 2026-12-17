@@ -30,6 +30,8 @@ struct SmApiUsdGeometryFailure
     std::string  m_sOwner;     ///< type of the object that failed, e.g. SmFace
     std::string  m_sCheck;     ///< name of the check, e.g. UV Domain
     std::string  m_sDetail;    ///< what the check found
+    std::string  m_sWhere;     ///< its face, edge and vertex, by index within the Brep as in the BrepArray, e.g.
+                               ///< "face 3 edge 12"; empty when the object belongs to none
 };
 
 /// The result of validating one BrepArray prim.

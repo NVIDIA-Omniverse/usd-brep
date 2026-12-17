@@ -122,11 +122,19 @@ SmStatus SMU_BrepConvert::GetMeshData
     SmTArray<ULONG>         sPolyVertexNormalIndices;
     
     crSmPolyBrep.GetPolyVertices(sPolyVertices);
+    crSmPolyBrep.GetPolyFaces(sPolyFaces);
     ULONG lNumPolyVertices = sPolyVertices.GetSize();
+    ULONG lNumPolyFaces = sPolyFaces.GetSize();
     ULONG lNumPolyEdges;
     ULONG lNumFaces;
     ULONG lUsdVertexIndex = 0;
-    SmBoolean bWriteFaceVaryingNormals = crSmPolyBrep.GetOKBackPtrs();
+    const SmBoolean bOKBackPtrs = crSmPolyBrep.GetOKBackPtrs();
+
+    // Normals come from the original SmFace labels. A mesh with none, e.g. one read from
+    // STL, has no normals to write; that is expected, so skip them without a warning.
+    SmBoolean bWriteFaceVaryingNormals = FALSE;
+    for (ULONG ii = 0; ii < lNumPolyFaces && !bWriteFaceVaryingNormals; ++ii)
+    { bWriteFaceVaryingNormals = sPolyFaces[ii]->GetOriginalFace() != NULL; }
     sPolyVertexNormalIndices.SetSize(lNumPolyVertices);
 
     // SmPolyVertex::m_vIndices is temporary USD export state. Clear it at entry and
@@ -210,9 +218,9 @@ SmStatus SMU_BrepConvert::GetMeshData
         // Record the first normal index for this PolyVertex
         sPolyVertexNormalIndices[ii] = lUsdVertexIndex;
 
-        // For each SmPolyFace->Original_SmFace, create a new normal
-        // Only do this if the Brep is still valid.  If the Brep is deleted before export,
-        // the Original_SmFace pointers will be stale.
+        // For each SmPolyFace->Original_SmFace, create a new normal. The face pointers are only
+        // compared as labels, so this works after the Brep is deleted; they are type-checked
+        // only while the back pointers are valid.
         if (bWriteFaceVaryingNormals)
         {
             if (lNumFaces != crNormals.GetSize())
@@ -223,8 +231,7 @@ SmStatus SMU_BrepConvert::GetMeshData
             {
                 for (ULONG jj = 0; jj < lNumFaces; ++jj)
                 {
-                    SmFace* pFace = SM_CAST_PTR(SmFace, crFaces[jj]);
-                    if (pFace == NULL)
+                    if (bOKBackPtrs && SM_CAST_PTR(SmFace, crFaces[jj]) == NULL)
                     {
                         DisableFaceVaryingNormals("PolyVertex face/normal table contains non-SmFace entry");
                         break;
@@ -241,7 +248,7 @@ SmStatus SMU_BrepConvert::GetMeshData
                     ++lUsdVertexIndex;
                 } // end
             }
-        } // end if GetOKBackPtrs()
+        } // end if bWriteFaceVaryingNormals
 
         // Assign index value for later access
         pPolyVertex->GetIndicesRef().Add(ii);
@@ -250,10 +257,6 @@ SmStatus SMU_BrepConvert::GetMeshData
         sUsdPoints.push_back(pxr::GfVec3f((float)crPoint.x, (float)crPoint.y, (float)crPoint.z));
 
     } // end setting vertex base attributes
-
-    // Get the PolyFaces
-    crSmPolyBrep.GetPolyFaces(sPolyFaces);
-    ULONG lNumPolyFaces = sPolyFaces.GetSize();
 
     // UsdGeomMesh Attribute containers
     VtIntArray sUsdIndices;
@@ -551,6 +554,14 @@ SMU_EXPORT SmStatus SMU_BrepConvert::PopulateMeshAttr
         if (!indicesAttr)
         {
             std::string sstring = "Error: Failed to set indices attribute for subset_" + std::to_string(ii) + "\n";
+            usdBrep_WriteString(sstring);
+        }
+
+        // Renderers only use a subset's material when the subset is in the "materialBind" family
+        pxr::SdfAttributeSpecHandle familyNameAttr = UsdBrepData::setAttributeSpec(sSubsetPrimSpecHandle, UsdGeomTokens->familyName, SdfValueTypeNames->Token, VtValue(UsdShadeTokens->materialBind));
+        if (!familyNameAttr)
+        {
+            std::string sstring = "Error: Failed to set familyName attribute for subset_" + std::to_string(ii) + "\n";
             usdBrep_WriteString(sstring);
         }
         

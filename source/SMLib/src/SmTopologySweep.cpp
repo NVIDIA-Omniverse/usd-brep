@@ -2158,6 +2158,12 @@ SmStatus SmTopologySweep::SweepEdgeHigh
   // record EdgeArg <==> NewFace mapping
   SetHigher(pEdgeArg, pNewFace) ;
   
+  // MakeFaceWithCurves deletes a curve shorter than the zone tolerance and
+  // clears its slot in s3DCurves.
+  ULONG lOrigIndex;
+  if ( pOrigEdgeCurve && ! s3DCurves.FindElement( pOrigEdgeCurve, lOrigIndex ) )
+    { pOrigEdgeCurve = NULL; }  // It is stale.
+
   //
   if (pOrigEdgeCurve) 
     {

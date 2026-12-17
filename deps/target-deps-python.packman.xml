@@ -1,6 +1,7 @@
 <project toolsVersion="5.6">
   <dependency name="python" linkPath="../_build/target-deps/python">
-    <package name="python" version="3.12.16+nv1-${platform_target_abi}" />
+    <package name="python" version="3.12.16+nv2-${platform_target_abi}" platforms="manylinux_2_35_x86_64 manylinux_2_35_aarch64" />
+    <package name="python" version="3.12.16+nv2-windows-x86_64" platforms="windows_v143_x86_64" />
   </dependency>
   <dependency name="pybind11" linkPath="../_build/target-deps/pybind11">
     <package name="pybind11" version="2.11.1-0" />

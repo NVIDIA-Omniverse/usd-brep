@@ -9,6 +9,7 @@
 #include "StdAfx.h"
 
 #include <SmConfig.h>
+#include <SmTol.h>
 #include <SmHealData.h>
 #include <SmTopologyTraverser.h>
 #include <SmGeomUtility.h>
@@ -219,9 +220,9 @@ SmBoolean SmHealData::operator==( const SmHealData &crOther )
 
   // Step: SmHealData::Fix_DegenEdges() 
 
-  // Step: SmHealData::Cache_CoinEdges() ** TODO **
+  // Step: SmHealData::Cache_CoinEdges()
   bRtn &= m_sBadEdgeProps_CoinEdges == crOther.m_sBadEdgeProps_CoinEdges ;
-  // Step  SmHealData::Fix_CoinEdges() ** TODO **
+  // Step: SmHealData::Fix_CoinEdges()
 
   // Step: SmHealData::Cache_MissedEdgeXSects() ** TODO **
   bRtn &= m_sBadEdgeProps_MissedEdgeXSects == crOther.m_sBadEdgeProps_MissedEdgeXSects ;
@@ -488,9 +489,9 @@ void SmHealData::ReSet
   // Step: SmHealData::Cache_DegenEdges()
   // Step: SmHealData::Fix_DegenEdges()
 
-  // Step: SmHealData::Cache_CoinEdges() ** TODO **
+  // Step: SmHealData::Cache_CoinEdges()
   m_sVertVertGap3d_Histogram.SetSize(SM_HISTOGRAM_GAPSIZE_BUCKETCNT) ; m_sVertVertGap3d_Histogram.SetAll(0) ;
-  // Step: SmHealData::Fix_CoinEdges() ** TODO **
+  // Step: SmHealData::Fix_CoinEdges()
 
   // Step: SmHealData::Fix_UncontainedEdges()
   // Step: SmHealData::FixBadGaps() ** TODO **
@@ -583,9 +584,9 @@ void SmHealData::SetupEmptyProbArrays()
     m_sBadFaceProps_DegenFaces.        Setup(SM_HO_CACHE_DEGEN_FACES, &SmFaceProps::m_bBadDegenFace) ;
     // Step: SmHealData::Fix_DegenFaces() 
 
-    // Step SmHealData::Cache_CoinEdges() ** TODO **
+    // Step SmHealData::Cache_CoinEdges()
     m_sBadEdgeProps_CoinEdges.         Setup(SM_HO_CACHE_COIN_EDGES,  &SmEdgeProps::m_bBadCoincidentEdge) ;
-    // Step SmHealData::Fix_CoinEdges() ** TODO **
+    // Step SmHealData::Fix_CoinEdges()
                                      
     // Step: SmHealData::Cache_MissedEdgeXSects() ** TODO **
     m_sBadEdgeProps_MissedEdgeXSects.  Setup(SM_HO_CACHE_MISSED_EDGEXSECTS, &SmEdgeProps::m_bBadMissedEdgeXSect) ;
@@ -685,8 +686,8 @@ void SmHealData::SetupEmptyProbArrays()
     m_sBadFaceProps_DegenFaces.        SetLabels(_T("Faces too small                         "), _T("Degen Face Cnt     "), sBuffBad) ;
     // Step: SmHealData::Fix_DegenEdges()                                                                               
                                                                                                                         
-    // Step SmHealData::Cache_CoinEdges() ** TODO **                                                                    
-    // Step SmHealData::Fix_CoinEdges() ** TODO **                                                                      
+    // Step SmHealData::Cache_CoinEdges()
+    // Step SmHealData::Fix_CoinEdges()
     m_sBadEdgeProps_CoinEdges.         SetLabels(_T("Edges too close to one another          "), _T("Coincident PairCnt "), sBuffBad) ;
                                                                                                                         
     // Step: SmHealData::Cache_MissedEdgeXSects() ** TODO **                                                            
@@ -1551,8 +1552,8 @@ SmStatus SmHealData::HealBrep
                                              //      SM_HO_FIX_BADSHEETS,                      // Ran All Healer Steps thru SmHealData::Fix_BadSheets()          <br>
                                              //                                                                                                                  <br>
                                              //      SM_HO_CACHE_FACEPROPS_3,                  // Ran All Healer Steps thru SmHealData::Cache_FaceProps_Stage3() <br>
-                                             //      SM_HO_CACHE_COIN_EDGES,        /* TODO */ // Ran All Healer Steps thru SmHealData::Cache_CoinEdges()        <br>
-                                             //      SM_HO_FIX_COIN_EDGES,          /* TODO */ // Ran All Healer Steps thru SmHealData::Fix_CoinEdges()          <br>
+                                             //      SM_HO_CACHE_COIN_EDGES,                   // Ran All Healer Steps thru SmHealData::Cache_CoinEdges()        <br>
+                                             //      SM_HO_FIX_COIN_EDGES,                     // Ran All Healer Steps thru SmHealData::Fix_CoinEdges()          <br>
                                              //      SM_HO_CACHE_FACEPROPS_4,                  // Ran All Healer Steps thru SmHealData::Cache_FaceProps_Stage4() <br>
                                              //                                                                                                                  <br>
                                              //      SM_HO_FIX_SPLITFACE_ATSEAMS,              // Ran All Healer Steps thru SmHealData::Fix_SplitFaceAtSeams()   <br>
@@ -1760,8 +1761,8 @@ SmStatus SmHealData::HealTgts
                                              //      SM_HO_FIX_BADSHEETS,                      // Ran All Healer Steps thru SmHealData::Fix_BadSheets()          <br>
                                              //                                                                                                                  <br>
                                              //      SM_HO_CACHE_FACEPROPS_3,                  // Ran All Healer Steps thru SmHealData::Cache_FaceProps_Stage3() <br>
-                                             //      SM_HO_CACHE_COIN_EDGES,        /* TODO */ // Ran All Healer Steps thru SmHealData::Cache_CoinEdges()        <br>
-                                             //      SM_HO_FIX_COIN_EDGES,          /* TODO */ // Ran All Healer Steps thru SmHealData::Fix_CoinEdges()          <br>
+                                             //      SM_HO_CACHE_COIN_EDGES,                   // Ran All Healer Steps thru SmHealData::Cache_CoinEdges()        <br>
+                                             //      SM_HO_FIX_COIN_EDGES,                     // Ran All Healer Steps thru SmHealData::Fix_CoinEdges()          <br>
                                              //      SM_HO_CACHE_FACEPROPS_4,                  // Ran All Healer Steps thru SmHealData::Cache_FaceProps_Stage4() <br>
                                              //                                                                                                                  <br>
                                              //      SM_HO_FIX_SPLITFACE_ATSEAMS,              // Ran All Healer Steps thru SmHealData::Fix_SplitFaceAtSeams()   <br>
@@ -2189,7 +2190,7 @@ SM_HEALSTEP_1ARG(Cache_CoinVertices, &bCache_CoincVertices_FoundNewProbs, SM_HO_
   //   database errors waiting to be fixed.  As a rule try to build any following heal functions 
   //   so they don't use UVTrimCurves.
 
-  // Collect individual loop facts before classifying containment.
+  // Collect loop facts and seam pairs before repairing coincident edges.
   SM_HEALSTEP_1ARG(Cache_FaceProps_Stage3, &bCache_FaceProps_Stage3_FoundNewProbs, SM_HO_CACHE_FACEPROPS_3)
 #ifdef SM_DEBUG_CODE
       if(bCache_FaceProps_Stage3_FoundNewProbs && (m_eDoneHealOp >= SM_HO_CACHE_FACEPROPS_3))
@@ -2206,8 +2207,7 @@ SM_HEALSTEP_1ARG(Cache_CoinVertices, &bCache_CoincVertices_FoundNewProbs, SM_HO_
         }
 #endif // SM_DEBUG_CODE
 
-  // TODO: NotYet Implemented
-  // Coincident-edge repair runs after loop facts and before containment.
+  // Glue duplicate seam boundaries found during Stage 3 loop-property collection
   SM_HEALSTEP_1ARG(Cache_CoinEdges, &bCache_CoinEdges_FoundNewProbs, SM_HO_CACHE_COIN_EDGES)
 #ifdef SM_DEBUG_CODE
       if(bCache_CoinEdges_FoundNewProbs && (m_eDoneHealOp >= SM_HO_CACHE_COIN_EDGES))
@@ -2224,7 +2224,6 @@ SM_HEALSTEP_1ARG(Cache_CoinVertices, &bCache_CoincVertices_FoundNewProbs, SM_HO_
         }
 #endif // SM_DEBUG_CODE
 
-  // TODO: NotYet Implemented
   SM_HEALSTEP_0ARG(Fix_CoinEdges, SM_HO_FIX_COIN_EDGES)
 #ifdef SM_DEBUG_CODE
       if(bDebugMe && (m_eDoneHealOp >= SM_HO_FIX_COIN_EDGES))
@@ -2237,7 +2236,7 @@ SM_HEALSTEP_1ARG(Cache_CoinVertices, &bCache_CoincVertices_FoundNewProbs, SM_HO_
         }
 #endif // SM_DEBUG_CODE
 
-  // Classify containment from the completed individual loop facts.
+  // Classify loop containment after coincident seam edges have been glued.
   SM_HEALSTEP_1ARG(Cache_FaceProps_Stage4, &bCache_FaceProps_Stage4_FoundNewProbs, SM_HO_CACHE_FACEPROPS_4)
 #ifdef SM_DEBUG_CODE
       if(bCache_FaceProps_Stage4_FoundNewProbs && (m_eDoneHealOp >= SM_HO_CACHE_FACEPROPS_4))
@@ -3471,6 +3470,19 @@ SmStatus SmHealData::Cache_DegenFaces
       //           That may be okay because the sliver piece might be fixed by the Fix_CoinEdges() call.
       if(pThisFaceProps->m_pFace->IsDegenerate(bSkipQuickCheck))
         {
+          // Coincidence alone cannot distinguish a sliver from opposite seam
+          // boundaries. Preserve those faces for classification and Fix_CoinEdges.
+          // This query needs no UV trims and does not run Stage 2 or build loops.
+          SmTArray<SmEdge*> sSeamPairs;
+          SmBoolean        bNeedsSeamRepair = FALSE;
+          SER(pThisFaceProps->m_pFace->FindCoincidentSeamEdges (*pThisFaceProps,     // in : reuse surface closure if already cached
+                                                                 sSeamPairs,         // out: repairable pairs; classification records them later
+                                                                &bNeedsSeamRepair)); // out: defer even when pair topology needs further repair
+          if(bNeedsSeamRepair)
+            {
+              pThisFaceProps->m_bBadDegenFace = UNSURE;
+              continue;
+            }
           m_sBadFaceProps_DegenFaces.Add(pThisFaceProps) ; *pbNewProbs = TRUE ; // side effects: marks vertex objprobFlag, counts orig problems
         }
     } // end SM_HO_CACHE_DEGEN_FACES
@@ -3711,27 +3723,26 @@ SmBoolean bDebugMe = FALSE ;
 /*******************************************************************//**
 PURPOSE: HealBrep helper function: Find Coincident Edges
 
-NOTES: 1. Manage FaceProps state -
-          Faces with CoinEdges are placed on list m_sBadEdgeProps_CoinEdges ** TODO **
-          Faces with no CoinEdges are marked
-            m_bAfterFix_CoinEdges == TRUE                         ** DONE **
-       2. Find and remove coincident Edges first because
-          that might help finding degen edges and faces for cheap
-TODO: Not yet implemented!
+NOTES: Copy opposite-side seam findings from Stage 3 into the edge-pair
+       problem list. The early degeneracy pass preserves these faces without
+       committing a repair. Fix_CoinEdges checks the refreshed cache before gluing.
+TODO: General coincidence discovery and partial-overlap repair remain unsupported.
 ***********************************************************************/
-SmStatus SmHealData::Cache_CoinEdges /* TODO */
+SmStatus SmHealData::Cache_CoinEdges
  (SmBrep         * pBrep,         // in : Tgt Brep being healed
-  SmBoolean      * pbNewProbs,    // out: TRUE  = Found new problems while caching data
-                                  //      FALSE = no problems found
+  SmBoolean      * pbNewProbs,    // out: new coincident-edge pairs were recorded
   SmHealerOpType   eThisHealerOp) // NotUsed: in : This function's Step Number within the healer step sequence
 {                 
   SM_REF1(eThisHealerOp) ;// init output
   *pbNewProbs = FALSE ;
+  // Normal Props removal invalidates deleted targets. Fix_CoinEdges checks
+  // surviving pairs against the refreshed Stage 3 findings.
 
-  // no work - no Edges or no new Edges
+  // Surface edits can discover pairs without adding or replacing edges.
   if(   m_sTgtEdgeProps.GetSize() == 0
-     || m_sTgtEdgeProps.GetSize() == m_lOldEdgeCnt)
-    { return SM_SUCCESS ; }
+     || (   m_sTgtEdgeProps.GetSize() == m_lOldEdgeCnt
+         && m_sTgtFaceProps.GetSize() == m_lOldFaceCnt))
+    { return SM_SUCCESS; }
 
 #ifdef SM_DEBUG_CODE
 SmBoolean bDebugMe = FALSE ; 
@@ -3748,23 +3759,47 @@ SmBoolean bDebugMe = FALSE ;
     SM_REF1(pBrep);
 #endif // SM_DEBUG_CODE
 
-  // locals
-  ULONG ii ;
-  SmTArray<SmEdgeProps *> & rEdgeProps = m_sTgtEdgeProps ;
-
-  // for every EdgeProp obj - Get EdgeProperties  - (m_lOldEdgeCnt != 0 when updating TgtLists with new objs)
-  for(ii=m_lOldEdgeCnt;ii<rEdgeProps.GetSize();ii++)
+  // Copy classification findings into the existing coincident-edge problem list.
+  for(ULONG lFace=0; lFace<m_sTgtFaces.GetSize(); ++lFace)
     {
-      // SmEdgeProps * pThisEdgeProps = rEdgeProps[ii] ;
-      // pThisEdgeProps->SetContext( cpContext ) ;  // not needed - set in SmHealData::Cache_EdgeProps()
+      const SmFaceProps &crFaceProps = *m_sTgtFaceProps[lFace];
+      // Loop facts remain usable when seam detection fails, but its candidates do not.
+      if(crFaceProps.m_sCoincidentSeamStatus != SM_SUCCESS) { continue; }
+      const SmTArray<SmEdge*> &crSeamPairs = crFaceProps.m_sCoincidentSeamEdges;
+      for(ULONG lPair=0; lPair+1<crSeamPairs.GetSize(); lPair+=2)
+        {
+          // locals
+          ULONG lFirst, lSecond;
 
-      // TODO  Add detect coinEdge code here
+          // No work - paired edges not in TgtEdges list
+          if(   !m_sTgtEdges.FindElement(crSeamPairs[lPair],lFirst)
+             || !m_sTgtEdges.FindElement(crSeamPairs[lPair+1],lSecond)) { continue; }
 
-      // TODO  Add SmHealData::m_sBadEdgeProps_CoinEdges, *pbNewProbs = TRUE ;  (contains merge surviving Edges)
+          // Get paired EdgeProps
+          SmEdgeProps *pFirstProps  = m_sTgtEdgeProps[lFirst];
+          SmEdgeProps *pSecondProps = m_sTgtEdgeProps[lSecond];
+          SmBoolean    bFound       = FALSE;
 
-    } // end iter every Edge - computing and saving face classification properties
+          // Check if paired edges are already in the problem list
+          for(ULONG lCached=0; lCached+1<m_sBadEdgeProps_CoinEdges.GetSize(); lCached+=2)
+            {
+              if(   (   m_sBadEdgeProps_CoinEdges[lCached]   == pFirstProps
+                     && m_sBadEdgeProps_CoinEdges[lCached+1] == pSecondProps)
+                 || (   m_sBadEdgeProps_CoinEdges[lCached]   == pSecondProps
+                     && m_sBadEdgeProps_CoinEdges[lCached+1] == pFirstProps))
+                { bFound = TRUE; break; }
+            }
 
-  // all done
+          // Add paired edges to the problem list if they are not already in the list
+          if(!bFound)
+            {
+              m_sBadEdgeProps_CoinEdges.Add(pFirstProps);
+              m_sBadEdgeProps_CoinEdges.Add(pSecondProps);
+              ++m_sBadEdgeProps_CoinEdges.m_lOrigCoinPairCnt;
+              *pbNewProbs = TRUE;
+            }
+        }
+    }
   return(SM_SUCCESS) ;
 
 } // end SmHealData::Cache_CoinEdges
@@ -3772,36 +3807,184 @@ SmBoolean bDebugMe = FALSE ;
 /*******************************************************************//**
 PURPOSE: HealBrep helper function: Merge Coincident Edges
 
-NOTES: Find and remove coincident Edges first because
-       that might help finding degen edges and faces for cheap
-TODO: Not yet implemented!
+NOTES: Glue eligible opposite-side seam pairs recorded by Stage 3.
+       Consume current eligibility from the face-property cache, compare curve
+       tangents for relative orientation, and measure the gap before editing.
+       Remove derived trims after gluing, then refresh target properties.
+TODO: General coincident-edge repair and partial overlaps remain unsupported.
 ***********************************************************************/
-SmStatus SmHealData::Fix_CoinEdges /* TODO */
- (SmBrep       * pBrep,           // in : Tgt Brep being healed
-  SmHealerOpType eThisHealerOp)   // NotUsed: in : This function's Step Number within the healer step sequence
-{ 
-  SM_REF1(eThisHealerOp) ;
+SmStatus SmHealData::Fix_CoinEdges
+ (SmBrep         * pBrep,         // in : Tgt Brep being healed
+  SmHealerOpType   eThisHealerOp) // in : Current healer stage for target refresh
+{
 #ifdef SM_DEBUG_CODE
-SmBoolean bDebugMe = FALSE ; 
+  SmBoolean bDebugMe = FALSE;
   if(bDebugMe)
     {
-      SM_DUMP_AND_ASSERT_VALID(pBrep) ;
+      SM_DUMP_AND_ASSERT_VALID(pBrep);
 
-      smgfx_Erase(TRUE) ;
-      smgfx_SetLook(2,3, 0,0,1) ; if(pBrep) pBrep->Draw(TRUE) ; sm_GraphicsLoop() ;
-      smgfx_SetLook(1,2, 0,0,1) ; if(pBrep) pBrep->DrawUV(TRUE) ; sm_GraphicsLoop() ;
-      sm_GraphicsLoop() ;
+      smgfx_Erase(TRUE);
+      smgfx_SetLook(2,3,0,0,1); if(pBrep) { pBrep->Draw(TRUE); } sm_GraphicsLoop();
+      smgfx_SetLook(1,2,0,0,1); if(pBrep) { pBrep->DrawUV(TRUE); } sm_GraphicsLoop();
+      sm_GraphicsLoop();
     }
-#else
-  SM_REF1(pBrep);
 #endif // SM_DEBUG_CODE
 
-  // when there are coincident Edges - not yet implemented, report error
-  if(m_sBadEdgeProps_CoinEdges.GetSize() > 0)
-    { return(SM_ERR) ; }
+  // Copy topology identities, not Props pointers: refresh can replace the
+  // survivor's properties and discover more pairs while this batch is running.
+  SmTArray<SmEdge*> sPairs;
+  for(ULONG lEntry=0; lEntry<m_sBadEdgeProps_CoinEdges.GetSize(); ++lEntry)
+    { sPairs.Add(m_sBadEdgeProps_CoinEdges[lEntry]->m_pEdge); }
 
-  // all done - no problems to fix
-  return(SM_SUCCESS) ;
+  SmTemporaryChangeValue<SmBoolean> sEditing(pBrep->m_bEditingEnabled,TRUE);
+  for(ULONG lPair=0; lPair+1<sPairs.GetSize(); lPair+=2)
+    {
+      // locals
+      SmEdge  *pFirstEdge  = sPairs[lPair];
+      SmEdge  *pSecondEdge = sPairs[lPair+1];
+      ULONG    lFirstIndex,lSecondIndex;
+      SmStatus sStatus;
+
+      // No work - paired edges are the same or not in TgtEdges list
+      if(   pFirstEdge == pSecondEdge
+         || !m_sTgtEdges.FindElement(pFirstEdge,lFirstIndex)
+         || !m_sTgtEdges.FindElement(pSecondEdge,lSecondIndex))
+        { continue; }
+
+      // No work - paired edges are not lamina
+      if(!pFirstEdge->IsLamina() || !pSecondEdge->IsLamina())
+        { continue; }
+
+      // Get the face of the paired edges
+      SmFace *pFace = pFirstEdge->GetPrimaryEdgeuse()->GetFace();
+      if(!pFace) { continue; }
+
+      // Reacquire the face properties: each preceding glue refreshes Stage 3
+      // and Cache_CoinEdges. The snapshot pair must still be eligible, but the
+      // geometric seam query has already been performed by that refresh.
+      SmBoolean bEligible = FALSE;
+      ULONG     lFaceIndex;
+      if(!m_sTgtFaces.FindElement(pFace,lFaceIndex)) { continue; }
+      const SmFaceProps &crFaceProps = *m_sTgtFaceProps[lFaceIndex];
+      // Older cached pairs cannot override a subsequent seam-query failure.
+      if(   !crFaceProps.HasProps(SM_PROPSTAGE_3,pFace)
+         || crFaceProps.m_sCoincidentSeamStatus != SM_SUCCESS) { continue; }
+      const SmTArray<SmEdge*> &crCurrentPairs = crFaceProps.m_sCoincidentSeamEdges;
+      for(ULONG lCurrent=0; lCurrent+1<crCurrentPairs.GetSize(); lCurrent+=2)
+        {
+          if(   (crCurrentPairs[lCurrent] == pFirstEdge && crCurrentPairs[lCurrent+1] == pSecondEdge)
+             || (crCurrentPairs[lCurrent] == pSecondEdge && crCurrentPairs[lCurrent+1] == pFirstEdge))
+            { bEligible = TRUE; break; }
+        }
+
+      // The snapshot can contain deleted edges; measure only after the live
+      // target checks above have succeeded.
+      SmXSectTol3d sTolerance = SmTol::GetXSectTol3d(pFirstEdge,pSecondEdge);
+      if(!bEligible)
+        {
+          // Ineligible for gluing does not mean fixed: partial overlaps and
+          // unmatched endpoint vertices remain problems. Discard a cached finding
+          // only when the coincidence check conclusively rules out overlap.
+          if(!pFirstEdge->GetCurve() || !pSecondEdge->GetCurve()) { continue; }
+          SmBoolean       bAdditionalWork = TRUE;
+          SmBoolean       bHasOverlap     = FALSE;
+          SmSolutionArray sCoincidences;
+          sStatus = pFirstEdge->GetCurve()->GlobalCoincidenceChecker (pFirstEdge->GetInterval(),  // in : first modeled interval
+                                                                      *pSecondEdge->GetCurve(),   // in : second curve
+                                                                      pSecondEdge->GetInterval(), // in : second modeled interval
+                                                                      sTolerance,                 // in : curve separation tolerance
+                                                                      bAdditionalWork,            // out: coincidence check is incomplete
+                                                                      sCoincidences,              // out: coincident segments
+                                                                      FALSE);                     // in : do not snap interval endpoints
+          if(sStatus != SM_SUCCESS)
+            {
+              SE_MSG(sStatus,_T("SmHealData::Fix_CoinEdges - overlap check failed; retaining the unresolved pair"));
+              continue;
+            }
+          for(ULONG lSolution=0; lSolution<sCoincidences.GetSize(); ++lSolution)
+            {
+              if(sCoincidences[lSolution].m_eSolutionType == SM_ST_RANGE_OF_VALUES)
+                { bHasOverlap=TRUE; break; }
+            }
+          if(!bAdditionalWork && !bHasOverlap)
+            {
+              m_sBadEdgeProps_CoinEdges.RemovePair(m_sTgtEdgeProps[lFirstIndex],
+                                                 m_sTgtEdgeProps[lSecondIndex]);
+            }
+          continue;
+        }
+
+      // Compare tangents at corresponding points, independent of edgeuse
+      // directions. Project the first midpoint because equal parameter fractions
+      // need not identify the same point on differently parameterized curves.
+      SmPoint3d  asFirst[2], asSecond[2];
+      SmExtent1d sInterval = pSecondEdge->GetInterval();
+      SmBoolean  bFound = FALSE;
+      double     dSecondParameter, dGap;
+      double     dGuess = sInterval.GetMid();
+      sStatus = pFirstEdge->GetCurve()->Evaluate(pFirstEdge->GetInterval().GetMid(),1,TRUE,asFirst);
+      if(sStatus != SM_SUCCESS)
+        {
+          SE_MSG(sStatus,_T("SmHealData::Fix_CoinEdges - first curve tangent evaluation failed; skipping this pair"));
+          continue;
+        }
+      sStatus = pSecondEdge->GetCurve()->DropPoint (sInterval,        // in : second modeled interval
+                                                    asFirst[0],       // in : midpoint on the first curve
+                                                    NULL,             // in : do not snap endpoints
+                                                    sTolerance,       // in : curve separation tolerance
+                                                    &dGuess,          // in : global nearest-point search
+                                                    bFound,           // out: midpoint projection succeeded
+                                                    dSecondParameter, // out: corresponding parameter on the second curve
+                                                    dGap);            // out: midpoint separation
+      if(sStatus != SM_SUCCESS || !bFound)
+        {
+          SE_MSG(sStatus != SM_SUCCESS ? sStatus : SM_ERR,_T("SmHealData::Fix_CoinEdges - curve midpoint projection failed; skipping this pair"));
+          continue;
+        }
+      sStatus = pSecondEdge->GetCurve()->Evaluate(dSecondParameter,1,TRUE,asSecond);
+      if(sStatus != SM_SUCCESS)
+        {
+          SE_MSG(sStatus,_T("SmHealData::Fix_CoinEdges - second curve tangent evaluation failed; skipping this pair"));
+          continue;
+        }
+      SmBoolean    bReverse             = asFirst[1].Dot(asSecond[1]) < 0.;
+      SmOrientType eRelativeOrientation = bReverse ? SM_OT_OPPOSITE : SM_OT_SAME;
+      sStatus = pFirstEdge->GetCurve()->CurveMaxDistanceBetween (pFirstEdge->GetInterval(),                          // in : first modeled interval
+                                                                 *pSecondEdge->GetCurve(),                           // in : second curve
+                                                                 bReverse ? sInterval.GetMax() : sInterval.GetMin(), // in : corresponding start parameter
+                                                                 bReverse ? sInterval.GetMin() : sInterval.GetMax(), // in : corresponding end parameter
+                                                                 0,                                                  // in : measure precisely without a sample-count limit
+                                                                 &sTolerance.val,                                    // in : curve separation tolerance
+                                                                 dGap);                                              // out: maximum curve separation
+      if(sStatus != SM_SUCCESS)
+        {
+          SE_MSG(sStatus,_T("SmHealData::Fix_CoinEdges - edge separation measurement failed; skipping this pair"));
+          continue;
+        }
+      if(dGap > sTolerance) { continue; }
+
+      SmTrackTopologyChanges sChanges(pBrep,TRUE);
+      sStatus = pBrep->GlueEdgesGeneral (pFirstEdge,           // in : surviving edge
+                                         eRelativeOrientation, // in : relative curve orientation
+                                         dGap,                 // in : measured edge separation
+                                         TRUE,                 // in : maintain region nesting
+                                         pSecondEdge);         // in : edge to glue into the survivor
+      // The unglued boundary may have cached both occurrences on one UV side.
+      // Rebuild derived trims against the glued topology before classification.
+      if(sStatus == SM_SUCCESS) { sStatus = pFace->RemoveUVTrimCurves(); }
+      sChanges.StopTracking();
+      SmStatus sRefresh = UpdateTargetLists(sChanges,eThisHealerOp);
+      // A failed repair may have edited topology. Always refresh before trying
+      // the next snapshot pair; neither old Props nor topology handles may be
+      // dereferenced here. Refreshed findings retain any remaining seam repair.
+      SE_MSG(sStatus,_T("SmHealData::Fix_CoinEdges - seam repair failed; continuing only after target refresh"));
+      // Best effort is safe for a local repair failure after successful refresh.
+      // A refresh failure can leave replacement targets short of required cache
+      // stages. Stop this healing pass: skipping just this face would not isolate
+      // every affected edge, vertex, or recursively changed neighbor.
+      SER_MSG(sRefresh,_T("SmHealData::Fix_CoinEdges - target refresh failed; stopping before dependent repairs use incomplete properties"));
+    }
+  return SM_SUCCESS;
 
 } // end SmHealData::Fix_CoinEdges
 
@@ -4875,10 +5058,11 @@ SmBoolean bDebugMe = FALSE ;
 } // end SmHealData::Fix_BadSheets
 
 /*******************************************************************//**
-PURPOSE: Cache individual loop facts without requiring containment.
+PURPOSE: Cache individual loop facts and coincident seam-edge candidates.
 
 NOTES: Every successful face reaches Stage 3 without a containment tree.
-       Cache_FaceProps_Stage4 then computes containment and orientation.
+       Cache_CoinEdges consumes the candidates and Fix_CoinEdges repairs them
+       before Cache_FaceProps_Stage4 attempts containment and orientation.
 ***********************************************************************/
 SmStatus SmHealData::Cache_FaceProps_Stage3
  (SmBrep        *pBrep,          // in : target brep
@@ -4919,7 +5103,7 @@ SmStatus SmHealData::Cache_FaceProps_Stage3
 
 /*******************************************************************//**
 PURPOSE: HealBrep helper function: 
-         Cache loop containment after individual loop property collection
+         Cache loop containment after coincident-edge repair
 
 NOTES: Now that Edges that cross seams have been split at those seams
  its possible to classify the loops of the face.
@@ -5106,7 +5290,7 @@ SmBoolean bDebugMe = FALSE ;
          && pThisFaceProps->m_pFace->IsClosedSurfaceWithVertexLoops(pThisFaceProps))
         { continue; }
 
-      // Compute containment from the completed individual loop facts.
+      // Compute containment after coincident-edge repair.
       if(FALSE == pThisFaceProps->HasProps(SM_PROPSTAGE_4, pThisFaceProps->m_pFace))
         { 
           // Containment SetProps

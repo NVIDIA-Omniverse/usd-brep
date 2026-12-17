@@ -13,7 +13,13 @@ logging = "warn"
 # Sets the Linux glibc/ABI target to 2.35 (Ubuntu 22, _GLIBCXX_USE_CXX11_ABI=1)
 "platform:linux-x86_64".abi = "2.35"
 "platform:linux-aarch64".abi = "2.35"
-"platform:windows-x86_64".abi = "v142"
+"platform:windows-x86_64".abi = "v143"
+# OpenUSD to build against, pinned in deps/target-deps-usd-<usd_ver>.packman.xml: 26.08 or 25.11.
+# Neither includes usdview (NVIDIA's OpenUSD packages are built without it). Select 25.11 with the
+# USD_VER environment variable, as CI does, or with
+# `./repo.sh --set-token usd_ver:25.11 build` (the token must come before the tool).
+usd_ver = "26.08"
+"env:USD_VER".usd_ver = "${env:USD_VER}"
 
 
 [repo.folders]
@@ -50,7 +56,7 @@ fetch.packman_host_files_to_pull = [
 # seperately.
 fetch.packman_target_files_to_pull = [
     "${root}/deps/target-deps-python.packman.xml",
-    "${root}/deps/target-deps.packman.xml",
+    "${root}/deps/target-deps-usd-${usd_ver}.packman.xml",
 ]
 fetch."platform:macos-universal".packman_target_files_to_pull = [
     "${root}/deps/target-deps-python-macos.packman.xml",
@@ -61,7 +67,8 @@ msbuild.sln_file = "usd-brep.sln"
 # Use the host-installed Visual Studio / Windows SDK instead of the packman msvc and
 # winsdk packages. If discovery fails, set msbuild.vs_path / msbuild.winsdk_path here.
 msbuild.link_host_toolchain = true
-msbuild.vs_version = "vs2019"  # "vs2019" | "vs2022" | "" (vswhere); pinned to match Kit (MSVC 14.2x)
+msbuild.vs_version = "vs2022"
+msbuild.msvc_version = "v143"
 
 # ABI=1 in premake since 107.0:
 premake.linux_x86_64_cxx_abi = true
@@ -75,7 +82,7 @@ premake.linux_x86_64_cxx_abi = true
 
 # Archive produced by `repo package` (written to _build/packages/); `repo test`
 # extracts it to run the packaged test suite against the published layout.
-archive_pattern = "${root}/_build/packages/usd_brep@*${config}.7z"
+archive_pattern = "${root}/_build/packages/usd_brep_usd_${usd_ver}_py_3.12@*${config}.7z"
 
 default_config = "release"
 
@@ -167,6 +174,9 @@ run_isort = true
 
 [repo_package.packages.usd_brep]
 
+# The OpenUSD version is in the name, as in usd-optimize, so the 26.08 and 25.11 builds can be
+# published side by side.
+archive_name = "usd_brep_usd_${usd_ver}_py_3.12"
 build_version = "${file:${config_root}/VERSION}"
 omniverse_flow_version_scheme = true
 append_git_hash = false
@@ -223,7 +233,7 @@ files = [
     ["_build/$${platform}/$${config}/plugin/**", "plugin"],
     ["_build/target-deps/usd/$${config}/lib/python/**", "usdpy"],
     # License texts for the third-party components bundled in the OpenUSD package (MaterialX,
-    # oneTBB, CPython, Alembic, Imath, OpenSubdiv, zlib, ...), which extraLibs/ and usdpy/ ship.
+    # oneTBB, CPython, ...), which extraLibs/ and usdpy/ ship.
     ["_build/target-deps/usd/$${config}/PACKAGE-LICENSES/**", "PACKAGE-LICENSES/OpenUSD"],
     # License texts for the libraries built into the CPython runtime library in extraLibs/
     # (zlib, bzip2 and liblzma on Linux).
@@ -287,6 +297,13 @@ files = [
 ]
 
 files_exclude = [
+    # OpenUSD's .exr image reader, with OpenEXR compiled in, and its Alembic (.abc) file format
+    # and Python module, which need Alembic and Imath: nothing here reads EXR images or Alembic files.
+    ["**/hioOpenEXR*"],
+    ["**/usdAbc*"],
+    ["**/pxr/UsdAbc/**"],
+    ["**/PACKAGE-LICENSES/OpenUSD/alembic-LICENSE*"],
+    ["**/PACKAGE-LICENSES/OpenUSD/imath-LICENSE*"],
     ["**/*.pdb"],
     ["**/*.exp"],
     ["**/*.ilk"],

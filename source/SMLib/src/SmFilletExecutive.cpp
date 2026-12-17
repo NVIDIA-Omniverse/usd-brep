@@ -66,6 +66,10 @@ SmFilletErrorInfo& SmFilletErrorInfo::operator=
   // get away without this operator (at least for now),
   // but it's safest to do it explicitly.
 
+  // A report copied onto itself must not sprintf a buffer into itself.
+  if ( this == &src )
+    return *this;
+
   m_eErrorCode    = src.m_eErrorCode;
   m_eFilletStatus = src.m_eFilletStatus;
   m_eCornerType   = src.m_eCornerType;
@@ -79,6 +83,9 @@ SmFilletErrorInfo& SmFilletErrorInfo::operator=
 
   m_pFilletSurfaces = src.m_pFilletSurfaces;
   m_pFilletEdges    = src.m_pFilletEdges;
+
+  smos_sprintf( m_cComment,    _T("%s"), src.m_cComment );
+  smos_sprintf( m_cEntityName, _T("%s"), src.m_cEntityName );
 
   return *this;
 
@@ -1874,6 +1881,7 @@ NOTES:
 SmStatus SmFilletExecutive::CreateFilletCorners
  (SmFilletErrorInfo * pOptFilletErrorInfo)
 {
+  SmStatus sResult = SM_SUCCESS;
   // for every vertex listed in m_vFilletedVertices array
   ULONG ii, lNumFVs = m_vFilletedVertices.GetSize();
   for (ii=0; ii<lNumFVs; ii++)
@@ -1894,6 +1902,12 @@ SmStatus SmFilletExecutive::CreateFilletCorners
       if (!pCorner)
         {
           SM_DBG_WARN(_T("Error or Unimplemented corner case"));
+          // the map value is still the edgeuse array: don't let it be read as a corner
+          m_vVertexCornerMap.Remove(pVert);
+          delete pSolverEUs;
+          GetFilletErrorInfo()->NoteError(SM_FILERR_VERTEX_PROBLEM,
+                                         _T("No fillet corner supports the selected edges."));
+          sResult = SM_ERR_INVALID_INPUT;
 #ifdef SM_DEBUG_CODE
 SmBoolean bDebugMe = FALSE;
           if (bDebugMe) {
@@ -1916,7 +1930,7 @@ SmBoolean bDebugMe = FALSE;
       *pOptFilletErrorInfo = *( GetFilletErrorInfo() );
     }
 
-  return SM_SUCCESS;
+  return sResult;
 
 } // end SmFilletExecutive::CreateFilletCorners
 

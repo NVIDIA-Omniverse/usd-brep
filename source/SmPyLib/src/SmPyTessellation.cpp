@@ -9,6 +9,32 @@
 #include <SmApiBrep.h>
 #include <SmEdge.h>
 
+namespace {
+
+using PolyBrepOwner = std::unique_ptr<SmPolyBrep>;
+
+// Polygon Booleans may delete an input mesh while Python still holds it. This attribute
+// is deleted with the mesh and then releases the handle's ownership, so the handle does
+// not delete the mesh again. SM_AB_TEMP keeps it off copies of the mesh, which the
+// handle does not own, and out of saved files.
+class PolyBrepLifetime final : public SmAttribute
+{
+public:
+    explicit PolyBrepLifetime(PolyBrepOwner* owner)
+        : SmAttribute(SM_UNDEF_ULONG, SM_AB_TEMP), owner_(owner) {}
+
+    ~PolyBrepLifetime() override
+    {
+        // The owner outlives this mesh attribute, including during owner cleanup.
+        (void)owner_->release();
+    }
+
+private:
+    PolyBrepOwner* owner_;
+};
+
+} // namespace
+
 static py::dict tessellation_report_to_dict(const SmTessellationReport& report)
 {
     py::dict result;
@@ -62,7 +88,18 @@ py::object smpy_tessellate(SmBrep* brep, double chord_height_tol, double curve_a
     params.dMaxAspectRatio     = max_aspect_ratio;
     const SmStatus status = SmApiTessellate(brep, r, params, allow_partial, nullptr, &report);
     check_tessellation_status(status, report);
-    py::object mesh = py::cast(r, py::return_value_policy::reference);
+    py::object mesh = py::none();
+    if (r)
+    {
+        auto owner = std::make_unique<PolyBrepOwner>(PolyBrepOwner(r));
+        r->AddSlewAttribute(new (*r->GetContext()) PolyBrepLifetime(owner.get()));
+        mesh = py::cast(r, py::return_value_policy::reference);
+        py::capsule guard(owner.get(), [](void* pointer) {
+            delete static_cast<PolyBrepOwner*>(pointer);
+        });
+        owner.release();
+        py::detail::keep_alive_impl(mesh, guard);
+    }
     if (return_report) return py::make_tuple(mesh, tessellation_report_to_dict(report));
     if (return_failures)
         return py::make_tuple(mesh, tessellation_failures_to_list(report.failures));
@@ -213,6 +250,9 @@ void bind_tessellation(py::module_& m)
         "        when strict mode rejects partial output.\n"
         "\n"
         "Notes:\n"
+        "    The mesh is released after its last Python handle or borrowed\n"
+        "    face, edge, or vertex view is released.\n"
+        "\n"
         "    Triangle count grows roughly quadratically as\n"
         "    ``chord_height_tolerance`` is tightened. Pair this with\n"
         "    ``poly_brep_volume_via_api`` for mass-property checks on the\n"

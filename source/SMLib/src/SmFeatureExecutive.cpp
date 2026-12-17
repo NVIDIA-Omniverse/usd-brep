@@ -17,7 +17,157 @@
 #include <SmMerge.h>
 #include <SmGraphicsOutput.h>
 #include <SmBSplineSurface.h>
+#include <SmLine.h>
+#include <SmBSplineCurve.h>
+#include <SmVertex.h>
 
+// TRUE when crPoint drops onto crCurve within crInterval.
+static SmBoolean sm_DropOnInterval
+(
+    const SmCurve    * pCurve,      // in : curve to drop the point onto
+    const SmExtent1d & crInterval,  // in : interval that must contain the drop
+    const SmPoint3d  & crPoint,     // in : point being dropped
+    double             dTol,        // in : zone tolerance for the drop
+    double           & rdParam      // out: parameter of the drop on pCurve
+)
+{
+    SmBoolean bOnCurve = FALSE;
+    double dDist = 0.0;
+    if ( pCurve->DropPoint( crInterval, crPoint, NULL, dTol, NULL, bOnCurve, rdParam, dDist, SM_SO_INTERSECT ) != SM_SUCCESS )
+    { return FALSE; }
+    return bOnCurve;
+}
+
+// TRUE when the whole of crInterval lies on one curve of crCurves.
+// The start, middle and end must land on that curve's own interval, and the
+// greatest gap along the span must stay within the zone tolerance saved for it.
+// crZoneTols[kk] belongs to the source edge. A copied curve has no owning edge.
+static SmBoolean sm_IntervalLiesOnCurves
+(
+    const SmCurve               * pCurve,       // in : curve whose span is tested
+    const SmExtent1d            & crInterval,   // in : span of pCurve
+    const SmTArray<SmCurve*>    & crCurves,     // in : candidate curves from the feature loop
+    const SmTArray<SmExtent1d>  & crIntervals,  // in : interval of each curve in crCurves
+    const SmTArray<SmZoneTol3d> & crZoneTols    // in : zone tolerance of the edge that owned that curve
+)
+{
+    SmPoint3d sStart;
+    SmPoint3d sMid;
+    SmPoint3d sEnd;
+
+    // Start, middle and end of the span; each is dropped onto the candidate curves below.
+    if ( pCurve->EvaluatePoint( crInterval.GetMin(), sStart ) != SM_SUCCESS
+        || pCurve->EvaluatePoint( crInterval.GetMid(), sMid ) != SM_SUCCESS
+        || pCurve->EvaluatePoint( crInterval.GetMax(), sEnd ) != SM_SUCCESS )
+    { return FALSE; }
+
+    const ULONG lCount = crCurves.GetSize();
+    for ( ULONG kk = 0; kk < lCount && kk < crIntervals.GetSize() && kk < crZoneTols.GetSize(); kk++ )
+    {
+        const SmCurve * pLoopCurve = crCurves[kk];
+        const double dTol = (double)crZoneTols[kk];
+        double dStart = 0.0;
+        double dEnd = 0.0;
+        double dMid = 0.0;
+
+        // Skip this candidate curve when the start, middle or end misses its interval.
+        if ( sm_DropOnInterval( pLoopCurve, crIntervals[kk], sStart, dTol, dStart ) == FALSE
+            || sm_DropOnInterval( pLoopCurve, crIntervals[kk], sMid, dTol, dMid ) == FALSE
+            || sm_DropOnInterval( pLoopCurve, crIntervals[kk], sEnd, dTol, dEnd ) == FALSE )
+        { continue; }
+
+        // Sample pCurve over its full span [min, max] and measure distance to pLoopCurve over crIntervals[kk].
+        // Using crInterval's own endpoints avoids the degenerate [dStart, dStart] interval on closed curves.
+        double dMax = 0.0;
+        double dLimit = dTol;
+        if ( pLoopCurve->CurveMaxDistanceBetween(
+                crIntervals[kk], *pCurve, crInterval.GetMin(), crInterval.GetMax(), 8, &dLimit, dMax, NULL, NULL, NULL ) != SM_SUCCESS )
+        { continue; }
+
+        // The span lies on this candidate when the greatest gap stays within its zone tolerance.
+        if ( dMax <= dTol )
+        { return TRUE; }
+    }
+    return FALSE;
+}
+
+// Gather curve, interval, and zone tolerance for each edge of crLoopEdges once per patch.
+static void sm_GatherLoopCurveData
+(
+    const SmTArray<SmEdge*> & crLoopEdges,  // in : edges of the feature loop
+    SmTArray<SmCurve*>      & rCurves,      // out: curve of each loop edge
+    SmTArray<SmExtent1d>    & rIntervals,   // out: interval of each loop edge
+    SmTArray<SmZoneTol3d>   & rZoneTols     // out: zone tolerance of each loop edge
+)
+{
+    for ( ULONG kk = 0; kk < crLoopEdges.GetSize(); kk++ )
+    {
+        const SmEdge * pLoopEdge = crLoopEdges[kk];
+        rCurves.Add( pLoopEdge->GetCurve() );
+        rIntervals.Add( pLoopEdge->GetInterval() );
+        rZoneTols.Add( SmTol::GetZoneTol3d( pLoopEdge ) );
+    }
+}
+
+// Own the curves. The source edges may be deleted by the following stitch.
+static void sm_CopyEdgeCurves
+(
+    const SmTArray<SmEdge*> & crEdges,     // in : edges whose curves are copied
+    const SmContext         & crContext,   // in : context that owns the copies
+    SmTArray<SmCurve*>      & rCurves,     // out: copied curves
+    SmTArray<SmExtent1d>    & rIntervals,  // out: interval of each source edge
+    SmTArray<SmZoneTol3d>   & rZoneTols    // out: zone tolerance of each source edge
+)
+{
+    for ( ULONG ii = 0; ii < crEdges.GetSize(); ii++ )
+    {
+        const SmEdge * pEdge = crEdges[ii];
+        const SmCurve * pCurve = pEdge->GetCurve();
+        SmCurve * pCopy = NULL;
+        if ( pCurve->Copy( crContext, pCopy ) != SM_SUCCESS || pCopy == NULL )
+        { continue; }
+        rCurves.Add( pCopy );
+        rIntervals.Add( pEdge->GetInterval() );
+        rZoneTols.Add( SmTol::GetZoneTol3d( pEdge ) );
+    }
+}
+
+// A run-out cap is a triangle with two straight edges and one curved edge.
+// The curved edge must lie on a curve of the feature loop.
+static SmBoolean sm_IsRunoutCap
+(
+    const SmFace                * pFace,            // in : face being tested
+    const SmTArray<SmCurve*>    & crLoopCurves,     // in : curves of the feature loop
+    const SmTArray<SmExtent1d>  & crLoopIntervals,  // in : intervals of the feature loop
+    const SmTArray<SmZoneTol3d> & crLoopZoneTols,   // in : zone tolerances of the feature loop
+    const SmZoneTol3d             dTol              // in : tolerance for the straight-edge test
+)
+{
+    if ( pFace == NULL )
+    { return FALSE; }
+    SmTArray<SmEdge*> sEdges;
+    pFace->GetEdges( sEdges );
+
+    // A run-out cap is a triangle, so the face must have exactly three edges.
+    if ( sEdges.GetSize() != 3 )
+    { return FALSE; }
+
+    // Two straight edges, and the remaining edge on the feature loop, make a run-out cap.
+    int nLine = 0;
+    int nLoop = 0;
+    for ( ULONG ei = 0; ei < sEdges.GetSize(); ei++ )
+    {
+        const SmEdge * pEdge = sEdges[ei];
+        if ( pEdge->GetCurve()->IsLinear( (double)dTol ) )
+        {
+            nLine++;
+            continue;
+        }
+        if ( sm_IntervalLiesOnCurves( pEdge->GetCurve(), pEdge->GetInterval(), crLoopCurves, crLoopIntervals, crLoopZoneTols ) )
+        { nLoop++; }
+    }
+    return ( nLine == 2 && nLoop >= 1 ) ? TRUE : FALSE;
+}
 
 /*******************************************************************//**
 PURPOSE: Remove excess faces from patches being built
@@ -42,6 +192,10 @@ SmStatus sm_TrimPatches
     SmZoneTol3d dTol = SmTol::GetZoneTol3d( &rPatchBrep );
     rPatchBrep.GetFaces( sPatchFaces );
     SmTemporaryChangeValue<SmBoolean> sSaveBrep( rPatchBrep.m_bEditingEnabled, TRUE );
+    SmTArray<SmCurve*> sLoopCurves;
+    SmTArray<SmExtent1d> sLoopIntervals;
+    SmTArray<SmZoneTol3d> sLoopZoneTols;
+    sm_GatherLoopCurveData( crLoopEdges, sLoopCurves, sLoopIntervals, sLoopZoneTols );
 
     for ( ii = 0; ii < sPatchFaces.GetSize(); ii++ )
     {
@@ -141,6 +295,9 @@ SmStatus sm_TrimPatches
             }
         }
 
+        // A runout cap belongs on the patch; overlap with the source must not delete it.
+        if ( bDeleteFace && sm_IsRunoutCap( pPFace, sLoopCurves, sLoopIntervals, sLoopZoneTols, dTol ) )
+        { bDeleteFace = FALSE; }
         if ( bDeleteFace )
         { sFacesToDelete.Add( pPFace ); }
     } // end edge->curve check for each patch face
@@ -1111,6 +1268,179 @@ SmStatus SmFeature::BuildPatch
 } // end SmFeature::BuildPatch
 
 
+// A run-out cap is a triangle on the same plane as the face the fillet ran
+// through. The shared arc is the fillet boundary. Removing it joins the cap
+// to that face, so the corner is bounded by the two sharp edges.
+// A planar run-out has two straight sides. The arc must lie on a feature-loop
+// curve. A triangular face elsewhere stays.
+static void sm_MergeRunoutCaps
+(
+    SmBrep                      * pBrep,            // i/o: stitched body whose run-out caps are joined
+    const SmTArray<SmCurve*>    & crLoopCurves,     // in : feature-loop curves
+    const SmTArray<SmExtent1d>  & crLoopIntervals,  // in : interval of each feature-loop curve
+    const SmTArray<SmZoneTol3d> & crZoneTols        // in : zone tolerance of each feature-loop edge
+)
+{
+    if ( pBrep == NULL )
+    { return; }
+
+    const SmZoneTol3d dTol = pBrep->GetTolerance();
+    SmTArray<SmFace*> sFaces;
+    pBrep->GetFaces( sFaces );
+    SmTArray<SmEdge*> sArcs;
+    for ( ULONG fi = 0; fi < sFaces.GetSize(); fi++ )
+    {
+        const SmFace * pFace = sFaces[fi];
+        if ( pFace == NULL )
+        { continue; }
+
+        // A run-out cap is a triangle, so the face must have exactly three edges.
+        SmTArray<SmEdge*> sEdges;
+        pFace->GetEdges( sEdges );
+        if ( sEdges.GetSize() != 3 )
+        { continue; }
+
+        // Keep the feature-loop arc of a triangle that has two straight sides.
+        SmEdge * pArc = NULL;
+        int nLine = 0;
+        for ( ULONG ei = 0; ei < sEdges.GetSize(); ei++ )
+        {
+            SmEdge * const pEdge = sEdges[ei];
+            if ( pEdge->GetCurve()->IsLinear( (double)dTol ) )
+            { nLine++; }
+            else if ( sm_IntervalLiesOnCurves( pEdge->GetCurve(), pEdge->GetInterval(), crLoopCurves, crLoopIntervals, crZoneTols ) )
+            { pArc = pEdge; }
+        }
+        if ( pArc != NULL && nLine == 2 )
+        { sArcs.Add( pArc ); }
+    }
+    const SmTemporaryChangeValue<SmBoolean> sSave( pBrep->m_bEditingEnabled, TRUE );
+    for ( ULONG ai = 0; ai < sArcs.GetSize(); ai++ )
+    {
+        SmEdge * const pEdge = sArcs[ai];
+
+        // Skip an arc that is not shared: a lamina has one face, and a seam closes one surface.
+        if ( pEdge->IsLamina() || pEdge->IsSeam() )
+        { continue; }
+
+        SmTArray<SmFace*> sEdgeFaces;
+        pEdge->GetFaces( sEdgeFaces );
+
+        // The arc must have exactly two face entries.
+        if ( sEdgeFaces.GetSize() != 2 || sEdgeFaces[0] == NULL || sEdgeFaces[1] == NULL )
+        { continue; }
+
+        // Both entries are the same face, so there is no neighbor to join.
+        if ( sEdgeFaces[0] == sEdgeFaces[1] )
+        { continue; }
+
+        const SmSurface * pS0 = sEdgeFaces[0]->GetSurface();
+        const SmSurface * pS1 = sEdgeFaces[1]->GetSurface();
+        SmPoint3d sP0;
+        SmPoint3d sP1;
+        SmVector3d sN0;
+        SmVector3d sN1;
+        if ( pS0 == NULL || pS1 == NULL )
+        { continue; }
+
+        // Both faces must be planar within the zone tolerance.
+        if ( pS0->IsPlanar( (double)dTol, &sP0, &sN0 ) == FALSE )
+        { continue; }
+        if ( pS1->IsPlanar( (double)dTol, &sP1, &sN1 ) == FALSE )
+        { continue; }
+
+        // A zero-length normal has no direction. The parallel test divides by these lengths.
+        const double dN0 = sN0.Length();
+        const double dN1 = sN1.Length();
+        if ( dN0 < SM_EFF_ZERO || dN1 < SM_EFF_ZERO )
+        { continue; }
+
+        // Require parallel plane normals, in the same direction or opposite.
+        const double dParallelCosEps = 1.0e-8; // no SM_ macro matches; cos threshold, dimensionless
+        if ( smos_Fabs( sN0.Dot( sN1 ) ) / ( dN0 * dN1 ) < 1.0 - dParallelCosEps )
+        { continue; }
+
+        // Require the two planes to lie within the zone tolerance of each other.
+        if ( smos_Fabs( ( sP1 - sP0 ).Dot( sN0 ) ) / dN0 > (double)dTol )
+        { continue; }
+
+        SmTArray<SmEdge*> sCount0;
+        SmTArray<SmEdge*> sCount1;
+        sEdgeFaces[0]->GetEdges( sCount0 );
+        sEdgeFaces[1]->GetEdges( sCount1 );
+
+        // Exactly one face is the triangular cap; the other is the face it joins.
+        const SmBoolean bCapIs0 = ( sCount0.GetSize() == 3 && sCount1.GetSize() != 3 );
+        const SmBoolean bCapIs1 = ( sCount1.GetSize() == 3 && sCount0.GetSize() != 3 );
+        if ( bCapIs0 == FALSE && bCapIs1 == FALSE )
+        { continue; }
+
+        // One surface must cover both coincident faces; skip this arc when neither can.
+        SmFace * const pCap = bCapIs0 ? sEdgeFaces[0] : sEdgeFaces[1];
+        SmFace * const pHost = bCapIs0 ? sEdgeFaces[1] : sEdgeFaces[0];
+        double dMaxDist = 0.0;
+        SmSurface * pCover = NULL;
+        if ( pHost->GetSurface()->CoverOtherCoincidentSurface( pCap->GetSurface(), (double)dTol, dMaxDist, pCover ) != SM_SUCCESS )
+        { continue; }
+        if ( pCover == NULL )
+        { continue; }
+
+        // Update the covering face's UV domain (and tolerance if needed) before DeleteEdge,
+        // since DeleteEdge only calls SetSurface when pCover differs from the surviving face's surface.
+        SmFace * const pCoverFace = pCover->GetFace();
+        if ( pCoverFace != NULL )
+        {
+            pCoverFace->SetUVDomain( pCover->GetNaturalUVDomain() );
+            if ( dMaxDist > pCoverFace->GetTolerance() / 10.0 )
+            {
+                SM_OLDTOL_LINE pCoverFace->SetTolerance( pCoverFace->GetTolerance() + dMaxDist );
+            }
+        }
+
+        // Delete the arc and keep that surface, so the cap joins the neighboring face.
+        SE( pBrep->DeleteEdge( pEdge, pCover ) );
+    }
+}
+
+// Gather the boundary edges of every feature loop on one side (base or feature).
+// The member is passed as a pointer-to-member because SmFeatureLoop's members are
+// private and only SmFeature, a friend, may name them.
+static void sm_CollectLoopEdges
+(
+    const SmTArray<SmFeatureLoop*>    & crFLoops,      // in : feature loops of the feature
+    SmTArray<SmEdge*> SmFeatureLoop::  * pEdgeMember,  // in : m_sBaseEdges or m_sFeatEdges
+    SmTArray<SmEdge*>                 & rEdges         // out: edges of all loops, in order
+)
+{
+    for ( ULONG ii = 0; ii < crFLoops.GetSize(); ii++ )
+    {
+        const SmFeatureLoop * pFLoop = crFLoops[ii];
+        if ( pFLoop == NULL )
+        { continue; }
+        const SmTArray<SmEdge*> & crEdges = pFLoop->*pEdgeMember;
+        for ( ULONG jj = 0; jj < crEdges.GetSize(); jj++ )
+        { rEdges.Add( crEdges[jj] ); }
+    }
+}
+
+// Copy the loop curves before stitching, because the source edges may be deleted by the stitch.
+// Then stitch the brep and merge the run-out caps that the loop curves identify.
+static void sm_StitchAndMergeRunoutCaps
+(
+    SmBrep                  * pBrep,       // i/o: base or feature brep being rebuilt
+    const SmTArray<SmEdge*> & crLoopEdges, // in : edges of the feature loop
+    const SmContext         & crContext    // in : context that owns the copied curves
+)
+{
+    SmTArray<SmCurve*> sLoopCurves;
+    SmObjsDelete<SmCurve*> sCleanCurves( &sLoopCurves );
+    SmTArray<SmExtent1d> sLoopIntervals;
+    SmTArray<SmZoneTol3d> sLoopZoneTols;
+    sm_CopyEdgeCurves( crLoopEdges, crContext, sLoopCurves, sLoopIntervals, sLoopZoneTols );
+    pBrep->StitchAndOrient();
+    sm_MergeRunoutCaps( pBrep, sLoopCurves, sLoopIntervals, sLoopZoneTols );
+}
+
 /*******************************************************************//**
 PURPOSE: 
 
@@ -1141,7 +1471,10 @@ SmStatus SmFeature::ApplyPatches ()
             { SE( pBasePatch->CopyFaces( sFaces, m_pBBrep ) ); }
         }
 
-        m_pBBrep->StitchAndOrient();
+        // Base-loop edges of every feature loop; their curves identify run-out arcs after the stitch.
+        SmTArray<SmEdge*> sLoopEdges;
+        sm_CollectLoopEdges( sFLoops, &SmFeatureLoop::m_sBaseEdges, sLoopEdges );
+        sm_StitchAndMergeRunoutCaps( m_pBBrep, sLoopEdges, m_pFeatureExec->m_crContext );
         m_bCanRestore = FALSE;
         m_bBaseWasApplied = TRUE;
     }
@@ -1163,7 +1496,10 @@ SmStatus SmFeature::ApplyPatches ()
             { SE( pFeatPatch->CopyFaces( sFaces, pFeatBrep ) ); }
         }
 
-        pFeatBrep->StitchAndOrient();
+        // Feature-loop edges of every feature loop; their curves identify run-out arcs after the stitch.
+        SmTArray<SmEdge*> sLoopEdges;
+        sm_CollectLoopEdges( sFLoops, &SmFeatureLoop::m_sFeatEdges, sLoopEdges );
+        sm_StitchAndMergeRunoutCaps( pFeatBrep, sLoopEdges, m_pFeatureExec->m_crContext );
         m_bCanRestore = FALSE;
         m_bFeatWasApplied = TRUE;
     }
@@ -1802,6 +2138,38 @@ SmStatus SmFeatureExecutive::ValidatePatch
 
     AERN_MSG( bGoodPatch, SM_ERR_ASSERT_FAILURE, _T( "Patch has unexpected lamina edges. Could be too small or trimmed incorrectly." ) );
 
+    // Quality test 1b: a non-seam edge used twice in one loop is a strut.
+    // The face is folded onto itself along that edge. ApplyPatches would then
+    // fail AssertValid while DoDefeature still returned success.
+    for ( ii = 0; ii < sPatchFaces.GetSize() && bGoodPatch; ii++ )
+    {
+        SmTArray<SmLoop*> sLoops;
+        sPatchFaces[ii]->GetLoops( sLoops );
+        for ( jj = 0; jj < sLoops.GetSize() && bGoodPatch; jj++ )
+        {
+            const SmLoopuse * pLU = sLoops[jj]->GetLoopuse();
+            if ( pLU == NULL )
+            { continue; }
+            SmTArray<SmEdgeuse*> sEUs;
+            pLU->GetEdgeuses( sEUs );
+            for ( kk = 0; kk < sEUs.GetSize() && bGoodPatch; kk++ )
+            {
+                const SmEdge * pEdge = sEUs[kk]->GetEdge();
+                if ( pEdge->IsSeam() )
+                { continue; }
+                for ( ULONG mm = kk + 1; mm < sEUs.GetSize(); mm++ )
+                {
+                    if ( sEUs[mm]->GetEdge() == pEdge )
+                    {
+                        bGoodPatch = FALSE;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    AERN_MSG( bGoodPatch, SM_ERR_ASSERT_FAILURE, _T( "Patch has a strut: a non-seam edge is used twice in one loop (face folded onto itself)." ) );
+
     // Get bounding boxes of Faces in sFaces
     rTargetBrep.GetFaces( sFaces );
     SmTArray<SmExtent3d> sBBoxes;
@@ -1913,6 +2281,178 @@ SmStatus SmFeatureExecutive::PlanarCapRebuild
     return SM_SUCCESS;
 
 } // end SmFeatureExecutive::PlanarCapRebuild
+
+// A planar face whose fillet arc is met by two straight edges converging
+// behind the arc at a sharp corner is a planar run-out.
+static SmBoolean sm_IsPlanarRunout
+(
+    SmFace    * pFace,    // in : face that owns the fillet arc
+    SmEdge    * pArc,     // in : fillet arc on that face
+    double      dTol      // in : tolerance for the planarity and straight-edge tests
+)
+{
+    if ( pFace == NULL || pFace->GetSurface() == NULL
+        || pFace->GetSurface()->IsPlanar( dTol ) == FALSE )
+    { return FALSE; }
+
+    SmVertex * pVA = pArc->GetStartVertex();
+    SmVertex * pVB = pArc->GetEndVertex();
+    const SmPoint3d sA = pVA->GetPoint();
+    const SmPoint3d sB = pVB->GetPoint();
+    SmEdge * pEA = NULL;
+    SmEdge * pEB = NULL;
+    SmTArray<SmEdge*> sAtA;
+    SmTArray<SmEdge*> sAtB;
+    pVA->GetEdges( sAtA );
+    pVB->GetEdges( sAtB );
+
+    // First straight edge of pFace at the arc's start. The arc itself is skipped.
+    for ( ULONG i = 0; i < sAtA.GetSize() && pEA == NULL; i++ )
+    {
+        SmEdge * pEdge = sAtA[i];
+        if ( pEdge == pArc || pEdge->GetCurve()->IsLinear( dTol ) == FALSE )
+        { continue; }
+        SmTArray<SmFace*> sFaces;
+        pEdge->GetFaces( sFaces );
+        ULONG lIdx = 0;
+        if ( sFaces.FindElement( pFace, lIdx ) )
+        { pEA = pEdge; }
+    }
+
+    // First straight edge of pFace at the arc's end. The arc itself is skipped.
+    for ( ULONG i = 0; i < sAtB.GetSize() && pEB == NULL; i++ )
+    {
+        SmEdge * pEdge = sAtB[i];
+        if ( pEdge == pArc || pEdge->GetCurve()->IsLinear( dTol ) == FALSE )
+        { continue; }
+        SmTArray<SmFace*> sFaces;
+        pEdge->GetFaces( sFaces );
+        ULONG lIdx = 0;
+        if ( sFaces.FindElement( pFace, lIdx ) )
+        { pEB = pEdge; }
+    }
+
+    if ( pEA == NULL || pEB == NULL )
+    { return FALSE; }
+
+    // Direction of each straight edge, from the arc point toward the edge's other vertex.
+    const SmPoint3d sOA = pEA->GetStartVertex()->GetPoint();
+    const SmPoint3d sOB = pEB->GetStartVertex()->GetPoint();
+    SmVector3d sTA( sOA.x - sA.x, sOA.y - sA.y, sOA.z - sA.z );
+    SmVector3d sTB( sOB.x - sB.x, sOB.y - sB.y, sOB.z - sB.z );
+
+    // When the edge starts at the arc, that difference vanishes; point it at the end vertex.
+    if ( sTA.Dot( sTA ) < SM_EFF_ZERO_SQ )
+    {
+        const SmPoint3d sEnd = pEA->GetEndVertex()->GetPoint();
+        sTA = SmVector3d( sEnd.x - sA.x, sEnd.y - sA.y, sEnd.z - sA.z );
+    }
+    if ( sTB.Dot( sTB ) < SM_EFF_ZERO_SQ )
+    {
+        const SmPoint3d sEnd = pEB->GetEndVertex()->GetPoint();
+        sTB = SmVector3d( sEnd.x - sB.x, sEnd.y - sB.y, sEnd.z - sB.z );
+    }
+
+    // Unit directions. A vanished edge has no corner.
+    const double dLA = smos_Sqrt( sTA.Dot( sTA ) );
+    const double dLB = smos_Sqrt( sTB.Dot( sTB ) );
+    if ( dLA < dTol || dLB < dTol )
+    { return FALSE; }
+
+    sTA = SmVector3d( sTA.x / dLA, sTA.y / dLA, sTA.z / dLA );
+    sTB = SmVector3d( sTB.x / dLB, sTB.y / dLB, sTB.z / dLB );
+
+    // Parallel or nearly-parallel edges do not meet at a sharp corner.
+    const double dAB = sTA.Dot( sTB );
+    const double dDen = 1.0 - dAB * dAB;
+    const double dParallelSinSqEps = 1.0e-6; // no SM_ macro matches; sin^2 threshold, dimensionless
+    if ( smos_Fabs( dDen ) < dParallelSinSqEps )
+    { return FALSE; }
+
+    // Where the two lines meet: sA + sTA*dS and sB + sTB*dT.
+    // sTA and sTB point away from the arc, so the corner behind the arc has dS < 0 and dT < 0.
+    const SmVector3d sW( sA.x - sB.x, sA.y - sB.y, sA.z - sB.z );
+    const double dS = ( dAB * sW.Dot( sTB ) - sW.Dot( sTA ) ) / dDen;
+    const double dT = ( sW.Dot( sTB ) - dAB * sW.Dot( sTA ) ) / dDen;
+    if ( dS >= 0.0 || dT >= 0.0 )
+    { return FALSE; }
+
+    const SmPoint3d sC( sA.x + sTA.x * dS, sA.y + sTA.y * dS, sA.z + sTA.z * dS );
+    const SmPoint3d sOnB( sB.x + sTB.x * dT, sB.y + sTB.y * dT, sB.z + sTB.z * dT );
+
+    // The lines must meet within tolerance; that point is the sharp corner.
+    return ( sC.DistanceBetween( sOnB ) <= dTol ) ? TRUE : FALSE;
+}
+
+// After the extended faces are shrunk, a ring that still owns an outer edge
+// off the feature loop cannot be part of the patch. The run-out cap keeps the
+// loop curve, so dropping the ring leaves that cap in place.
+static void sm_DropStrayLaminaFaces
+(
+    SmBrep                  & rPatchBrep,  // i/o: patch after its surfaces have been shrunk
+    const SmTArray<SmEdge*> & crLoopEdges  // in : edges of the feature loop
+)
+{
+    const SmZoneTol3d dTol = rPatchBrep.GetTolerance();
+    SmTArray<SmCurve*> sLoopCurves;
+    SmTArray<SmExtent1d> sLoopIntervals;
+    SmTArray<SmZoneTol3d> sLoopZoneTols;
+    sm_GatherLoopCurveData( crLoopEdges, sLoopCurves, sLoopIntervals, sLoopZoneTols );
+
+    SmTArray<SmFace*> sFaces;
+    rPatchBrep.GetFaces( sFaces );
+
+    SmTArray<SmFace*> sKill;
+    for ( ULONG fi = 0; fi < sFaces.GetSize(); fi++ )
+    {
+        SmFace * const pFace = sFaces[fi];
+        if ( pFace == NULL )
+        { continue; }
+
+        SmTArray<SmEdge*> sEdges;
+        pFace->GetEdges( sEdges );
+
+        // bBad is a lamina off the loop. bExclusiveLoop is a lamina on it.
+        // The scan stops once both are known, because that face is kept.
+        SmBoolean bBad = FALSE;
+        SmBoolean bExclusiveLoop = FALSE;
+        int nSeen = 0;
+        int nLine = 0;
+        int nCurveOnLoop = 0;
+        for ( ULONG ei = 0; ei < sEdges.GetSize() && !( bBad && bExclusiveLoop ); ei++ )
+        {
+            const SmEdge * pEdge = sEdges[ei];
+            const SmBoolean bOnLoop = sm_IntervalLiesOnCurves( pEdge->GetCurve(), pEdge->GetInterval(), sLoopCurves, sLoopIntervals, sLoopZoneTols );
+
+            // These counts recognize a triangular run-out: two lines and a curve on the loop.
+            nSeen++;
+            if ( pEdge->GetCurve()->IsLinear( (double)dTol ) )
+            { nLine++; }
+            else if ( bOnLoop )
+            { nCurveOnLoop++; }
+
+            // A lamina on the loop keeps the face. Any other lamina marks it stray.
+            if ( pEdge->IsLamina() == FALSE )
+            { continue; }
+            if ( bOnLoop )
+            { bExclusiveLoop = TRUE; }
+            else
+            { bBad = TRUE; }
+        }
+
+        // Keep a face that owns the loop, or a fully seen triangle with two lines and a curve on the loop.
+        const SmBoolean bRunout = ( sEdges.GetSize() == 3 && nSeen == 3 && nLine == 2 && nCurveOnLoop >= 1 );
+        if ( bBad && bExclusiveLoop == FALSE && bRunout == FALSE )
+        { sKill.Add( pFace ); }
+    }
+
+    // Remove the stray faces. Editing is enabled only for this removal.
+    if ( sKill.GetSize() > 0 )
+    {
+        const SmTemporaryChangeValue<SmBoolean> sSave( rPatchBrep.m_bEditingEnabled, TRUE );
+        rPatchBrep.RemoveFaces( sKill );
+    }
+}
 
 /*******************************************************************//**
 PURPOSE: Attempt to fill hole in pBrep along LoopEdges from extended surfaces
@@ -2075,11 +2615,30 @@ SmStatus SmFeatureExecutive::ExtSurfaceRebuild
             rSourceBrep.CopyFaces( sLocalFaces, pRemoveBrep, &sNewFaces );
 
             SmMerge sMerge( m_crContext, pFaceBrep, pRemoveBrep );
-            sMerge.ManifoldBoolean( SM_BO_EXCLUSIVE_OR, pFaceBrep );
+
+            // A planar run-out has two straight edges leaving the fillet arc.
+            // Merge keeps that face boundary, including the sharp corner.
+            // Every other face stays an exclusive or of the extension and the source face.
+            SmBoolean bMergeRunout = FALSE;
+            for ( ULONG li = 0; li < crLoopEdges.GetSize() && bMergeRunout == FALSE; li++ )
+            {
+                SmEdge *pLoopEdge = crLoopEdges[li];
+                if ( pLoopEdge == NULL || pLoopEdge->GetCurve() == NULL || pLoopEdge->GetCurve()->IsLinear( (double)dTol ) )
+                { continue; }
+                SmTArray<SmFace*> sEdgeFaces;
+                pLoopEdge->GetFaces( sEdgeFaces );
+                ULONG lFaceIdx = 0;
+                if ( sEdgeFaces.FindElement( pFace, lFaceIdx ) == FALSE )
+                { continue; }
+
+                // TRUE if pFace is a planar run-out whose straight edges meet behind this arc.
+                bMergeRunout = sm_IsPlanarRunout( pFace, pLoopEdge, (double)dTol );
+            }
+            sMerge.ManifoldBoolean( bMergeRunout ? SM_BO_MERGE : SM_BO_EXCLUSIVE_OR, pFaceBrep );
 
         } // End if crLoopEdges are not part of inner loop
 
-        // Arrive here after surface has been extended and made into pNewFace less pFace.
+        // Arrive here after the extended face has been combined with the source face.
         // Next, copy and stitch the new face(s) in pPatchBrep.
         // Note: multiple faces possible when m_dExtDist = 0.
 
@@ -2201,6 +2760,9 @@ SmStatus SmFeatureExecutive::ExtSurfaceRebuild
 
     // Extended surfaces are likely much larger than the faces, so fix this.
     rPatchBrep.ShrinkGeometry();
+
+    // Drop a shrunk ring that still owns a lamina edge off the feature loop.
+    sm_DropStrayLaminaFaces( rPatchBrep, crLoopEdges );
 
 #ifdef SM_DEBUG_CODE
     if ( bDebugMe )

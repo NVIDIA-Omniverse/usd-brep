@@ -896,6 +896,7 @@ SmPolygonSLAOutput::SmPolygonSLAOutput
   m_bGenerateNormals = FALSE; // Don't bother with normals
   
   m_pFout = new std::ofstream;
+  m_bCleanupStream = true; // this constructor owns the stream it opens
   std::ofstream & sFout = *(std::ofstream*)m_pFout;
 
   rbFailure = FALSE;

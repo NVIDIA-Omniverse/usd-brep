@@ -179,7 +179,7 @@ SmBrep * SmPrimitiveCreation::CreateCircle
   SmTArray<SmCurve*> sCurves;
   sCurves.Add(pCircle);
   SmFace *pNewFace = NULL ;
-  pBrep->m_bEditingEnabled = TRUE;
+  SmTemporaryChangeValue<SmBoolean> sEditing(pBrep->m_bEditingEnabled, TRUE);
   if (pBrep->CreatePlanarFaceWith3DCurves(pBrep->GetInfiniteRegion(), // in : region to contain newFace - not checked
                                                                       //      NULL for infinite region.
                                           sCurves,                    // in : array of planar curves to bound newFace - curves used by NewEdges
@@ -192,9 +192,8 @@ SmBrep * SmPrimitiveCreation::CreateCircle
 
   //pNewFace->ShrinkGeometry();
 
-  // all done - clear temporary delete objs, reset Brep bit and return
+  // all done - clear temporary delete objs and return
   sCleanup.Clear();
-  pBrep->m_bEditingEnabled = FALSE;
   return pBrep;
 
 } // end SmPrimitiveCreation::CreateCircle
@@ -218,7 +217,7 @@ SmStatus SmPrimitiveCreation::CreateCircle
     // check input
     SM_ASSERT(dRadius > dToleranceOfBrep);
 
-    pBrep->m_bEditingEnabled = TRUE;
+    SmTemporaryChangeValue<SmBoolean> sTemp(pBrep->m_bEditingEnabled, TRUE);
 
     SmCircle* pCircle = NULL;
     SmExtent1d sDomain( 0.0, 360.0 );
@@ -243,7 +242,6 @@ SmStatus SmPrimitiveCreation::CreateCircle
 
     //pNewFace->ShrinkGeometry();
 
-    pBrep->m_bEditingEnabled = FALSE;
     return SM_SUCCESS;
 
 } // end SmPrimitiveCreation::CreateCircle
@@ -563,7 +561,7 @@ SmStatus SmPrimitiveCreation::CreateCylindricalBox
   SmPoint3d sTopOutsideEndPoint   = sBotOutsideEndPoint   + sLengthVec ; 
 
   // set m_pBrep for changes
-  pBrep->m_bEditingEnabled = TRUE;
+  SmTemporaryChangeValue<SmBoolean> sEditing(pBrep->m_bEditingEnabled, TRUE);
 
   // 1. Make and Add BotFace to Brep 
   
@@ -693,7 +691,6 @@ SmBoolean bDebugMe = FALSE ;
 #endif // SM_DEBUG_CODE
 
   // all done
-  pBrep->m_bEditingEnabled = FALSE;
   return( SM_SUCCESS );
 
 } // end SmPrimitiveCreation::CreateCylindricalBox
@@ -776,8 +773,7 @@ SmStatus SmPrimitiveCreation::CreateCone
 {
 
   SmBrep* pBrep = m_pRegion->GetBrep();
-  // Leave edit mode enabled on exit: callers rely on it to keep editing the cone.
-  pBrep->m_bEditingEnabled = TRUE;
+  SmTemporaryChangeValue<SmBoolean> sEditing(pBrep->m_bEditingEnabled, TRUE);
 
   const SmContext* cpContext = pBrep->GetContext();
 
@@ -807,7 +803,7 @@ SmStatus SmPrimitiveCreation::CreateCylinder
   }
 
   SmBrep* pBrep = m_pRegion->GetBrep();
-  pBrep->m_bEditingEnabled = TRUE;
+  SmTemporaryChangeValue<SmBoolean> sEditing(pBrep->m_bEditingEnabled, TRUE);
 
   // CreateCanonical makes an infinite cylinder; bound it to v in [0, dHeight]
   SmCylinder* pCylinder = NULL;
@@ -822,7 +818,6 @@ SmStatus SmPrimitiveCreation::CreateCylinder
 
   SER(sm_CreateConicSolid(m_pRegion, pCylinder, dRadius, dRadius));
 
-  pBrep->m_bEditingEnabled = FALSE;
   return( SM_SUCCESS );
 } // end SmPrimitiveCreation::CreateCylinder
 
@@ -876,7 +871,16 @@ SmStatus SmPrimitiveCreation::CreateCone
 
   // Construct partial cone
   SmBrep* pBrep = m_pRegion->GetBrep();
-  pBrep->m_bEditingEnabled = TRUE;
+
+  // The sweep cannot build a face from a profile edge shorter than the Brep
+  // tolerance, so reject one here. A zero radius is an apex and has no edge.
+  double dBrepTol = pBrep->GetTolerance();
+  if ( dHeight < dBrepTol ||
+       ( dBaseRadius > 0.0 && dBaseRadius < dBrepTol ) ||
+       ( dTopRadius > 0.0 && dTopRadius < dBrepTol ) )
+    { SER(SM_ERR_INVALID_INPUT); }
+
+  SmTemporaryChangeValue<SmBoolean> sEditing(pBrep->m_bEditingEnabled, TRUE);
 
   const SmContext* cpContext = pBrep->GetContext();
 
@@ -946,8 +950,6 @@ SmStatus SmPrimitiveCreation::CreateCone
   SER(CreateRotationalSweep(a3DCurves, rOrigin, sAxis, 
       dRotAngle, 1, bFullRot ? FALSE : TRUE));
 
-
-  pBrep->m_bEditingEnabled = FALSE;
   return SM_SUCCESS;
 
 } // end SmPrimitiveCreation::CreateCone
@@ -1036,7 +1038,7 @@ SmStatus SmPrimitiveCreation::CreateSphere
   */
 
   SmBrep* pBrep = m_pRegion->GetBrep();
-  pBrep->m_bEditingEnabled = TRUE;
+  SmTemporaryChangeValue<SmBoolean> sEditing(pBrep->m_bEditingEnabled, TRUE);
 
   //. convert from degrees to radians
   double dStartAngleRad = dStartAngleDeg * SM_PI / 180.0; 
@@ -1086,7 +1088,6 @@ SmStatus SmPrimitiveCreation::CreateSphere
   SER(CreateRotationalSweep(a3DCurves, rOrigin, sAxis, 
       dRotAngle, 1, bFullRot ? FALSE : TRUE));
 
-  pBrep->m_bEditingEnabled = FALSE;
   return SM_SUCCESS;
 } // end SmPrimitiveCreation::CreateSphere
 
@@ -1186,9 +1187,15 @@ SmStatus SmPrimitiveCreation::CreateTorus
   // fails cleanly, which the callers below turn into a graceful error rather than a crash.
 
   SmBrep* pBrep = m_pRegion->GetBrep();
-  pBrep->m_bEditingEnabled = TRUE;
 
-  double dStartAngleRad = dStartAngleDeg * SM_PI / 180.0; 
+  // The sweep cannot build a face from a profile circle smaller than the Brep
+  // tolerance, so reject one here.
+  if ( dMinorRadius < pBrep->GetTolerance() )
+    { SER(SM_ERR_INVALID_INPUT); }
+
+  SmTemporaryChangeValue<SmBoolean> sEditing(pBrep->m_bEditingEnabled, TRUE);
+
+  double dStartAngleRad = dStartAngleDeg * SM_PI / 180.0;
 
   SmVector3d sAxis( rRefFrame.GetZAxis() );
   const SmPoint3d &rOrigin = rRefFrame.GetOriginRef() ;
@@ -1240,7 +1247,6 @@ SmStatus SmPrimitiveCreation::CreateTorus
       dRotAngle, 1, bFullRot ? FALSE : TRUE));
 
 
-  pBrep->m_bEditingEnabled = FALSE;
   return SM_SUCCESS;
 } // end SmPrimitiveCreation::CreateTorus
 
@@ -1266,6 +1272,7 @@ SmStatus SmPrimitiveCreation::CreateLinearSweep(SmTArray<SmCurve*>& cr3DCurves, 
     double dTol = pBrep->GetTolerance();
     SmSurface* pExtSurface = NULL;
 
+    SmTemporaryChangeValue<SmBoolean> sEditing(pBrep->m_bEditingEnabled, TRUE);
     SmTemporaryChangeValue<SmBoolean> sDoingBool(SM_CONST_CAST(SmContext*, pContext)->GetDoingBooleanRef(), TRUE);
     // Memory management:
     // This routine consumes (or deletes) the input curves.
@@ -1594,8 +1601,6 @@ SmStatus SmPrimitiveCreation::CreateLinearSweep(SmTArray<SmCurve*>& cr3DCurves, 
     }
 #endif // SM_DEBUG_CODE
 
-    // all done
-    pBrep->m_bEditingEnabled = FALSE;
     return SM_SUCCESS;
 
 } // end SmPrimitiveCreation::CreateLinearSweep( curves )
@@ -1626,6 +1631,7 @@ SmStatus SmPrimitiveCreation::CreateLinearSweepSimple
   SmExtent2d        sAnalDomain(0.0, 0.0, 1.0, dSweepDist) ;
   SmSurface*        pExtSurface = NULL;
 
+  SmTemporaryChangeValue<SmBoolean> sEditing(pBrep->m_bEditingEnabled, TRUE);
   SmTemporaryChangeValue< SmBoolean > sDoingBool( SM_CONST_CAST(SmContext*, pContext)->GetDoingBooleanRef(), TRUE );
   // Memory management:
   // This routine consumes (or deletes) the input curves.
@@ -1884,8 +1890,6 @@ SmBoolean bDebugMe = FALSE ;
     }
 #endif // SM_DEBUG_CODE
   
-  // all done 
-  pBrep->m_bEditingEnabled = FALSE;
   return SM_SUCCESS;
 
 } // end SmPrimitiveCreation::CreateLinearSweepSimple( curves )
@@ -1932,7 +1936,7 @@ SmStatus SmPrimitiveCreation::CreateLinearSweep
   double            dTol     = pBrep->GetTolerance();
 
   // prepare Brep for editing
-  pBrep->m_bEditingEnabled = TRUE;
+  SmTemporaryChangeValue< SmBoolean > sEditing(pBrep->m_bEditingEnabled, TRUE);
   SmTemporaryChangeValue< SmBoolean > sDoingBool( SM_CONST_CAST(SmContext*, pContext)->GetDoingBooleanRef(), TRUE );
 
 #ifdef SM_DEBUG_CODE
@@ -2123,7 +2127,6 @@ SmBoolean bDebugMe = FALSE ;
   
   CopyEntityMaps( &sSweep );
   
-  pBrep->m_bEditingEnabled = FALSE;
   return SM_SUCCESS;
 
 } // end SmPrimitiveCreation::CreateLinearSweep( curves )
@@ -2231,7 +2234,7 @@ SmStatus SmPrimitiveCreation::CreateLinearSweep
   double   dTol  = pBrep->GetTolerance();
   
   // set Brep for editing  
-  pBrep->m_bEditingEnabled = TRUE;
+  SmTemporaryChangeValue< SmBoolean > sEditing(pBrep->m_bEditingEnabled, TRUE);
 
 #ifdef SM_DEBUG_CODE
 SmBoolean bDebugMe = FALSE ;
@@ -2321,8 +2324,6 @@ SmBoolean bDebugMe = FALSE ;
   // save side effects and restore state
   CopyEntityMaps( &sSweep );
 
-  // all done 
-  pBrep->m_bEditingEnabled = FALSE;
   return SM_SUCCESS;
 
 } // end SmPrimitiveCreation::CreateLinearSweep( Faces with nRepetitions given)
@@ -2692,7 +2693,7 @@ SmStatus SmPrimitiveCreation::CreateRotationalSweep
   SmStatus          eStat         = SM_SUCCESS;
 
   // prepare Brep for changes
-  pBrep->m_bEditingEnabled = TRUE;
+  SmTemporaryChangeValue<SmBoolean> sEditing(pBrep->m_bEditingEnabled, TRUE);
 
 #ifdef SM_DEBUG_CODE
 ULONG di ;
@@ -2868,8 +2869,6 @@ if(bDebugMe)
 
   pBrep->StitchAndOrient();
 
-  pBrep->m_bEditingEnabled = FALSE;
-
 #ifdef SM_DEBUG_CODE
   if(bDebugMe) 
     {
@@ -2992,8 +2991,8 @@ SmBoolean bDebugMe = FALSE ;
     { SER(SM_ERR); }
 
   double dTol = pBrep->GetTolerance();
-  pBrep->m_bEditingEnabled = TRUE;
-    
+  SmTemporaryChangeValue<SmBoolean> sEditing(pBrep->m_bEditingEnabled, TRUE);
+
   SmTArray<SmFace*> aFaces;
   SmTArray<SmEdge*> sEdges;
 
@@ -3116,7 +3115,6 @@ SmBoolean bDebugMe = FALSE ;
 
   CopyEntityMaps( &sSweep );
 
-  pBrep->m_bEditingEnabled = FALSE;
   return SM_SUCCESS;
 } // end SmPrimitiveCreation::CreateRotationalSweep
 
@@ -3229,7 +3227,7 @@ SmStatus SmPrimitiveCreation::CreateDraftSweep
   double dOffset = smos_Tangent(dDraftAngleDeg*SM_PI/180.0) * dSweepDist;
 
   SmBrep* pBrep = m_pRegion->GetBrep();
-  pBrep->m_bEditingEnabled = TRUE;
+  SmTemporaryChangeValue<SmBoolean> sEditing(pBrep->m_bEditingEnabled, TRUE);
   double dTol = pBrep->GetTolerance();
   const SmContext * cpContext = pBrep->GetContext();
 
@@ -3336,8 +3334,6 @@ SmStatus SmPrimitiveCreation::CreateDraftSweep
   double dMaxVGap, dMaxEGap;
   ULONG lNumStitched, lNumLamina;
   SER(sStitch.DoStitching(pBrep,NULL,NULL,lNumStitched,lNumLamina,dMaxVGap,dMaxEGap));
-
-  pBrep->m_bEditingEnabled = FALSE;
 
   return SM_SUCCESS;
 
@@ -3590,9 +3586,11 @@ static SmStatus sm_CreateRuledSurfaceFromOffsetCurve
       return SM_ERR;
 
   // test for sliver surface (based on Face->IsDegenerate)
+  //   note: measure each rule curve over its own interval - crCurves[0] and crCurves[1]
+  //         are unrelated segments of the source chain (and crCurves[1] may not exist)
   if ( // both sides of a ruled surface are very small, delete it.
-    (sTheseCurves[0]->ApproximateLength(crCurves[0]->GetNaturalInterval() , 3) < 2.*dBrepTol)
-     && (sTheseCurves[1]->ApproximateLength(crCurves[1]->GetNaturalInterval() , 3) < 2.*dBrepTol) )
+    (sTheseCurves[0]->ApproximateLength(sTheseCurves[0]->GetNaturalInterval() , 3) < 2.*dBrepTol)
+     && (sTheseCurves[1]->ApproximateLength(sTheseCurves[1]->GetNaturalInterval() , 3) < 2.*dBrepTol) )
     {
       // skip sliver faces - leaving gaps in the final Brep but avoiding sliver faces
       return SM_ERR;
@@ -3770,7 +3768,7 @@ SmBoolean bDebugMe = FALSE ;
 
   // ready breps for modification
   SmTemporaryChangeValue<SmBoolean> sTemp(pResultBrep->m_bEditingEnabled, TRUE);
-  pBrep->m_bEditingEnabled = TRUE;
+  SmTemporaryChangeValue<SmBoolean> sScratchEditing(pBrep->m_bEditingEnabled, TRUE);
 
   // Local tolerance uses
   SmZoneTol3d dBrepTol = SmTol::GetZoneTol3d( pResultBrep ); // Use Brep's own tol. [bd 090512]
@@ -4986,6 +4984,9 @@ NOTES:
 
    bMoveToProfile will move the result to the profile curves
 
+   SmSweepProfilePlacement::KeepPosition retains the supplied offset from the path
+   start. If perpendicular orientation is requested, rotate about the profile center.
+
    bCapEnds will optionally add faces to each end cap.
 
    The scaled curve is defined as the distance from itself to the 
@@ -5002,7 +5003,8 @@ SmStatus SmPrimitiveCreation::CreateCurveSweep
  SmTArray<SmFace*>  & rStartFaces,      // out: list of new faces for start cap
  SmTArray<SmFace*>  & rSideFaces,       // out: list of new faces added to this brep
  SmTArray<SmFace*>  & rEndFaces,        // out: list of new faces for end cap
- SmBoolean            bTestContinuity )  // in : if true test the continuity of the profile curves
+ SmBoolean            bTestContinuity,   // in : if true test the continuity of the profile curves
+ SmBoolean          * pOptProfilesClosed ) // out: opt, TRUE when every joined profile is closed
 {
   // empty entity maps - m_vMapToSame, m_vMapToHigher, m_vMapFromSame, and m_vMapFromLower
   InitEntityMaps();
@@ -5149,20 +5151,27 @@ SmStatus SmPrimitiveCreation::CreateCurveSweep
 
   // Move Profiles to orgin
   SmVector3d sProfileRefPt( 0, 0, 0 );
-  if(pOptions->bMoveProfileCenterToPath)
+  SmPoint3d sProfileCenter;
+  const SmSweepProfilePlacement ePlacement = pOptions->GetProfilePlacement();
+  const SmBoolean bKeepPosition = ( ePlacement == SmSweepProfilePlacement::KeepPosition );
+  const SmBoolean bCenterOnPath = ( ePlacement == SmSweepProfilePlacement::Center );
+  if ( bCenterOnPath || ( bKeepPosition && pOptions->bOrientProfilePerpendicularToPath ) )
   {
-    // If moving profile to center of path then we need to 
-    // compute the centroid of all of the edges.
+    // Use the same center for placement and for rotation about a retained profile.
     SmExtent3d sBBoxTotal, sBBox;
     for(ii = 0; ii < lNumCurves; ii++)
     {
       SmCurve* pCrv = sNurbs[ii];
-      pCrv->CalculateBoundingBox( pCrv->GetNaturalInterval(), &sBBox );
+      SER( pCrv->CalculateBoundingBox( pCrv->GetNaturalInterval(), &sBBox ) );
       sBBoxTotal.AddPoint3d( sBBox.GetMin() );
       sBBoxTotal.AddPoint3d( sBBox.GetMax() );
     }
-    sProfileRefPt = sBBoxTotal.GetMid();
+    sProfileCenter = sBBoxTotal.GetMid();
   }
+  if ( bKeepPosition )
+    { sProfileRefPt = sPathPtAndDir[0]; }
+  else if ( bCenterOnPath )
+    { sProfileRefPt = sProfileCenter; }
   else
   {
     sNurbs[0]->EvaluatePoint( sNurbs[0]->GetNaturalInterval().GetMin(), sProfileRefPt );
@@ -5326,7 +5335,19 @@ SmStatus SmPrimitiveCreation::CreateCurveSweep
 
     // This is where we transform the profile curves
     SmVector3d rotationAxis = xAxis * sProfileNormal;
-    sProfileTrans.RotateAboutAxis( -angle, rotationAxis );
+    if ( bKeepPosition )
+    {
+      // Orient the section around its own center. Rotating around the path
+      // start would also rotate its offset before the sweep even begins.
+      if ( rotationAxis.Unitize( FALSE ) == SM_SUCCESS )
+      {
+        SmPoint3d sLocalCenter;
+        sPathRot.TransformVector( sProfileCenter - sProfileRefPt, sLocalCenter );
+        sProfileTrans.RotateAboutAxisAtPoint( -angle, sLocalCenter, rotationAxis );
+      }
+    }
+    else
+      { sProfileTrans.RotateAboutAxis( -angle, rotationAxis ); }
 
     // Transform Profile curves according to input options
     for(ii = 0; ii < lNumCurves; ii++)
@@ -5370,6 +5391,7 @@ SmStatus SmPrimitiveCreation::CreateCurveSweep
 
   // Stop the local guard from deleting curves whose ownership moved to a
   // composite. It will still delete any tiny curves omitted by the builder.
+  if(pOptProfilesClosed) { *pOptProfilesClosed = sComposites.GetSize() > 0; }
   for(ii = 0; ii < sComposites.GetSize(); ii++)
   {
     ULONG lDimension = 0;
@@ -5377,6 +5399,7 @@ SmStatus SmPrimitiveCreation::CreateCurveSweep
     SmTArray<SmCurve*> sCompositeCurves;
     SmStatus eCanonicalStat = sComposites[ii]->GetCanonical(
         lDimension, sCompositeCurves, bClosed );
+    if(pOptProfilesClosed && !bClosed) { *pOptProfilesClosed = FALSE; }
     if(eCanonicalStat != SM_SUCCESS)
     {
       // The composites already own some of the pointers. Prefer a leak on this
@@ -5581,21 +5604,62 @@ SmStatus SmPrimitiveCreation::CreateCurveSweep
 } // end SmPrimitiveCreation::CreateCurveSweep
 
 /*******************************************************************//**
+PURPOSE: Replace a path curve by its extension at end iEnd (1 = start,
+         2 = end). On failure the curve is left as it was.
+***********************************************************************/
+static SmStatus ExtendPathEnd
+(
+  const SmContext& crContext,
+  double dDistance,
+  int iEnd,
+  SmCurve*& rpPath
+)
+{
+  SmBSplineCurve* pExtended = NULL;
+  SER( ((SmBSplineCurve*)rpPath)->CreateExtendedCurve( crContext, dDistance, iEnd, SM_CT_G1, pExtended ) );
+  NER( pExtended );
+  delete rpPath;
+  rpPath = pExtended;
+  return SM_SUCCESS;
+}
+
+/*******************************************************************//**
+PURPOSE: Create a corner's cutting curve: the line from crStart to crEnd,
+         extended back past crStart by dDistance.
+***********************************************************************/
+static SmStatus CreateCornerCutter
+(
+  const SmContext& crContext,
+  const SmPoint3d& crStart,
+  const SmPoint3d& crEnd,
+  double dDistance,
+  SmBSplineCurve*& rpCutter
+)
+{
+  SmBSplineCurve* pLine = NULL;
+  SER( SmBSplineCurve::CreateLineSegment( crContext, 3, crStart, crEnd, pLine ) );
+  SmObjDelete sCleanLine( pLine );
+  SER( pLine->CreateExtendedCurve( crContext, dDistance, 1, SM_CT_G1, rpCutter ) );
+  NER( rpCutter );
+  return SM_SUCCESS;
+}
+
+/*******************************************************************//**
 PURPOSE: Copy each segment of the path and extend it by given distance
 
 NOTES: Helper function for CreateSweepAlongPlanarPath
+       The caller owns rsExtendedPathCurves, including on failure.
 ***********************************************************************/
-static void ExtendPathCurves
-( 
-  const SmContext& crContext, 
+static SmStatus ExtendPathCurves
+(
+  const SmContext& crContext,
   SmTArray<SmCurve*>& rPathCurves,
-  SmBoolean bIsPathClosed, 
-  SmBoolean bIsPathPeriodic, 
+  SmBoolean bIsPathClosed,
+  SmBoolean bIsPathPeriodic,
   double dDistance,
-  SmTArray<SmCurve*>& rsExtendedPathCurves 
+  SmTArray<SmCurve*>& rsExtendedPathCurves
 )
 {
-  SmBSplineCurve* pPath = NULL;
   SmBSplineCurve* pPathBefore = NULL;
   SmBSplineCurve* pPathAfter = NULL;
 
@@ -5605,7 +5669,11 @@ static void ExtendPathCurves
 
   for ( ii = 0; ii < rPathCurves.GetSize(); ii++ )
   {
-    pPath = (SmBSplineCurve*)rPathCurves[ii];
+    // Extend a copy, so the caller's path curves are left as they were.
+    SmCurve* pCopy = NULL;
+    SER( rPathCurves[ii]->Copy( crContext, pCopy ) );
+    rsExtendedPathCurves.Add( pCopy );
+    SmCurve*& rpPath = rsExtendedPathCurves[rsExtendedPathCurves.GetSize() - 1];
 
     pPathBefore = NULL;
     pPathAfter  = NULL;
@@ -5617,33 +5685,33 @@ static void ExtendPathCurves
     if( pPathBefore )
     {
       pPathBefore->Evaluate( pPathBefore->GetNaturalInterval().GetMax(), 1, TRUE, sPVBefore );
-      pPath->Evaluate( pPath->GetNaturalInterval().GetMin(), 1, FALSE, sPVAfter );
+      rpPath->Evaluate( rpPath->GetNaturalInterval().GetMin(), 1, FALSE, sPVAfter );
 
       // do not extend if adjacent path curves are parallel
       if(sPVBefore[1].IsParallelTo( sPVAfter[1], 2.0 ) == 0)
-        pPath->CreateExtendedCurve( crContext, dDistance, 1, SM_CT_G1, pPath );
+        SER( ExtendPathEnd( crContext, dDistance, 1, rpPath ) );
     }
     else if ( bIsPathClosed && !bIsPathPeriodic )
     {
-      pPath->CreateExtendedCurve( crContext, dDistance, 1, SM_CT_G1, pPath );
+      SER( ExtendPathEnd( crContext, dDistance, 1, rpPath ) );
     }
 
     if( pPathAfter )
     {
-      pPath->Evaluate( pPath->GetNaturalInterval().GetMax(), 1, TRUE, sPVBefore );
+      rpPath->Evaluate( rpPath->GetNaturalInterval().GetMax(), 1, TRUE, sPVBefore );
       pPathAfter->Evaluate( pPathAfter->GetNaturalInterval().GetMin(), 1, FALSE, sPVAfter );
 
       // do not extend if adjacent path curves are parallel
       if ( sPVBefore[1].IsParallelTo( sPVAfter[1], 2.0 ) == 0 )
-        { pPath->CreateExtendedCurve( crContext, dDistance, 2, SM_CT_G1, pPath ); }
+        { SER( ExtendPathEnd( crContext, dDistance, 2, rpPath ) ); }
     }
     else if( bIsPathClosed && !bIsPathPeriodic )
     {
-      pPath->CreateExtendedCurve( crContext, dDistance, 2, SM_CT_G1, pPath );
+      SER( ExtendPathEnd( crContext, dDistance, 2, rpPath ) );
     }
-
-    rsExtendedPathCurves.Add( (SmCurve*)pPath );
   }
+
+  return SM_SUCCESS;
 
 } // end static ExtendPathCurves
 
@@ -5759,12 +5827,14 @@ static void SweepProfilesAlongPath
   SmBoolean bCapStart, 
   SmBoolean bCapEnd,
   SmBoolean bMoveProfileCenterToPath, 
-  SmBrep*   pBrep 
+  SmBrep*   pBrep,
+  SmBoolean& rbProfilesClosed
 )
 {
   // CreateCurveSweep somehow mangles the path curve
   SmCurve* crvCopy = NULL;
   pPathCrv->Copy( crContext, crvCopy );
+  SmObjDelete sCleanCopy( crvCopy );
   SmBSplineCurve *bsPath = (SmBSplineCurve*)crvCopy;
 
   SmTArray<SmFace*> startFaces;
@@ -5782,17 +5852,17 @@ static void SweepProfilesAlongPath
 
   SmPrimitiveCreation pPC( pBrep->GetInfiniteRegion() );
   pPC.CreateCurveSweep( rProfileCurves, bsPath, pScaleReference, pScaleCurve, dTol,
-                        &sOptions, startFaces, sideFaces, endFaces, FALSE );
+                        &sOptions, startFaces, sideFaces, endFaces, FALSE, &rbProfilesClosed );
 
   if ( bCapStart == FALSE )
   {
-    pBrep->m_bEditingEnabled = TRUE;
+    SmTemporaryChangeValue<SmBoolean> sTempChange( pBrep->m_bEditingEnabled, TRUE );
     pBrep->RemoveFaces( startFaces );  // increments unlocked mark value
   }
 
   if ( bCapEnd == FALSE )
   {
-    pBrep->m_bEditingEnabled = TRUE;
+    SmTemporaryChangeValue<SmBoolean> sTempChange( pBrep->m_bEditingEnabled, TRUE );
     pBrep->RemoveFaces( endFaces );  // increments unlocked mark value
   }
 
@@ -5843,6 +5913,7 @@ SmStatus SmPrimitiveCreation::CreateSweepAlongPlanarPath
   SmBrep            *& pSweepBrep)                 // out:
 {
   SmTArray<SmBrep*> sNewBreps;
+  SmObjsDelete<SmBrep*> sCleanNewBreps( &sNewBreps );  // empty once the merge takes them
   ULONG ii;
 
   // Determine whether path curves form a closed and periodic loop.
@@ -5884,13 +5955,14 @@ SmBoolean bDebugMe=FALSE;
 
   // Extend all the path curves at start and end to make sure sweeps go past corner
   // We cannot go too far for fear of causing second intersection
-  SmTArray <SmCurve*> sExtendedPathCurves;
-  ExtendPathCurves( crContext,
-                    rPathCurves,
-                    bIsPathClosed,
-                    bIsPathPeriodic,
-                    dDistToExtend,
-                    sExtendedPathCurves );
+  SmTArray <SmCurve*> sExtendedPathCurves;  // ours, freed on return
+  SmObjsDelete<SmCurve*> sCleanExtendedPaths( &sExtendedPathCurves );
+  SER( ExtendPathCurves( crContext,
+                         rPathCurves,
+                         bIsPathClosed,
+                         bIsPathPeriodic,
+                         dDistToExtend,
+                         sExtendedPathCurves ) );
 
 #ifdef SM_DEBUG_CODE
   if ( bDebugMe ) {
@@ -5907,14 +5979,12 @@ SmBoolean bDebugMe=FALSE;
 
   // Prepare for loop where we position profile curves, sweep, and trim
   SmTArray<SmCurve*> sNewProfileCurves;
+  SmObjsDelete<SmCurve*> sCleanProfiles( &sNewProfileCurves );
   SmBrep* pBrepBefore = NULL;
   SmBrep* pBrepAfter = NULL;
   SmBrep* pBrepFirst = NULL;
   SmCurve* pPath = NULL;
   SmCurve* pExtendedPath = NULL;
-  SmBSplineCurve* pCutLine = NULL;
-  SmBSplineCurve* pCuttingCrv = NULL;
-  SmBSplineCurve* pTempCuttingCrv = NULL;
 
   SmVector3d sPVBefore[2], sPVAfter[2];
   SmVector3d sPVFirst[2];
@@ -5923,6 +5993,7 @@ SmBoolean bDebugMe=FALSE;
   SmExtent1d sPathRange;
 
   SmBoolean bCapStart, bCapEnd;
+  SmBoolean bProfilesClosed = FALSE;
   double dAngleBetween;
 
   // Determine if adjacent path curves are both linear.
@@ -5940,7 +6011,7 @@ SmBoolean bDebugMe=FALSE;
     sPVAfter[1].Unitize();
 
     // position profile curves at the start of the path segment
-    sNewProfileCurves.RemoveAll();
+    sCleanProfiles.Delete();  // the previous segment's copies
     PositionProfileCurves( crContext, rProfileCurves, dTol, pExtendedPath, sNewProfileCurves );
 
     // sweep the profiles along this path segment creating new brep
@@ -5973,7 +6044,8 @@ SmBoolean bDebugMe=FALSE;
                             bCapStart,
                             bCapEnd,
                             bMoveProfileCenterToPath,
-                            pBrepAfter );
+                            pBrepAfter,
+                            bProfilesClosed );
 
 #ifdef SM_DEBUG_CODE
     if ( bDebugMe ) {
@@ -6015,11 +6087,10 @@ SmBoolean bDebugMe=FALSE;
         // Find approx end point of cutting curve by using average deraivative
         sCuttingPt = sPVAfter[0] + ( sAverageDir * dDistToExtend );
 
-        // Creating a line from the corner where the paths meet to the approx end point
-        SmBSplineCurve::CreateLineSegment( crContext, 3, sPVAfter[0], sCuttingPt, pCutLine );
-
-        // Now extend the line backwards
-        pCutLine->CreateExtendedCurve( crContext, dDistToExtend, 1, SM_CT_G1, pTempCuttingCrv );
+        // A line from the corner where the paths meet to the approx end point, extended backwards
+        SmBSplineCurve* pTempCuttingCrv = NULL;
+        SER( CreateCornerCutter( crContext, sPVAfter[0], sCuttingPt, dDistToExtend, pTempCuttingCrv ) );
+        SmObjDelete sCleanTempCut( pTempCuttingCrv );
 
 #ifdef SM_DEBUG_CODE
         if(bDebugMe)
@@ -6030,7 +6101,8 @@ SmBoolean bDebugMe=FALSE;
 #endif // SM_DEBUG_CODE
 
         // Set pCuttingCurve.
-        pCuttingCrv = NULL;
+        SmBSplineCurve* pCuttingCrv = NULL;
+        SmObjDelete sCleanCutting;  // a cutting curve made from the Brep intersections
 
         // If adjacent paths are not lines then we can temp pCuttingCrv to get real cutting curve.
         // We do this by intersecting the temp cutting curve with every intersection curve.
@@ -6043,6 +6115,7 @@ SmBoolean bDebugMe=FALSE;
         {
           SmTArray <SmCurve*> sIntersectionCrvs;
           pBrepBefore->BrepIntersect( crContext, pBrepAfter, dTol, 2.0, sIntersectionCrvs, NULL );
+          SmObjsDelete<SmCurve*> sCleanIntersections( &sIntersectionCrvs );
 
 #ifdef SM_DEBUG_CODE
           if(bDebugMe)
@@ -6126,10 +6199,18 @@ SmBoolean bDebugMe=FALSE;
               {
                 if ( sBestPt.DistanceBetween( sBestPt2 ) > dTol * 10.0 )
                   {
+                    // Optional: a failed step leaves its output NULL, and then the
+                    // temporary cutter is used below.
                     SmBSplineCurve* pCrv = NULL;
+                    SmBSplineCurve* pCrvExt = NULL;
                     SmBSplineCurve::CreateLineSegment( crContext, 3, sBestPt, sBestPt2, pCrv );
-                    pCrv->CreateExtendedCurve( crContext, dDistToExtend, 0, SM_CT_G1, pCrv );
-                    pCrv->CreateExtendedCurve( crContext, dDistToExtend, 1, SM_CT_G1, pCuttingCrv );
+                    SmObjDelete sCleanCrv( pCrv );
+                    if ( pCrv )
+                      { pCrv->CreateExtendedCurve( crContext, dDistToExtend, 0, SM_CT_G1, pCrvExt ); }
+                    SmObjDelete sCleanCrvExt( pCrvExt );
+                    if ( pCrvExt )
+                      { pCrvExt->CreateExtendedCurve( crContext, dDistToExtend, 1, SM_CT_G1, pCuttingCrv ); }
+                    sCleanCutting.SetObj( pCuttingCrv );
                   }
               }
 
@@ -6214,8 +6295,9 @@ SmBoolean bDebugMe=FALSE;
         // but there are cases where a long cutting curve will intersect the breps in two places.
         // How can I determine the correct distance???
         sCuttingPt = sPVAfter[0] + (sAverageDir * 50);
-        SmBSplineCurve::CreateLineSegment( crContext, 3, sPVAfter[0], sCuttingPt, pCutLine );
-        pCutLine->CreateExtendedCurve( crContext, 50, 1, SM_CT_G1, pCuttingCrv );
+        SmBSplineCurve* pCuttingCrv = NULL;
+        SER( CreateCornerCutter( crContext, sPVAfter[0], sCuttingPt, 50, pCuttingCrv ) );
+        SmObjDelete sCleanCutting( pCuttingCrv );
 
         // determine reference points on either side of the cutting line
         if(pBrepBefore == pBrepAfter)
@@ -6307,9 +6389,16 @@ SmBoolean bDebugMe=FALSE;
     sBoolTree.Add( 0 - 1 ); // Convert to different form of Boolean numbering
   }
 
-  SER( SmMerge::BooleanTrees( sOrderedBreps, sBoolTree ) );
-  if ( sOrderedBreps.GetSize() != 1 )
-    { SER( SM_ERR ); } // Something went wrong
+  SmStatus eJoinStat = SmMerge::BooleanTrees( sOrderedBreps, sBoolTree );
+  if ( eJoinStat == SM_SUCCESS && sOrderedBreps.GetSize() != 1 )
+    { eJoinStat = SM_ERR; } // Something went wrong
+  if ( eJoinStat != SM_SUCCESS )
+    {
+      // The segments are ours: free those BooleanTrees leaves in the array.
+      for( ULONG jj = 0; jj < sOrderedBreps.GetSize(); jj++ )
+        { delete sOrderedBreps[jj]; }
+      SER( eJoinStat );
+    }
 
   pSweepBrep = sOrderedBreps[0];
 
@@ -6333,6 +6422,10 @@ SmBoolean bDebugMe=FALSE;
   const SmBoolean bIsManifoldSolid = pSweepBrep->IsManifoldSolid();
   if( bSolidIntent && bIsManifoldSolid )
     { SER_DELETE( pSweepBrep->SetRegionIsVoidFlagsForNestedSolids(), pSweepBrep ); }
+
+  // Closed profiles must sweep to a solid; a sharp corner next to an arc may not join.
+  if( bSolidIntent && bProfilesClosed && !bIsManifoldSolid )
+    { SER_DELETE( SM_ERR, pSweepBrep ); }
 
   // Defensively reject any remaining manifold boundary whose regions are all
   // void rather than publishing a zero-volume result as a solid success.
@@ -6502,7 +6595,7 @@ static SmStatus sm_CreateSkinPrimitiveInternal
   double           dTol     = pBrep->GetTolerance();
 
   // tell brep it's going to be modified
-  pBrep->m_bEditingEnabled = TRUE;
+  SmTemporaryChangeValue< SmBoolean > sEditing( pBrep->m_bEditingEnabled, TRUE );
   
   // and that we'll be doing a Boolean
   SmTemporaryChangeValue< SmBoolean > sDoingBool( SM_CONST_CAST(SmContext*, pContext)->GetDoingBooleanRef(), TRUE );
@@ -7588,7 +7681,7 @@ SmStatus SmPrimitiveCreation::CreateBlendPrimitive
   //              _T("SmSurface::CreateBlendSurface Failed")) ;
 
   // set brep for editing
-  pBrep->m_bEditingEnabled = TRUE;
+  SmTemporaryChangeValue<SmBoolean> sTempEdit(pBrep->m_bEditingEnabled, TRUE) ;
 
   // set side-effect - use new blend surface to build a face in this->pBrep
   pBrep->CreateFaceFromSurface(pBlendSurface, pBlendSurface->GetNaturalUVDomain(), rpBlendFace);

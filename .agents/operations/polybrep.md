@@ -4,11 +4,11 @@
 # Polygon BRep (`PolyBrep`)
 
 **Source:** `source/SMLib/inc/SmPoly.h` (core), `source/SmPyLib/src/SmPyPolyBrep.cpp` (bindings)
-**Python:** `_omni_solid.PolyBrep`, `PolyFace`, `PolyEdge`, `PolyVertex`; module helpers `poly_boolean`, `poly_boolean_union`, `poly_boolean_difference`, `poly_boolean_intersection`, `poly_boolean_merge`, `poly_brep_is_manifold_via_api`, `poly_brep_volume_via_api`
+**Python:** [`_omni_solid`](../docs/OVERVIEW.md#what-it-is)`.PolyBrep`, `PolyFace`, `PolyEdge`, `PolyVertex`; module helpers `poly_boolean`, `poly_boolean_union`, `poly_boolean_difference`, `poly_boolean_intersection`, `poly_boolean_merge`, `poly_brep_is_manifold_via_api`, `poly_brep_volume_via_api`
 
 ## Overview
 
-A **`PolyBrep`** is SMLib’s polygon mesh representation: triangulated (or polygonal) topology with 3D points. You obtain one by **tessellating** an exact `Brep`, **importing** USD meshes (`usd.import_mesh` / `usd.import_meshes`), or as the **result of polygon booleans**. It is the right type for rendering-oriented data, mesh analysis, and approximate set operations on discrete geometry.
+A **`PolyBrep`** is [SMLib](../docs/OVERVIEW.md#what-it-is)’s polygon mesh representation: triangulated (or polygonal) topology with 3D points. You obtain one by **tessellating** an exact `Brep`, **importing** USD meshes (`usd.import_mesh` / `usd.import_meshes`), or as the **result of polygon booleans**. It is the right type for rendering-oriented data, mesh analysis, and approximate set operations on discrete geometry.
 
 This guide documents the **Python** surface for inspecting and measuring a `PolyBrep`. C API equivalents for mesh booleans and volume checks live in `SmApiPolygons.h`; tessellation entry points are in `SmApiBrep.h` (`SmApiTessellate`). File I/O for meshes is covered in **[usd_import_export](usd_import_export.md)**.
 
@@ -25,7 +25,7 @@ This guide documents the **Python** surface for inspecting and measuring a `Poly
 
 | Workflow | Entry point |
 |---|---|
-| BRep → mesh | `sm.tessellate(brep, ...)` — see **[tessellation](tessellation.md)** |
+| [BRep](../docs/OVERVIEW.md#brep-boundary-representation) → mesh | `sm.tessellate(brep, ...)` — see **[tessellation](tessellation.md)** |
 | Mesh ↔ USD | `sm.usd.import_mesh`, `sm.usd.export_mesh`, … — see **[usd_import_export](usd_import_export.md)** |
 | Mesh ∪ / ∩ / − | `sm.poly_boolean*` — see **[polygon_booleans](polygon_booleans.md)** |
 
@@ -58,6 +58,14 @@ binding-owned contiguous NumPy buffers: coordinates and normals are `float32`,
 while the flat PyVista polygon stream is `int32`. Prefer the NumPy form for
 rendering and bulk processing because it avoids per-value Python objects and a
 subsequent list-to-array copy.
+
+Pass `include_face_ids=True` to include per-polygon `face_ids` (`int32`, shape
+`(m,)`) giving the 0-based index into the source `brep.faces()` (`-1` when a
+polygon has no source BRep face). Pass `include_uvs=True` to include
+face-varying `uvs` (`float64`, shape `(c, 2)` in polygon corner order) giving
+each corner's parameter `(u, v)` on its source surface (`(nan, nan)` when
+unavailable). Both remain valid after the source `Brep` is deleted, but are not
+preserved across `PolyBrep.copy()` or USD mesh export/import.
 
 ### PolyVertex.get_point
 Coordinates of a single vertex as `(x, y, z)`.
@@ -110,7 +118,7 @@ Ray and point-in-mesh style queries. `ray_direction` may be `None` for point-in-
 ## Example
 
 ```python
-import _omni_solid as sm
+import usd_brep as sm
 
 solid = sm.create_box((0, 0, 0), 10, 10, 10)
 mesh = sm.tessellate(solid, chord_height_tolerance=0.0, curve_angle_tolerance_deg=25.0, surface_angle_tolerance_deg=25.0)
