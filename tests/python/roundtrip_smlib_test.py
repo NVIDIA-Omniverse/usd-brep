@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Regression test for the SMLib -> USD BrepArray -> SMLib round-trip.
+"""Regression test for the SMLib -> USD PrelimBrep -> SMLib round-trip.
 
 Exercises a filleted box (26 faces / 48 edges / 24 vertices) by:
 
@@ -17,7 +17,7 @@ Exercises a filleted box (26 faces / 48 edges / 24 vertices) by:
 The script reports *all* differences, classifies each differing line by
 which `.sm` section it belongs to, and separates known-loss differences
 (per-face ``Tol`` column -- the surface-approximation tolerance that
-``BrepArray`` has no attribute to carry) from unexpected ones.
+``PrelimBrep`` has no attribute to carry) from unexpected ones.
 
 Exit code:
 
@@ -26,7 +26,7 @@ Exit code:
   1  -> unexpected differences were found (and printed).
 
 Use as a local pre-commit / CI sanity check on any change to
-``source/BREP_SM_USD`` (USD BrepArray import/export) or to the SMLib
+``source/BREP_SM_USD`` (USD PrelimBrep import/export) or to the SMLib
 kernel that might perturb persisted BRep attributes.
 
 Usage::
@@ -282,10 +282,10 @@ def run_roundtrip(brep_fn, out_dir, label):
     print("[4/5] USD import (heal=False)", flush=True)
     stage = Usd.Stage.Open(usda)
     brep_paths = [p.GetPath().pathString for p in stage.Traverse()
-                  if p.GetTypeName() == "BrepArray"]
+                  if p.GetTypeName() == "PrelimBrep"]
     if len(brep_paths) != 1:
         raise RuntimeError(
-            f"Expected exactly 1 BrepArray prim, got {brep_paths}")
+            f"Expected exactly 1 PrelimBrep prim, got {brep_paths}")
     b_brep = sm.usd.import_brep(usda, brep_paths[0], heal=False)
     bf, be, bv = len(b_brep.faces()), len(b_brep.edges()), len(b_brep.vertices())
     match = (af, ae, av) == (bf, be, bv)

@@ -35,11 +35,11 @@ public:
 
     BrepStatus BuildUsdBrepFromStagedData(UsdBrepData::UsdBrepBuilder& rBuilder) const;
 
-    // Author a uniquely named BrepArray prim under rRootPath from the staged model: builds the UsdBrep arrays and
+    // Author a uniquely named PrelimBrep prim under rRootPath from the staged model: builds the UsdBrep arrays and
     // serializes them to USD. rSource tags the prim's customData["source"] (e.g. "OCCT"). On failure returns a
     // non-success BrepStatus and, when pError is non-null, a human-readable explanation. When pOutPath is non-null it
-    // receives the path of the created BrepArray prim on success.
-    BrepStatus WriteBrepArrayPrim(
+    // receives the path of the created PrelimBrep prim on success.
+    BrepStatus WriteBrepPrim(
         const pxr::UsdStageRefPtr& rStage,
         const pxr::SdfPath& rRootPath,
         const std::string& rSource,

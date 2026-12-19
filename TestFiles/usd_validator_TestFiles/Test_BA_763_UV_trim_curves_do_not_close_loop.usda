@@ -5,7 +5,7 @@
     upAxis = "Z"
 )
 
-def BrepArray "UvTrimCurvesDoNotCloseLoop" (
+def PrelimBrep "UvTrimCurvesDoNotCloseLoop" (
     prepend apiSchemas = [
         "BrepPointAPI:vertexPoint",
         "BrepCurve3dLineAPI:edge3dLine",
@@ -15,9 +15,7 @@ def BrepArray "UvTrimCurvesDoNotCloseLoop" (
 )
 {
     uniform float3[] extent = [(0, 0, 0), (1.1, 1, 0)]
-    uniform double[] brep:intersectTol3d = [0.001]
-    uniform double3[] brep:extent = [(0, 0, 0), (1.1, 1, 0)]
-    uniform uint[] brep:regionCount = [1]
+    uniform double brep:intersectTol3d = 0.001
 
     uniform uint[] region:shellCount = [1]
     uniform token[] region:type = ["solidRegion"]

@@ -90,6 +90,17 @@ class BrepUsdSchemaValidatorPluginTestCase(BrepUsdSchemaValidatorBaseTestCase):
         self.assertTrue(inline)
         self.assertEqual(issues(2), inline)
 
+    def test_brep_prim_from_an_earlier_version_fails(self):
+        # Files written before the rename hold BrepArray prims, which import no longer reads.
+        with tempfile.TemporaryDirectory() as root:
+            old = Path(root) / "old.usda"
+            old.write_text((self.test_files_dir / "CubeBrep.usda").read_text().replace("def PrelimBrep", "def BrepArray"))
+            result = validate.usdschema_validate_file(str(old), brep_only=True, workers=1)
+        self.assertFalse(result.passed)
+        self.assertEqual(result.brep_count, 1)
+        self.assertTrue(any("BrepArray prims are no longer read" in m for m in result.messages), result.messages)
+
+
 
 if __name__ == "__main__":
     unittest.main()

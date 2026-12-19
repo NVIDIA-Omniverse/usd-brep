@@ -3,11 +3,11 @@
 
 /*********************************************************************************************************************
  * FILE NAME --- UsdBrepIterator.h
- * PURPOSE: Range-based iteration over Breps and their topology within a UsdBrepArrayData.
+ * PURPOSE: Range-based iteration over Breps and their topology within a UsdBrepPrimData.
  *
  * CONTAINS:
  *  namespace UsdBrep {
- *      UsdBrepView       - lightweight view of one Brep within a UsdBrepArrayData
+ *      UsdBrepView       - lightweight view of one Brep within a UsdBrepPrimData
  *      UsdBrepIterator    - forward iterator over Breps
  *      UsdBrepRange       - range adapter for range-based for loops
  *  }
@@ -24,8 +24,8 @@
 #ifndef _USD_BREP_ITERATOR_H_
 #define _USD_BREP_ITERATOR_H_
 
-#include "UsdBrepArrayData.h"
 #include "UsdBrepHeaders.h" // pxr warning-suppression guard; keep ahead of <pxr/..> includes
+#include "UsdBrepPrimData.h"
 #include "UsdBrepUtilsConfig.h"
 
 #include <pxr/base/tf/span.h>
@@ -34,19 +34,19 @@
 
 namespace UsdBrep
 {
-using UsdBrepData::UsdBrepArrayData;
-using UsdBrepData::UsdBrepArraySpans;
+using UsdBrepData::UsdBrepPrimData;
+using UsdBrepData::UsdBrepPrimSpans;
 PXR_NAMESPACE_USING_DIRECTIVE
 
 /*********************************************************************************************************************
- * UsdBrepView: a lightweight, non-owning view of one Brep within a UsdBrepArrayData.
+ * UsdBrepView: a lightweight, non-owning view of one Brep within a UsdBrepPrimData.
  *              Provides direct access to per-Brep topology counts and global index offsets.
  ********************************************************************************************************************/
 class USD_BREP_EXPORT UsdBrepView final
 {
 public:
 
-    UsdBrepView(const UsdBrepArrayData& rArrays, uint32_t iBrepIndex);
+    UsdBrepView(const UsdBrepPrimData& rArrays, uint32_t iBrepIndex);
 
     uint32_t BrepIndex() const
     {
@@ -57,9 +57,6 @@ public:
     uint32_t BrepRegionCount() const;
     bool HasBrepXSectTol3d() const;
     double BrepXSectTol3d() const;
-    bool HasBrepExtent() const;
-    GfVec3d BrepExtentMin() const;
-    GfVec3d BrepExtentMax() const;
 
     // Topology counts for this Brep
     uint32_t RegionCount() const
@@ -255,21 +252,21 @@ private:
     void BuildFaceTypeSubIndices() const;
     void BuildEdgeTypeSubIndices() const;
 
-    const UsdBrepArrayData& m_rArrays;
-    UsdBrepArraySpans m_sSpans;
+    const UsdBrepPrimData& m_rArrays;
+    UsdBrepPrimSpans m_sSpans;
 
     mutable std::vector<uint32_t> m_vFaceTypeSubIndices;
     mutable std::vector<uint32_t> m_vEdgeTypeSubIndices;
 };
 
 /*********************************************************************************************************************
- * UsdBrepIterator: forward iterator over Breps in a UsdBrepArrayData
+ * UsdBrepIterator: forward iterator over Breps in a UsdBrepPrimData
  ********************************************************************************************************************/
 class USD_BREP_EXPORT UsdBrepIterator final
 {
 public:
 
-    UsdBrepIterator(const UsdBrepArrayData& rArrays, uint32_t iBrepIndex);
+    UsdBrepIterator(const UsdBrepPrimData& rArrays, uint32_t iBrepIndex);
 
     UsdBrepView operator*() const;
     UsdBrepIterator& operator++();
@@ -278,18 +275,18 @@ public:
 
 private:
 
-    const UsdBrepArrayData& m_rArrays;
+    const UsdBrepPrimData& m_rArrays;
     uint32_t m_iBrepIndex;
 };
 
 /*********************************************************************************************************************
- * UsdBrepRange: range adapter enabling range-based for over all Breps in a UsdBrepArrayData
+ * UsdBrepRange: range adapter enabling range-based for over all Breps in a UsdBrepPrimData
  ********************************************************************************************************************/
 class USD_BREP_EXPORT UsdBrepRange final
 {
 public:
 
-    explicit UsdBrepRange(const UsdBrepArrayData& rArrays);
+    explicit UsdBrepRange(const UsdBrepPrimData& rArrays);
 
     UsdBrepIterator begin() const;
     UsdBrepIterator end() const;
@@ -297,7 +294,7 @@ public:
 
 private:
 
-    const UsdBrepArrayData& m_rArrays;
+    const UsdBrepPrimData& m_rArrays;
 };
 
 } // end namespace UsdBrep

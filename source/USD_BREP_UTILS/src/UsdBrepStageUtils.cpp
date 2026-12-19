@@ -17,10 +17,10 @@ PXR_NAMESPACE_USING_DIRECTIVE
 using namespace UsdBrepData;
 
 /*********************************************************************************************************************
- * FindBrepArrayPrims: traverse the stage and collect prims whose type name is
- * "BrepArray", which is the defining marker of a BrepArray prim.
+ * FindBrepPrims: traverse the stage and collect prims whose type name is
+ * "PrelimBrep", which is the defining marker of a PrelimBrep prim.
  ********************************************************************************************************************/
-std::vector<UsdPrim> FindBrepArrayPrims(const UsdStageRefPtr& rStage)
+std::vector<UsdPrim> FindBrepPrims(const UsdStageRefPtr& rStage)
 {
     std::vector<UsdPrim> results;
 
@@ -31,7 +31,7 @@ std::vector<UsdPrim> FindBrepArrayPrims(const UsdStageRefPtr& rStage)
 
     for (const UsdPrim& prim : rStage->TraverseAll())
     {
-        if (prim.GetTypeName() == TfToken("BrepArray"))
+        if (prim.GetTypeName() == TfToken("PrelimBrep"))
         {
             results.push_back(prim);
         }
@@ -41,9 +41,9 @@ std::vector<UsdPrim> FindBrepArrayPrims(const UsdStageRefPtr& rStage)
 }
 
 /*********************************************************************************************************************
- * LoadBrepArray: read a single BrepArray prim into a UsdBrepArrayData.
+ * LoadBrep: read a single PrelimBrep prim into a UsdBrepPrimData.
  ********************************************************************************************************************/
-bool LoadBrepArray(const UsdPrim& rPrim, UsdBrepArrayData& rArrays)
+bool LoadBrep(const UsdPrim& rPrim, UsdBrepPrimData& rArrays)
 {
     if (!rPrim)
     {
@@ -55,10 +55,10 @@ bool LoadBrepArray(const UsdPrim& rPrim, UsdBrepArrayData& rArrays)
 }
 
 /*********************************************************************************************************************
- * LoadAllBrepArrays: open a USD file and load every BrepArray prim found.
+ * LoadAllBreps: open a USD file and load every PrelimBrep prim found.
  * Returns true if the stage was opened successfully.
  ********************************************************************************************************************/
-bool LoadAllBrepArrays(const std::string& sUsdFilePath, std::vector<std::pair<SdfPath, std::unique_ptr<UsdBrepArrayData>>>& rResults)
+bool LoadAllBreps(const std::string& sUsdFilePath, std::vector<std::pair<SdfPath, std::unique_ptr<UsdBrepPrimData>>>& rResults)
 {
     UsdStageRefPtr stage = UsdStage::Open(sUsdFilePath);
     if (!stage)
@@ -66,11 +66,11 @@ bool LoadAllBrepArrays(const std::string& sUsdFilePath, std::vector<std::pair<Sd
         return false;
     }
 
-    std::vector<UsdPrim> prims = FindBrepArrayPrims(stage);
+    std::vector<UsdPrim> prims = FindBrepPrims(stage);
 
     for (const UsdPrim& prim : prims)
     {
-        auto pArrays = std::make_unique<UsdBrepArrayData>();
+        auto pArrays = std::make_unique<UsdBrepPrimData>();
         if (BrepReadFromUsdStage(prim, *pArrays))
         {
             rResults.emplace_back(prim.GetPath(), std::move(pArrays));
@@ -81,9 +81,9 @@ bool LoadAllBrepArrays(const std::string& sUsdFilePath, std::vector<std::pair<Sd
 }
 
 /*********************************************************************************************************************
- * SaveBrepArray: write a UsdBrepArrayData to an existing BrepArray prim.
+ * SaveBrep: write a UsdBrepPrimData to an existing PrelimBrep prim.
  ********************************************************************************************************************/
-bool SaveBrepArray(const UsdBrepArrayData& rArrays, UsdPrim& rPrim)
+bool SaveBrep(const UsdBrepPrimData& rArrays, UsdPrim& rPrim)
 {
     if (!rPrim)
     {

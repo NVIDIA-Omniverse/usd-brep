@@ -3,13 +3,13 @@
 
 /*********************************************************************************************************************
  * FILE NAME --- UsdBrepWrite.cpp
- * PURPOSE: UsdBrepArrayData to UsdBrepArray translations
+ * PURPOSE: UsdBrepPrimData to UsdBrepPrim translations
  * ******************************************************************************************************************/
 
 #include "UsdBrepWrite.h"
 
-#include "UsdBrepArrayData.h"
 #include "UsdBrepDiagnostics.h"
+#include "UsdBrepPrimData.h"
 #include "UsdBrepTokens.h"
 #include "UsdBrepUtilities.h"
 
@@ -20,7 +20,7 @@
 #include <cassert>
 
 /*********************************************************************************************************************
- PURPOSE: UsdBrepArrayData method implementations
+ PURPOSE: UsdBrepPrimData method implementations
 
  NOTES:
  ********************************************************************************************************************/
@@ -29,22 +29,22 @@ namespace UsdBrepData
 
 // clang-format off
 /*********************************************************************************************************************
- PURPOSE: move UsdBrepArrayData data into the rUsdBrepArray
+ PURPOSE: move UsdBrepPrimData data into the rUsdBrepPrim
 
  NOTES:
- I. USD BrepArray data usage for prim     = a OmniSolidBrepArray object
+ I. USD PrelimBrep data usage for prim     = a OmniSolidPrelimBrep object
                                   primSpec = related PrimSpec on root layer
                                   primPath = path to base prim
-    1. BrepArray meta data
+    1. PrelimBrep meta data
        a) path  = "PrimPath.source"          -> customData(token="source", value=<std::string>)     = origin CAD system string label
        b) path  = "PrimPath.extent"          -> attribute (token="extent", value= VtArray<GfVec3f>) = BBox (union of all Brep BBoxes)
 
-    2. BrepArray Topo and Geom data
-       c) paths = "PrimPath.AttribTokenName" -> all BrepArray schema attributes
+    2. PrelimBrep Topo and Geom data
+       c) paths = "PrimPath.AttribTokenName" -> all PrelimBrep schema attributes
        d) paths = "PrimPath.AttribTokenName" -> all BrepGeometry applied APIs attributes
 
-    3. Materials for perBrepArray, perBrep, and perFace uses
-        e) path = "PrimPath.materal:binding" -> relationship(token:["materialBinding"]) for BrepArray material = default for all Brep materials
+    3. Materials for perBrep and perFace uses
+        e) path = "PrimPath.materal:binding" -> relationship(token:["materialBinding"]) for PrelimBrep material = default for all Brep materials
         f) path = "PrimPath/subset_ii"        -> prim.subGeom, one per BrepMaterial when different Breps use different Materials
         f.1) path = "PrimPath/subset_ii.elementType"     -> attribute   (token:["elementType"], value:[token=["brep"]) 
                                                          -> attribute   (token:["elementType"], value:[token=["face"])
@@ -55,14 +55,40 @@ namespace UsdBrepData
  ********************************************************************************************************************/
 // clang-format on
 bool BrepWriteToUsdStage(
-    const UsdBrepArrayData& rArrays, // in : UsdBrepArrayData being read
-    pxr::UsdPrim& rUsdBrepArray //      out: USDBrep prim
+    const UsdBrepPrimData& rArrays, // in : UsdBrepPrimData being read
+    pxr::UsdPrim& rUsdBrepPrim //      out: USDBrep prim
 )
 {
     // Check if prim is valid
-    if (!rUsdBrepArray)
+    if (!rUsdBrepPrim)
     {
         USDBREP_ERROR("Invalid UsdPrim provided to BrepWriteToUsdStage");
+        return false;
+    }
+
+    // A PrelimBrep prim holds exactly one Brep: write several Breps as several prims.
+    if (rArrays.TotalBrepCount() != 1 || rArrays.m_sBrepXSectTol3dArray.size() != 1)
+    {
+        USDBREP_ERROR(
+            "%s",
+            ("BrepWriteToUsdStage: " + std::to_string(rArrays.TotalBrepCount()) + " Breps for " + rUsdBrepPrim.GetPath().GetString() +
+             "; a PrelimBrep prim must hold exactly one Brep and one brep:intersectTol3d")
+                .c_str()
+        );
+        return false;
+    }
+
+    // The reader takes the region count from region:type, so every region array must have one entry per region.
+    if (rArrays.m_sRegionTypeArray.size() != rArrays.m_sBrepRegionCountArray[0] ||
+        rArrays.m_sRegionShellCountArray.size() != rArrays.m_sBrepRegionCountArray[0])
+    {
+        USDBREP_ERROR(
+            "%s",
+            ("BrepWriteToUsdStage: " + rUsdBrepPrim.GetPath().GetString() + " has " + std::to_string(rArrays.m_sBrepRegionCountArray[0]) +
+             " regions but " + std::to_string(rArrays.m_sRegionTypeArray.size()) + " region:type and " +
+             std::to_string(rArrays.m_sRegionShellCountArray.size()) + " region:shellCount entries")
+                .c_str()
+        );
         return false;
     }
 
@@ -70,17 +96,17 @@ bool BrepWriteToUsdStage(
     assert(IsOmniSolidResourcesPluginRegistered());
 
     // Get the usd stage
-    pxr::UsdStageRefPtr sStage = rUsdBrepArray.GetStage();
+    pxr::UsdStageRefPtr sStage = rUsdBrepPrim.GetStage();
     if (!sStage)
     {
-        USDBREP_ERROR("rUsdBrepArray has no valid stage.");
+        USDBREP_ERROR("rUsdBrepPrim has no valid stage.");
         return false;
     }
 
-    // get the path for the UsdBrepArray
-    pxr::SdfPath sBrepArrayPath = rUsdBrepArray.GetPath();
+    // get the path for the UsdBrepPrim
+    pxr::SdfPath sBrepPath = rUsdBrepPrim.GetPath();
 
-    // Get the UsdBrepArray primSpecHandle
+    // Get the UsdBrepPrim primSpecHandle
     pxr::SdfLayerHandle rootLayer = sStage->GetRootLayer();
     if (!rootLayer)
     {
@@ -89,42 +115,68 @@ bool BrepWriteToUsdStage(
     }
 
     // Check if the path is valid
-    if (sBrepArrayPath.IsEmpty())
+    if (sBrepPath.IsEmpty())
     {
         USDBREP_ERROR("Empty SdfPath provided to BrepWriteToUsdStage");
         return false;
     }
 
-    pxr::SdfPrimSpecHandle sUsdBrepArraySpecHandle = rootLayer->GetPrimAtPath(sBrepArrayPath);
+    pxr::SdfPrimSpecHandle sUsdBrepPrimSpecHandle = rootLayer->GetPrimAtPath(sBrepPath);
 
-    // no work - missing or dormant sUsdBrepArraySpecHandle input
-    if (!sUsdBrepArraySpecHandle || sUsdBrepArraySpecHandle->IsDormant())
+    // no work - missing or dormant sUsdBrepPrimSpecHandle input
+    if (!sUsdBrepPrimSpecHandle || sUsdBrepPrimSpecHandle->IsDormant())
     {
-        USDBREP_ERROR("Invalid input. No or dormant sUsdBrepArraySpecHandle input.");
+        USDBREP_ERROR("Invalid input. No or dormant sUsdBrepPrimSpecHandle input.");
         return false;
+    }
+
+    // Whether extent has an opinion other than the root layer's spec on this prim, such as in a sublayer or a reference:
+    // an empty box must then block it. Found before the change block, while the composed stage is current.
+    const pxr::SdfPath sExtentPath = sBrepPath.AppendProperty(UsdGeomTokens->extent);
+    bool bOtherExtentOpinion = false;
+    for (const pxr::SdfPropertySpecHandle& rSpec : rUsdBrepPrim.GetAttribute(UsdGeomTokens->extent).GetPropertyStack())
+    {
+        if (rSpec && (rSpec->GetLayer() != rootLayer || rSpec->GetPath() != sExtentPath))
+        {
+            bOtherExtentOpinion = true;
+            break;
+        }
     }
 
     // Open the changeblock - for efficiency, accumulate all change notices to send at once when this ChangeBlock exits scope
     SdfChangeBlock sChangeBlock;
 
-    // begin scope: Move UsdBrepArrayData data to UsdBrepArray
+    // begin scope: Move UsdBrepPrimData data to UsdBrepPrim
     {
-        // UsdBrepArray.GetPrim() path - no work the prim spec path is already a part of its definition
+        // UsdBrepPrim.GetPrim() path - no work the prim spec path is already a part of its definition
 
-        // BrepArray source string
-        sUsdBrepArraySpecHandle->SetCustomData(UsdBrepSolidTokens->source, VtValue(rArrays.m_sCADSource));
+        // PrelimBrep source string
+        sUsdBrepPrimSpecHandle->SetCustomData(UsdBrepSolidTokens->source, VtValue(rArrays.m_sCADSource));
 
-        // BBox = stored union of all individual Brep_ii BBoxes - inherited from UsdGeomBoundable
-        pxr::SdfAttributeSpecHandle extentAttr = setAttributeSpec(
-            sUsdBrepArraySpecHandle,
-            UsdGeomTokens->extent,
-            SdfValueTypeNames->Float3Array,
-            VtValue(VtArray<GfVec3f>{ rArrays.m_sBrepArray_BBox.GetMin(), rArrays.m_sBrepArray_BBox.GetMax() })
-        );
-
-        if (!extentAttr)
+        // BBox = stored union of all individual Brep_ii BBoxes - inherited from UsdGeomBoundable; optional. The new
+        // value replaces the old one as a unit: the old root extent goes, with any time samples that would still win at
+        // numeric times, and an empty box (read from a prim without extent) blocks any weaker opinion.
+        if (pxr::SdfAttributeSpecHandle sOldExtent = rootLayer->GetAttributeAtPath(sExtentPath))
         {
-            USDBREP_ERROR("Failed to set extent attribute on UsdBrepArray");
+            sUsdBrepPrimSpecHandle->RemoveProperty(sOldExtent);
+        }
+        if (rArrays.m_sBrep_BBox.IsEmpty())
+        {
+            if (bOtherExtentOpinion &&
+                !setAttributeSpec(sUsdBrepPrimSpecHandle, UsdGeomTokens->extent, SdfValueTypeNames->Float3Array, VtValue(SdfValueBlock())))
+            {
+                USDBREP_ERROR("Failed to block extent attribute on UsdBrepPrim");
+                return false;
+            }
+        }
+        else if (!setAttributeSpec(
+                     sUsdBrepPrimSpecHandle,
+                     UsdGeomTokens->extent,
+                     SdfValueTypeNames->Float3Array,
+                     VtValue(VtArray<GfVec3f>{ rArrays.m_sBrep_BBox.GetMin(), rArrays.m_sBrep_BBox.GetMax() })
+                 ))
+        {
+            USDBREP_ERROR("Failed to set extent attribute on UsdBrepPrim");
             return false;
         }
 
@@ -165,31 +217,31 @@ bool BrepWriteToUsdStage(
         const bool bSharedBrepMaterial = lBrepMaterialPairs == 1 && !rArrays.m_sBrepMaterial_BrepPathArray[0].IsEmpty() &&
                                          coversEveryBrep(rArrays.m_sBrepMaterial_BrepIndexArray[0]);
 
-        // BrepArray binding: the shared material, else the BrepArray material (which also covers
+        // PrelimBrep binding: the shared material, else the PrelimBrep material (which also covers
         // Breps outside every subset); none when empty, as a targetless binding binds to nothing
-        const SdfPath sArrayMaterialPath = bSharedBrepMaterial ? rArrays.m_sBrepMaterial_BrepPathArray[0] : rArrays.m_sBrepArray_MaterialPath;
+        const SdfPath sArrayMaterialPath = bSharedBrepMaterial ? rArrays.m_sBrepMaterial_BrepPathArray[0] : rArrays.m_sBrep_MaterialPath;
         if (!sArrayMaterialPath.IsEmpty())
         {
             // without the applied API, the binding resolves only with legacy bindings allowed
-            if (!AddAppliedSchema(sUsdBrepArraySpecHandle, UsdSchemaRegistry::GetSchemaTypeName(TfType::Find<UsdShadeMaterialBindingAPI>())))
+            if (!AddAppliedSchema(sUsdBrepPrimSpecHandle, UsdSchemaRegistry::GetSchemaTypeName(TfType::Find<UsdShadeMaterialBindingAPI>())))
             {
-                USDBREP_ERROR("Failed to add UsdShadeMaterialBindingAPI schema to the BrepArray");
+                USDBREP_ERROR("Failed to add UsdShadeMaterialBindingAPI schema to the PrelimBrep");
                 return false;
             }
-            SdfRelationshipSpecHandle matBinding = SdfRelationshipSpec::New(sUsdBrepArraySpecHandle, UsdShadeTokens->materialBinding, false);
+            SdfRelationshipSpecHandle matBinding = SdfRelationshipSpec::New(sUsdBrepPrimSpecHandle, UsdShadeTokens->materialBinding, false);
             if (!matBinding)
             {
                 USDBREP_ERROR("Failed to create material binding relationship spec");
                 return false;
             }
             matBinding->GetTargetPathList().ClearEditsAndMakeExplicit();
-            matBinding->GetTargetPathList().Add(sArrayMaterialPath.MakeAbsolutePath(sUsdBrepArraySpecHandle->GetPath()));
+            matBinding->GetTargetPathList().Add(sArrayMaterialPath.MakeAbsolutePath(sUsdBrepPrimSpecHandle->GetPath()));
         }
 
         // otherwise one materialBinding GeomSubset per per-Brep material
         if (lBrepMaterialPairs > 0 && !bSharedBrepMaterial)
         {
-            // For each BrepMaterial - make a materialBinding geomSubset child of UsdBrepArray with path =
+            // For each BrepMaterial - make a materialBinding geomSubset child of UsdBrepPrim with path =
             // "PrimPath/subset_ii"
             //
             //   set sGeomSubsetPrimSpecHandle->attribute  "PrimPath/subset_ii.elementType =
@@ -211,7 +263,7 @@ bool BrepWriteToUsdStage(
                 // new geomset - ("PrimPath/subset_N"), N counts the subsets written so far, so skipped
                 // entries leave no gap for the face subsets below to collide with
                 SdfPrimSpecHandle sGeomSubsetPrimSpecHandle = SdfPrimSpec::New(
-                    sUsdBrepArraySpecHandle,
+                    sUsdBrepPrimSpecHandle,
                     "subset_" + std::to_string(lBrepMaterialCount),
                     SdfSpecifierDef,
                     "GeomSubset"
@@ -270,7 +322,7 @@ bool BrepWriteToUsdStage(
 
                 // add sBrepMaterialPaths[ii] to matBinding using matBinding->listOperator
                 matBinding->GetTargetPathList().ClearEditsAndMakeExplicit(); // make implied paths explicit
-                matBinding->GetTargetPathList().Add(rArrays.m_sBrepMaterial_BrepPathArray[ii].MakeAbsolutePath(sUsdBrepArraySpecHandle->GetPath()));
+                matBinding->GetTargetPathList().Add(rArrays.m_sBrepMaterial_BrepPathArray[ii].MakeAbsolutePath(sUsdBrepPrimSpecHandle->GetPath()));
 
                 // count the Brep materials
                 lBrepMaterialCount++;
@@ -281,7 +333,7 @@ bool BrepWriteToUsdStage(
         // materialBinding} for each material
         if (rArrays.m_sFaceMaterial_FacePathArray.size() > 0)
         {
-            // For each FaceMaterial - make a materialBinding sGeomSubsetPrimSpecHandle child of UsdBrepArray
+            // For each FaceMaterial - make a materialBinding sGeomSubsetPrimSpecHandle child of UsdBrepPrim
             // with path = "PrimPath/subset_ii"
             //
             //   set sGeomSubsetPrimSpecHandle->attribute    "PrimPath/subset_ii.elementType =
@@ -295,7 +347,7 @@ bool BrepWriteToUsdStage(
             {
                 // new geomset_ii          - ("PrimPath/subset_(ii + lBrepMaterialCount))
                 SdfPrimSpecHandle sGeomSubsetPrimSpecHandle = SdfPrimSpec::New(
-                    sUsdBrepArraySpecHandle,
+                    sUsdBrepPrimSpecHandle,
                     "subset_" + std::to_string(ii + lBrepMaterialCount),
                     SdfSpecifierDef,
                     "GeomSubset"
@@ -363,198 +415,182 @@ bool BrepWriteToUsdStage(
                 if (!rArrays.m_sFaceMaterial_FacePathArray[ii].IsEmpty())
                 {
                     // add per FaceMaterialPath to PathList
-                    matBinding->GetTargetPathList().Add(rArrays.m_sFaceMaterial_FacePathArray[ii].MakeAbsolutePath(sUsdBrepArraySpecHandle->GetPath())
+                    matBinding->GetTargetPathList().Add(rArrays.m_sFaceMaterial_FacePathArray[ii].MakeAbsolutePath(sUsdBrepPrimSpecHandle->GetPath())
                     );
                 }
 
             } // end iter every FaceMaterialPath
         } // end faces are using face materials check
-    } // end scope: Move UsdBrepArrayData data to UsdBrepArray
+    } // end scope: Move UsdBrepPrimData data to UsdBrepPrim
 
-    // begin scope: Move UsdBrepArrayData topology object data to UsdBrepArraySpecHandle
+    // begin scope: Move UsdBrepPrimData topology object data to UsdBrepPrimSpecHandle
     {
-        // move Brep metadata to UsdBrepArraySpecHandle
+        // move Brep metadata to UsdBrepPrimSpecHandle
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->brepIntersectTol3d,
-            SdfValueTypeNames->DoubleArray,
-            VtValue(rArrays.m_sBrepXSectTol3dArray)
+            SdfValueTypeNames->Double,
+            VtValue(rArrays.m_sBrepXSectTol3dArray[0])
         );
 
+        // move Regions to UsdBrepPrimSpecHandle
+        setAttributeSpec(sUsdBrepPrimSpecHandle, UsdBrepSolidTokens->regionType, SdfValueTypeNames->TokenArray, VtValue(rArrays.m_sRegionTypeArray));
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
-            UsdBrepSolidTokens->brepExtent,
-            SdfValueTypeNames->Double3Array,
-            VtValue(rArrays.m_sBrepExtentArray)
-        );
-
-
-        // moveBrep RegionCount to UsdBrepArraySpecHandle
-        setAttributeSpec(
-            sUsdBrepArraySpecHandle,
-            UsdBrepSolidTokens->brepRegionCount,
-            SdfValueTypeNames->UIntArray,
-            VtValue(rArrays.m_sBrepRegionCountArray)
-        );
-
-        // move Regions to UsdBrepArraySpecHandle
-        setAttributeSpec(sUsdBrepArraySpecHandle, UsdBrepSolidTokens->regionType, SdfValueTypeNames->TokenArray, VtValue(rArrays.m_sRegionTypeArray));
-        setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->regionShellCount,
             SdfValueTypeNames->UIntArray,
             VtValue(rArrays.m_sRegionShellCountArray)
         );
 
-        // move Shells to UsdBrepArraySpecHandle
+        // move Shells to UsdBrepPrimSpecHandle
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->shellFaceuseCount,
             SdfValueTypeNames->UIntArray,
             VtValue(rArrays.m_sShellFaceuseCountArray)
         );
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->shellWireEdgeCount,
             SdfValueTypeNames->UIntArray,
             VtValue(rArrays.m_sShellWireEdgeCountArray)
         );
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->shellPointType,
             SdfValueTypeNames->TokenArray,
             VtValue(rArrays.m_sShellPointTypeArray)
         );
 
-        // move Faceuses to UsdBrepArraySpecHandle
+        // move Faceuses to UsdBrepPrimSpecHandle
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->faceuseFaceIndex,
             SdfValueTypeNames->UIntArray,
             VtValue(rArrays.m_sFaceuseFaceIndexArray)
         );
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->faceuseOrientationType,
             SdfValueTypeNames->TokenArray,
             VtValue(rArrays.m_sFaceuseOrientationTypeArray)
         );
 
-        // move Faces to UsdBrepArraySpecHandle
+        // move Faces to UsdBrepPrimSpecHandle
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->faceLoopCount,
             SdfValueTypeNames->UIntArray,
             VtValue(rArrays.m_sFaceLoopCountArray)
         );
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->faceSurfaceType,
             SdfValueTypeNames->TokenArray,
             VtValue(rArrays.m_sFaceSurfaceTypeArray)
         );
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->faceTrimType,
             SdfValueTypeNames->TokenArray,
             VtValue(rArrays.m_sFaceTrimTypeArray)
         );
-        setAttributeSpec(sUsdBrepArraySpecHandle, UsdBrepSolidTokens->faceRange, SdfValueTypeNames->Double2Array, VtValue(rArrays.m_sFaceRangeArray));
+        setAttributeSpec(sUsdBrepPrimSpecHandle, UsdBrepSolidTokens->faceRange, SdfValueTypeNames->Double2Array, VtValue(rArrays.m_sFaceRangeArray));
 
-        // move Loops to UsdBrepArraySpecHandle
+        // move Loops to UsdBrepPrimSpecHandle
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->loopEdgeuseCount,
             SdfValueTypeNames->UIntArray,
             VtValue(rArrays.m_sLoopEdgeuseCountArray)
         );
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->loopVertexIndex,
             SdfValueTypeNames->UIntArray,
             VtValue(rArrays.m_sLoopVertexIndexArray)
         );
 
-        // move Edgeuses to UsdBrepArraySpecHandle
+        // move Edgeuses to UsdBrepPrimSpecHandle
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->edgeuseEdgeIndex,
             SdfValueTypeNames->UIntArray,
             VtValue(rArrays.m_sEdgeuseEdgeIndexArray)
         );
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->edgeuseOrientationType,
             SdfValueTypeNames->TokenArray,
             VtValue(rArrays.m_sEdgeuseOrientationTypeArray)
         );
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->edgeuseNextRadialEUIndex,
             SdfValueTypeNames->UIntArray,
             VtValue(rArrays.m_sEdgeuseNextRadialEUIndexArray)
         );
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->edgeuseThisRadialEntryType,
             SdfValueTypeNames->TokenArray,
             VtValue(rArrays.m_sEdgeuseThisRadialEntryTypeArray)
         );
 
-        // move Edges to UsdBrepArraySpecHandle
+        // move Edges to UsdBrepPrimSpecHandle
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->edgeCurveType,
             SdfValueTypeNames->TokenArray,
             VtValue(rArrays.m_sEdgeCurveTypeArray)
         );
-        setAttributeSpec(sUsdBrepArraySpecHandle, UsdBrepSolidTokens->edgeRange, SdfValueTypeNames->DoubleArray, VtValue(rArrays.m_sEdgeRangeArray));
+        setAttributeSpec(sUsdBrepPrimSpecHandle, UsdBrepSolidTokens->edgeRange, SdfValueTypeNames->DoubleArray, VtValue(rArrays.m_sEdgeRangeArray));
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->edgeVertexIndices,
             SdfValueTypeNames->Int2Array,
             VtValue(rArrays.m_sEdgeVertexIndicesArray)
         );
 
-        // move WireEdges to UsdBrepArraySpecHandle
+        // move WireEdges to UsdBrepPrimSpecHandle
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->wireEdgeCurveType,
             SdfValueTypeNames->TokenArray,
             VtValue(rArrays.m_sWireEdgeCurveTypeArray)
         );
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->wireEdgeRange,
             SdfValueTypeNames->DoubleArray,
             VtValue(rArrays.m_sWireEdgeRangeArray)
         );
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->wireEdgeVertexIndices,
             SdfValueTypeNames->Int2Array,
             VtValue(rArrays.m_sWireEdgeVertexIndicesArray)
         );
 
-        // move Vertices to UsdBrepArraySpecHandle
+        // move Vertices to UsdBrepPrimSpecHandle
         setAttributeSpec(
-            sUsdBrepArraySpecHandle,
+            sUsdBrepPrimSpecHandle,
             UsdBrepSolidTokens->vertexPointType,
             SdfValueTypeNames->TokenArray,
             VtValue(rArrays.m_sVertexPointTypeArray)
         );
 
-    } // end scope: Move UsdBrepArrayData topology object data to UsdBrepArraySpecHandle
+    } // end scope: Move UsdBrepPrimData topology object data to UsdBrepPrimSpecHandle
 
-    // begin scope: Move UsdBrepArrayData geometry object data to UsdBrepArraySpecHandle
+    // begin scope: Move UsdBrepPrimData geometry object data to UsdBrepPrimSpecHandle
     {
-        // move VertexPoint Positions to UsdBrepArraySpecHandle
+        // move VertexPoint Positions to UsdBrepPrimSpecHandle
         if (rArrays.m_sVertex_PointPositionArray.size() > 0)
         {
-            AddMultiAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepSolidTokens->brepPointAPI, UsdBrepSolidTokens->vertexPoint);
+            AddMultiAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepSolidTokens->brepPointAPI, UsdBrepSolidTokens->vertexPoint);
 
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSolidTokens->vertexPoint,
                 UsdBrepSolidTokens->brepPointPosition,
                 SdfValueTypeNames->Point3dArray,
@@ -562,14 +598,14 @@ bool BrepWriteToUsdStage(
             );
         }
 
-        // move ShellPoint Positions to UsdBrepArraySpecHandle
+        // move ShellPoint Positions to UsdBrepPrimSpecHandle
         if (rArrays.m_sShell_PointPositionArray.size() > 0)
         {
-            // Add ShellPoint Position geometry API to UsdBrepArraySpecHandle
-            AddMultiAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepSolidTokens->brepPointAPI, UsdBrepSolidTokens->shellPoint);
+            // Add ShellPoint Position geometry API to UsdBrepPrimSpecHandle
+            AddMultiAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepSolidTokens->brepPointAPI, UsdBrepSolidTokens->shellPoint);
 
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSolidTokens->shellPoint,
                 UsdBrepSolidTokens->brepPointPosition,
                 SdfValueTypeNames->Point3dArray,
@@ -577,34 +613,34 @@ bool BrepWriteToUsdStage(
             );
         }
 
-        // move Edge 3d CircleCurve to UsdBrepArraySpecHandle
+        // move Edge 3d CircleCurve to UsdBrepPrimSpecHandle
         if (rArrays.m_sEdge_CurveCircle_RadiusArray.size() > 0)
         {
-            AddMultiAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepCurveTokens->brepCurve3dCircleAPI, UsdBrepCurveTokens->edge3dCircle);
+            AddMultiAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepCurveTokens->brepCurve3dCircleAPI, UsdBrepCurveTokens->edge3dCircle);
 
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dCircle,
                 UsdBrepCurveTokens->brep3dCircleCenter,
                 SdfValueTypeNames->Point3dArray,
                 VtValue(rArrays.m_sEdge_CurveCircle_CenterArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dCircle,
                 UsdBrepCurveTokens->brep3dCircleAxis,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sEdge_CurveCircle_AxisArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dCircle,
                 UsdBrepCurveTokens->brep3dCircleRefDirection,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sEdge_CurveCircle_RefDirectionArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dCircle,
                 UsdBrepCurveTokens->brep3dCircleRadius,
                 SdfValueTypeNames->DoubleArray,
@@ -612,20 +648,20 @@ bool BrepWriteToUsdStage(
             );
         }
 
-        // move Edge 3d LineCurve to UsdBrepArraySpecHandle
+        // move Edge 3d LineCurve to UsdBrepPrimSpecHandle
         if (rArrays.m_sEdge_CurveLine_OriginArray.size() > 0)
         {
-            AddMultiAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepCurveTokens->brepCurve3dLineAPI, UsdBrepCurveTokens->edge3dLine);
+            AddMultiAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepCurveTokens->brepCurve3dLineAPI, UsdBrepCurveTokens->edge3dLine);
 
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dLine,
                 UsdBrepCurveTokens->brep3dLineOrigin,
                 SdfValueTypeNames->Point3dArray,
                 VtValue(rArrays.m_sEdge_CurveLine_OriginArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dLine,
                 UsdBrepCurveTokens->brep3dLineDirection,
                 SdfValueTypeNames->Vector3dArray,
@@ -633,41 +669,41 @@ bool BrepWriteToUsdStage(
             );
         }
 
-        // move Edge 3d EllipseCurve to UsdBrepArraySpecHandle
+        // move Edge 3d EllipseCurve to UsdBrepPrimSpecHandle
         if (rArrays.m_sEdge_CurveEllipse_CenterArray.size() > 0)
         {
-            AddMultiAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepCurveTokens->brepCurve3dEllipseAPI, UsdBrepCurveTokens->edge3dEllipse);
+            AddMultiAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepCurveTokens->brepCurve3dEllipseAPI, UsdBrepCurveTokens->edge3dEllipse);
 
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dEllipse,
                 UsdBrepCurveTokens->brep3dEllipseCenter,
                 SdfValueTypeNames->Point3dArray,
                 VtValue(rArrays.m_sEdge_CurveEllipse_CenterArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dEllipse,
                 UsdBrepCurveTokens->brep3dEllipseAxis,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sEdge_CurveEllipse_AxisArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dEllipse,
                 UsdBrepCurveTokens->brep3dEllipseRefDirection,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sEdge_CurveEllipse_RefDirectionArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dEllipse,
                 UsdBrepCurveTokens->brep3dEllipseXRadius,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sEdge_CurveEllipse_XRadiusArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dEllipse,
                 UsdBrepCurveTokens->brep3dEllipseYRadius,
                 SdfValueTypeNames->DoubleArray,
@@ -675,41 +711,41 @@ bool BrepWriteToUsdStage(
             );
         }
 
-        // move Edge 3d BSplineCurve to UsdBrepArraySpecHandle
+        // move Edge 3d BSplineCurve to UsdBrepPrimSpecHandle
         if (rArrays.m_sEdge_CurveNurb_ControlVerticesArray.size() > 0)
         {
-            AddMultiAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepCurveTokens->brepCurve3dNurbAPI, UsdBrepCurveTokens->edge3dNurb);
+            AddMultiAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepCurveTokens->brepCurve3dNurbAPI, UsdBrepCurveTokens->edge3dNurb);
 
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dNurb,
                 UsdBrepCurveTokens->brep3dNurbControlVertices,
                 SdfValueTypeNames->Point3dArray,
                 VtValue(rArrays.m_sEdge_CurveNurb_ControlVerticesArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dNurb,
                 UsdBrepCurveTokens->brep3dNurbVertexCount,
                 SdfValueTypeNames->UIntArray,
                 VtValue(rArrays.m_sEdge_CurveNurb_VertexCountArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dNurb,
                 UsdBrepCurveTokens->brep3dNurbOrder,
                 SdfValueTypeNames->UIntArray,
                 VtValue(rArrays.m_sEdge_CurveNurb_OrderArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dNurb,
                 UsdBrepCurveTokens->brep3dNurbKnots,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sEdge_CurveNurb_KnotsArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->edge3dNurb,
                 UsdBrepCurveTokens->brep3dNurbWeights,
                 SdfValueTypeNames->DoubleArray,
@@ -717,34 +753,34 @@ bool BrepWriteToUsdStage(
             );
         }
 
-        // move WireEdge 3d CircleCurve to UsdBrepArraySpecHandle
+        // move WireEdge 3d CircleCurve to UsdBrepPrimSpecHandle
         if (rArrays.m_sWireEdge_CurveCircle_RadiusArray.size() > 0)
         {
-            AddMultiAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepCurveTokens->brepCurve3dCircleAPI, UsdBrepCurveTokens->wireEdge3dCircle);
+            AddMultiAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepCurveTokens->brepCurve3dCircleAPI, UsdBrepCurveTokens->wireEdge3dCircle);
 
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dCircle,
                 UsdBrepCurveTokens->brep3dCircleCenter,
                 SdfValueTypeNames->Point3dArray,
                 VtValue(rArrays.m_sWireEdge_CurveCircle_CenterArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dCircle,
                 UsdBrepCurveTokens->brep3dCircleAxis,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sWireEdge_CurveCircle_AxisArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dCircle,
                 UsdBrepCurveTokens->brep3dCircleRefDirection,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sWireEdge_CurveCircle_RefDirectionArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dCircle,
                 UsdBrepCurveTokens->brep3dCircleRadius,
                 SdfValueTypeNames->DoubleArray,
@@ -752,20 +788,20 @@ bool BrepWriteToUsdStage(
             );
         }
 
-        // move WireEdge 3d LineCurve to UsdBrepArraySpecHandle
+        // move WireEdge 3d LineCurve to UsdBrepPrimSpecHandle
         if (rArrays.m_sWireEdge_CurveLine_OriginArray.size() > 0)
         {
-            AddMultiAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepCurveTokens->brepCurve3dLineAPI, UsdBrepCurveTokens->wireEdge3dLine);
+            AddMultiAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepCurveTokens->brepCurve3dLineAPI, UsdBrepCurveTokens->wireEdge3dLine);
 
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dLine,
                 UsdBrepCurveTokens->brep3dLineOrigin,
                 SdfValueTypeNames->Point3dArray,
                 VtValue(rArrays.m_sWireEdge_CurveLine_OriginArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dLine,
                 UsdBrepCurveTokens->brep3dLineDirection,
                 SdfValueTypeNames->Vector3dArray,
@@ -773,41 +809,41 @@ bool BrepWriteToUsdStage(
             );
         }
 
-        // move WireEdge 3d EllipseCurve to UsdBrepArraySpecHandle
+        // move WireEdge 3d EllipseCurve to UsdBrepPrimSpecHandle
         if (rArrays.m_sWireEdge_CurveEllipse_CenterArray.size() > 0)
         {
-            AddMultiAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepCurveTokens->brepCurve3dEllipseAPI, UsdBrepCurveTokens->wireEdge3dEllipse);
+            AddMultiAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepCurveTokens->brepCurve3dEllipseAPI, UsdBrepCurveTokens->wireEdge3dEllipse);
 
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dEllipse,
                 UsdBrepCurveTokens->brep3dEllipseCenter,
                 SdfValueTypeNames->Point3dArray,
                 VtValue(rArrays.m_sWireEdge_CurveEllipse_CenterArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dEllipse,
                 UsdBrepCurveTokens->brep3dEllipseAxis,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sWireEdge_CurveEllipse_AxisArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dEllipse,
                 UsdBrepCurveTokens->brep3dEllipseRefDirection,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sWireEdge_CurveEllipse_RefDirectionArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dEllipse,
                 UsdBrepCurveTokens->brep3dEllipseXRadius,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sWireEdge_CurveEllipse_XRadiusArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dEllipse,
                 UsdBrepCurveTokens->brep3dEllipseYRadius,
                 SdfValueTypeNames->DoubleArray,
@@ -815,41 +851,41 @@ bool BrepWriteToUsdStage(
             );
         }
 
-        // move WireEdge 3d BSplineCurve to UsdBrepArraySpecHandle
+        // move WireEdge 3d BSplineCurve to UsdBrepPrimSpecHandle
         if (rArrays.m_sWireEdge_CurveNurb_ControlVerticesArray.size() > 0)
         {
-            AddMultiAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepCurveTokens->brepCurve3dNurbAPI, UsdBrepCurveTokens->wireEdge3dNurb);
+            AddMultiAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepCurveTokens->brepCurve3dNurbAPI, UsdBrepCurveTokens->wireEdge3dNurb);
 
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dNurb,
                 UsdBrepCurveTokens->brep3dNurbControlVertices,
                 SdfValueTypeNames->Point3dArray,
                 VtValue(rArrays.m_sWireEdge_CurveNurb_ControlVerticesArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dNurb,
                 UsdBrepCurveTokens->brep3dNurbVertexCount,
                 SdfValueTypeNames->UIntArray,
                 VtValue(rArrays.m_sWireEdge_CurveNurb_VertexCountArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dNurb,
                 UsdBrepCurveTokens->brep3dNurbOrder,
                 SdfValueTypeNames->UIntArray,
                 VtValue(rArrays.m_sWireEdge_CurveNurb_OrderArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dNurb,
                 UsdBrepCurveTokens->brep3dNurbKnots,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sWireEdge_CurveNurb_KnotsArray)
             );
             setMultiAppliedAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->wireEdge3dNurb,
                 UsdBrepCurveTokens->brep3dNurbWeights,
                 SdfValueTypeNames->DoubleArray,
@@ -871,257 +907,257 @@ bool BrepWriteToUsdStage(
         );
         if (hasUvCurves)
         {
-            AddAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepCurveTokens->brepCurveUvNurbAPI);
+            AddAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepCurveTokens->brepCurveUvNurbAPI);
 
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->brepCurveUvNurbControlVertices,
                 SdfValueTypeNames->Double2Array,
                 VtValue(rArrays.m_sEdgeuse_CurveNurb_ControlVerticesArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->brepCurveUvNurbVertexCount,
                 SdfValueTypeNames->UIntArray,
                 VtValue(rArrays.m_sEdgeuse_CurveNurb_VertexCountArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->brepCurveUvNurbOrder,
                 SdfValueTypeNames->UIntArray,
                 VtValue(rArrays.m_sEdgeuse_CurveNurb_OrderArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->brepCurveUvNurbKnots,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sEdgeuse_CurveNurb_KnotsArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepCurveTokens->brepCurveUvNurbWeights,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sEdgeuse_CurveNurb_WeightsArray)
             );
         }
 
-        // move SphereSurfaces to UsdBrepArraySpecHandle
+        // move SphereSurfaces to UsdBrepPrimSpecHandle
         if (rArrays.m_sFace_SurfaceSphere_RadiusArray.size() > 0)
         {
-            AddAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepSurfaceTokens->brepSurfaceSphereAPI);
+            AddAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepSurfaceTokens->brepSurfaceSphereAPI);
 
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceSphereCenter,
                 SdfValueTypeNames->Point3dArray,
                 VtValue(rArrays.m_sFace_SurfaceSphere_CenterArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceSphereAxis,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sFace_SurfaceSphere_AxisArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceSphereRefDirection,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sFace_SurfaceSphere_RefDirectionArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceSphereRadius,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sFace_SurfaceSphere_RadiusArray)
             );
         }
 
-        // move PlaneSurfaces to UsdBrepArraySpecHandle
+        // move PlaneSurfaces to UsdBrepPrimSpecHandle
         if (rArrays.m_sFace_SurfacePlane_OriginArray.size() > 0)
         {
-            AddAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepSurfaceTokens->brepSurfacePlaneAPI);
+            AddAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepSurfaceTokens->brepSurfacePlaneAPI);
 
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfacePlaneOrigin,
                 SdfValueTypeNames->Point3dArray,
                 VtValue(rArrays.m_sFace_SurfacePlane_OriginArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfacePlaneAxis,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sFace_SurfacePlane_AxisArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfacePlaneRefDirection,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sFace_SurfacePlane_RefDirectionArray)
             );
         }
 
-        // move CylinderSurfaces to UsdBrepArraySpecHandle
+        // move CylinderSurfaces to UsdBrepPrimSpecHandle
         if (rArrays.m_sFace_SurfaceCylinder_RadiusArray.size() > 0)
         {
-            AddAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepSurfaceTokens->brepSurfaceCylinderAPI);
+            AddAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepSurfaceTokens->brepSurfaceCylinderAPI);
 
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceCylinderOrigin,
                 SdfValueTypeNames->Point3dArray,
                 VtValue(rArrays.m_sFace_SurfaceCylinder_OriginArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceCylinderAxis,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sFace_SurfaceCylinder_AxisArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceCylinderRefDirection,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sFace_SurfaceCylinder_RefDirectionArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceCylinderRadius,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sFace_SurfaceCylinder_RadiusArray)
             );
         }
 
-        // move ConeSurfaces to UsdBrepArraySpecHandle
+        // move ConeSurfaces to UsdBrepPrimSpecHandle
         if (rArrays.m_sFace_SurfaceCone_RadiusArray.size() > 0)
         {
-            AddAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepSurfaceTokens->brepSurfaceConeAPI);
+            AddAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepSurfaceTokens->brepSurfaceConeAPI);
 
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceConeOrigin,
                 SdfValueTypeNames->Point3dArray,
                 VtValue(rArrays.m_sFace_SurfaceCone_OriginArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceConeAxis,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sFace_SurfaceCone_AxisArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceConeRefDirection,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sFace_SurfaceCone_RefDirectionArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceConeRadius,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sFace_SurfaceCone_RadiusArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceConeSemiAngle,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sFace_SurfaceCone_SemiAngleArray)
             );
         }
 
-        // move TorusSurfaces to UsdBrepArraySpecHandle
+        // move TorusSurfaces to UsdBrepPrimSpecHandle
         if (rArrays.m_sFace_SurfaceTorus_MajorRadiusArray.size() > 0)
         {
-            AddAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepSurfaceTokens->brepSurfaceTorusAPI);
+            AddAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepSurfaceTokens->brepSurfaceTorusAPI);
 
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceTorusOrigin,
                 SdfValueTypeNames->Point3dArray,
                 VtValue(rArrays.m_sFace_SurfaceTorus_OriginArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceTorusAxis,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sFace_SurfaceTorus_AxisArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceTorusRefDirection,
                 SdfValueTypeNames->Vector3dArray,
                 VtValue(rArrays.m_sFace_SurfaceTorus_RefDirectionArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceTorusMajorRadius,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sFace_SurfaceTorus_MajorRadiusArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceTorusMinorRadius,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sFace_SurfaceTorus_MinorRadiusArray)
             );
         }
 
-        // move 3dBSplineSurfaces to UsdBrepArraySpecHandle
+        // move 3dBSplineSurfaces to UsdBrepPrimSpecHandle
         if (rArrays.m_sFace_SurfaceNurb_ControlVerticesArray.size() > 0)
         {
-            AddAppliedSchema(sUsdBrepArraySpecHandle, UsdBrepSurfaceTokens->brepSurfaceNurbAPI);
+            AddAppliedSchema(sUsdBrepPrimSpecHandle, UsdBrepSurfaceTokens->brepSurfaceNurbAPI);
 
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceNurbControlVertices,
                 SdfValueTypeNames->Point3dArray,
                 VtValue(rArrays.m_sFace_SurfaceNurb_ControlVerticesArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceNurbUKnots,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sFace_SurfaceNurb_UKnotsArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceNurbUOrder,
                 SdfValueTypeNames->UIntArray,
                 VtValue(rArrays.m_sFace_SurfaceNurb_UOrderArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceNurbUVertexCount,
                 SdfValueTypeNames->UIntArray,
                 VtValue(rArrays.m_sFace_SurfaceNurb_UVertexCountArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceNurbVKnots,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sFace_SurfaceNurb_VKnotsArray)
             );
 
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceNurbVOrder,
                 SdfValueTypeNames->UIntArray,
                 VtValue(rArrays.m_sFace_SurfaceNurb_VOrderArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceNurbVVertexCount,
                 SdfValueTypeNames->UIntArray,
                 VtValue(rArrays.m_sFace_SurfaceNurb_VVertexCountArray)
             );
             setAttributeSpec(
-                sUsdBrepArraySpecHandle,
+                sUsdBrepPrimSpecHandle,
                 UsdBrepSurfaceTokens->brepSurfaceNurbWeights,
                 SdfValueTypeNames->DoubleArray,
                 VtValue(rArrays.m_sFace_SurfaceNurb_WeightsArray)
             );
         }
-    } // end scope: Move UsdBrepArrayData geometry object data to UsdBrepArraySpecHandle
+    } // end scope: Move UsdBrepPrimData geometry object data to UsdBrepPrimSpecHandle
 
     // all done
     return true;

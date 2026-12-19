@@ -3,14 +3,14 @@
 
 /******************************************************************//**
 * FILE NAME --- SmApiUsdHeal.cpp
-* PURPOSE: Heal BrepArray prims on an open stage (SmApiUsdHeal.h) or in a file.
+* PURPOSE: Heal PrelimBrep prims on an open stage (SmApiUsdHeal.h) or in a file.
 **********************************************************************/
 
 #include "SmApiUsdHeal.h"
 #include "SmApiUsd.h"
 
 #include "UsdBrepHeaders.h"
-#include "UsdBrepArrayData.h"
+#include "UsdBrepPrimData.h"
 #include "UsdBrepWrite.h"
 #include "UsdBrepUtilities.h"
 #include "UsdBrepSuppressPixarWarningsPush.h"
@@ -61,10 +61,10 @@ struct WorkItem
     size_t index = 0; // into the results
     UsdPrim prim;
     UsdStageRefPtr output;
-    SmApiUsdHealedBrepArray healed;
+    SmApiUsdHealedBrep healed;
 };
 using LayerSpec = std::pair<SdfLayerHandle, SdfPath>;
-// BrepArray geometry and topology span several namespaces: the brep: prefix carries
+// PrelimBrep geometry and topology span several namespaces: the brep: prefix carries
 // surfaces, curves and points, while the topology tables are authored unprefixed. Bare
 // `extent` is deliberately excluded - it is a UsdGeomBoundable bounding box hint that
 // pipelines legitimately override, not geometry rebuilt from the kernel.
@@ -180,17 +180,17 @@ std::string SiteProblem(const UsdPrim& prim, const std::vector<LayerSpec>& specs
     }
     return {};
 }
-void Heal(const UsdPrim& prim, SmApiUsdHealedBrepArray& healed)
+void Heal(const UsdPrim& prim, SmApiUsdHealedBrep& healed)
 {
     try
     {
-        // Subset indices are global to the whole BrepArray. One naming an object owned by
+        // Subset indices are global to the whole PrelimBrep. One naming an object owned by
         // another body is remapped to that body during conversion, but one outside every
         // body matches nothing and would be dropped without trace.
         VtUIntArray faceLoopCount;
         prim.GetAttribute(TfToken("face:loopCount")).Get(&faceLoopCount);
         const size_t faceCount = faceLoopCount.size();
-        const size_t brepCount = UsdBrepData::GetUsdBrepArray_BrepCount(prim);
+        const size_t brepCount = UsdBrepData::GetUsdBrepPrim_BrepCount(prim);
         if (auto binding = prim.GetRelationship(TfToken("material:binding")); binding && HasUnpreservedBindingMetadata(binding))
         {
             throw std::runtime_error("material:binding carries metadata the healer cannot preserve: " + binding.GetPath().GetString());
@@ -245,7 +245,7 @@ void Heal(const UsdPrim& prim, SmApiUsdHealedBrepArray& healed)
                 if (index < 0 || static_cast<size_t>(index) >= limit)
                 {
                     throw std::runtime_error(
-                        "GeomSubset index " + std::to_string(index) + " is outside the BrepArray: " + child.GetPath().GetString()
+                        "GeomSubset index " + std::to_string(index) + " is outside the PrelimBrep: " + child.GetPath().GetString()
                     );
                 }
             }
@@ -253,7 +253,7 @@ void Heal(const UsdPrim& prim, SmApiUsdHealedBrepArray& healed)
         SmContext context;
         OwnedBreps breps;
         auto status = SMU_BrepConvert::BrepMove_UsdToSMLib(context, UsdGeomGprim(prim), breps.values, TRUE);
-        if (status != SM_SUCCESS || breps.values.empty() || breps.values.size() != UsdBrepData::GetUsdBrepArray_BrepCount(prim))
+        if (status != SM_SUCCESS || breps.values.empty() || breps.values.size() != UsdBrepData::GetUsdBrepPrim_BrepCount(prim))
         {
             throw std::runtime_error("import/heal failed or omitted bodies, status=" + std::to_string(status));
         }
@@ -265,7 +265,7 @@ void Heal(const UsdPrim& prim, SmApiUsdHealedBrepArray& healed)
                 throw std::runtime_error("import/heal failed for body " + std::to_string(body));
             }
         }
-        auto arrays = std::make_shared<UsdBrepData::UsdBrepArrayData>();
+        auto arrays = std::make_shared<UsdBrepData::UsdBrepPrimData>();
         arrays->m_sPrimPath = prim.GetPath();
         SdfPathVector paths{ prim.GetPath() };
         status = SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(breps.values, *arrays, &paths, true, false);
@@ -286,14 +286,14 @@ void Heal(const UsdPrim& prim, SmApiUsdHealedBrepArray& healed)
         healed.m_sMessage = "unexpected kernel exception";
     }
 }
-void Write(const SmApiUsdHealedBrepArray& healed, const UsdStagePtr& stage)
+void Write(const SmApiUsdHealedBrep& healed, const UsdStagePtr& stage)
 {
     const auto& path = healed.m_sPrimPath;
     const auto layer = stage->GetRootLayer();
     auto prim = stage->GetPrimAtPath(path);
     if (!healed.m_pArrays)
     {
-        throw UnsupportedScene("BrepArray was not healed: " + path.GetString());
+        throw UnsupportedScene("PrelimBrep was not healed: " + path.GetString());
     }
     if (!prim || prim.IsInstanceProxy())
     {
@@ -451,7 +451,7 @@ void ModifyAssetPathsKeepingEmpty(const SdfLayerHandle& layer, const UsdUtilsMod
 }
 // Heal the composed scene; throws on any failure that leaves nothing to write.
 void HealFile(const std::string& inputPath, const std::string& outputPath, int workers,
-              std::vector<SmApiUsdBrepArrayHealResult>& rResults)
+              std::vector<SmApiUsdBrepHealResult>& rResults)
 {
     if (std::filesystem::exists(outputPath))
     {
@@ -463,7 +463,8 @@ void HealFile(const std::string& inputPath, const std::string& outputPath, int w
     }
     if (!UsdBrepData::AreOmniSolidSchemasKnown())
     {
-        throw std::runtime_error("omniSolid schema was registered after a USD stage was opened");
+        throw std::runtime_error("OpenUSD does not know the PrelimBrep schemas: the omniSolid schema was registered after a USD stage was "
+                                 "opened, or an earlier version's schema plugin was loaded");
     }
     auto source = UsdStage::Open(inputPath);
     if (!source)
@@ -559,8 +560,8 @@ void HealFile(const std::string& inputPath, const std::string& outputPath, int w
             throw UnsupportedScene("BRep geometry authored inside a variant is unsupported: " + variantSite);
         }
     }
-    std::vector<SmApiUsdBrepArraySite> sites;
-    SmApiUsdFindBrepArraySites(source, sites);
+    std::vector<SmApiUsdBrepSite> sites;
+    SmApiUsdFindBrepSites(source, sites);
     for (const auto& site : sites)
     {
         if (!site.m_sProblem.empty())
@@ -574,7 +575,7 @@ void HealFile(const std::string& inputPath, const std::string& outputPath, int w
         for (auto prim : layer.input->TraverseAll())
         {
             auto spec = layer.original->GetPrimAtPath(prim.GetPath());
-            if (prim.GetTypeName() == TfToken("BrepArray") && spec && spec->GetTypeName() == TfToken("BrepArray"))
+            if (prim.GetTypeName() == TfToken("PrelimBrep") && spec && spec->GetTypeName() == TfToken("PrelimBrep"))
             {
                 // A definition split across layers cannot safely be healed independently.
                 for (auto attr : prim.GetAttributes())
@@ -596,7 +597,7 @@ void HealFile(const std::string& inputPath, const std::string& outputPath, int w
                 item.prim = prim;
                 item.output = layer.output;
                 jobs.push_back(std::move(item));
-                SmApiUsdBrepArrayHealResult& rResult = rResults.emplace_back();
+                SmApiUsdBrepHealResult& rResult = rResults.emplace_back();
                 rResult.m_sPrimPath = prim.GetPath().GetString();
                 rResult.m_sLayer = layer.original->GetIdentifier();
             }
@@ -604,7 +605,7 @@ void HealFile(const std::string& inputPath, const std::string& outputPath, int w
     }
     if (jobs.empty())
     {
-        throw UnsupportedScene("no BrepArray prims to heal: " + inputPath);
+        throw UnsupportedScene("no PrelimBrep prims to heal: " + inputPath);
     }
     size_t next = 0, failures = 0;
     tbb::task_arena arena(workers > 0 ? workers : tbb::task_arena::automatic);
@@ -629,7 +630,7 @@ void HealFile(const std::string& inputPath, const std::string& outputPath, int w
                         HEAL_PARALLEL,
                         [&](WorkItem* item)
                         {
-                            SmApiUsdHealBrepArray(item->prim, item->healed);
+                            SmApiUsdHealBrep(item->prim, item->healed);
                             return item;
                         }
                     ) &
@@ -641,9 +642,9 @@ void HealFile(const std::string& inputPath, const std::string& outputPath, int w
                             std::string error = item->healed.m_sMessage;
                             if (error.empty())
                             {
-                                SmApiUsdWriteHealedBrepArray(item->healed, item->output, error);
+                                SmApiUsdWriteHealedBrep(item->healed, item->output, error);
                             }
-                            SmApiUsdBrepArrayHealResult& rResult = rResults[item->index];
+                            SmApiUsdBrepHealResult& rResult = rResults[item->index];
                             if (error.empty())
                             {
                                 rResult.m_sStatus = SM_SUCCESS;
@@ -661,7 +662,7 @@ void HealFile(const std::string& inputPath, const std::string& outputPath, int w
     );
     if (failures)
     {
-        throw std::runtime_error(std::to_string(failures) + " BrepArray prim(s) failed; no output saved");
+        throw std::runtime_error(std::to_string(failures) + " PrelimBrep prim(s) failed; no output saved");
     }
     // Release the stages first: the healed copies' paths are relative to the output, which
     // an anonymous layer cannot resolve, so an open stage would recompose and warn.
@@ -740,7 +741,7 @@ void HealFile(const std::string& inputPath, const std::string& outputPath, int w
 }
 } // namespace
 
-SmStatus SmApiUsdFindBrepArraySites(const pxr::UsdStagePtr& crStage, std::vector<SmApiUsdBrepArraySite>& rSites)
+SmStatus SmApiUsdFindBrepSites(const pxr::UsdStagePtr& crStage, std::vector<SmApiUsdBrepSite>& rSites)
 {
     rSites.clear();
     if (!crStage)
@@ -748,7 +749,7 @@ SmStatus SmApiUsdFindBrepArraySites(const pxr::UsdStagePtr& crStage, std::vector
     std::map<LayerSpec, size_t> index;
     for (auto prim : crStage->Traverse(UsdTraverseInstanceProxies(UsdPrimAllPrimsPredicate)))
     {
-        if (prim.GetTypeName() != TfToken("BrepArray"))
+        if (prim.GetTypeName() != TfToken("PrelimBrep"))
             continue;
         const auto specs = GeometrySpecs(prim);
         const std::string problem = specs.empty() ? std::string() : SiteProblem(prim, specs);
@@ -757,7 +758,7 @@ SmStatus SmApiUsdFindBrepArraySites(const pxr::UsdStagePtr& crStage, std::vector
             const auto [found, inserted] = index.emplace(spec, rSites.size());
             if (inserted)
                 rSites.push_back({ spec.first, spec.second, {}, {} });
-            SmApiUsdBrepArraySite& rSite = rSites[found->second];
+            SmApiUsdBrepSite& rSite = rSites[found->second];
             rSite.m_sPrimPaths.push_back(prim.GetPath());
             if (rSite.m_sProblem.empty())
                 rSite.m_sProblem = problem;
@@ -766,15 +767,15 @@ SmStatus SmApiUsdFindBrepArraySites(const pxr::UsdStagePtr& crStage, std::vector
     return SM_SUCCESS;
 }
 
-SmStatus SmApiUsdHealBrepArray(const pxr::UsdPrim& crBrepArray, SmApiUsdHealedBrepArray& rHealed)
+SmStatus SmApiUsdHealBrep(const pxr::UsdPrim& crBrep, SmApiUsdHealedBrep& rHealed)
 {
-    rHealed = SmApiUsdHealedBrepArray();
-    rHealed.m_sPrimPath = crBrepArray.GetPath();
-    Heal(crBrepArray, rHealed);
+    rHealed = SmApiUsdHealedBrep();
+    rHealed.m_sPrimPath = crBrep.GetPath();
+    Heal(crBrep, rHealed);
     return rHealed.m_pArrays ? SM_SUCCESS : SM_ERR;
 }
 
-SmStatus SmApiUsdWriteHealedBrepArray(const SmApiUsdHealedBrepArray& crHealed, const pxr::UsdStagePtr& crStage,
+SmStatus SmApiUsdWriteHealedBrep(const SmApiUsdHealedBrep& crHealed, const pxr::UsdStagePtr& crStage,
                                       std::string& rMessage)
 {
     rMessage.clear();
@@ -810,7 +811,7 @@ SmStatus SmApiUsdHealFile
     const char                                      * pInputFile,
     const char                                      * pOutputFile,
     int                                               iThreadCount,
-    std::vector<SmApiUsdBrepArrayHealResult>        & rResults
+    std::vector<SmApiUsdBrepHealResult>        & rResults
 )
 {
     rResults.clear();
@@ -818,7 +819,7 @@ SmStatus SmApiUsdHealFile
         return SM_ERR_NULL_POINTER;
     auto fail = [&](SmStatus status, const char* pMessage)
     {
-        // Keep the BrepArrays that were healed or failed; report anything else against the file.
+        // Keep the PrelimBreps that were healed or failed; report anything else against the file.
         rResults.erase(std::remove_if(rResults.begin(), rResults.end(),
                                       [](const auto& r) { return r.m_sStatus != SM_SUCCESS && r.m_sMessage.empty(); }),
                        rResults.end());

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Render a BrepArray stage with Storm on a hardware OpenGL context in each hdUsdBrep display mode.
+"""Render a PrelimBrep stage with Storm on a hardware OpenGL context in each hdUsdBrep display mode.
 
 Usage: test_gpu_render.py <stage.usda> <output directory>
 

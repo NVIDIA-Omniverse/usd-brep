@@ -65,7 +65,7 @@ class BrepUsdSchemaValidatorFixtureTestCase(BrepUsdSchemaValidatorBaseTestCase):
     @staticmethod
     def _make_curve_uv_prim(vertex_counts, weights=_UNAUTHORED):
         stage = Usd.Stage.CreateInMemory()
-        brep_prim = stage.DefinePrim("/Brep", "BrepArray")
+        brep_prim = stage.DefinePrim("/Brep", "PrelimBrep")
         brep_prim.SetMetadata(
             "apiSchemas",
             Sdf.TokenListOp.CreateExplicit(["BrepCurveUvNurbAPI"]),
@@ -154,8 +154,8 @@ class BrepUsdSchemaValidatorFixtureTestCase(BrepUsdSchemaValidatorBaseTestCase):
                 self.assertIsInstance(issues, list)
 
         print(
-            f"Checked {len(checked_expected_valid_files)} expected-valid files with BrepArray prims "
-            f"({len(expected_valid_files) - len(checked_expected_valid_files)} skipped without BrepArray prims)",
+            f"Checked {len(checked_expected_valid_files)} expected-valid files with PrelimBrep prims "
+            f"({len(expected_valid_files) - len(checked_expected_valid_files)} skipped without PrelimBrep prims)",
             flush=True,
         )
 
@@ -171,7 +171,7 @@ class BrepUsdSchemaValidatorFixtureTestCase(BrepUsdSchemaValidatorBaseTestCase):
         closure.
         """
         stage = Usd.Stage.Open(str(self.test_files_dir / "Test_BA_763_UV_trim_curves_do_not_close_loop.usda"))
-        prim = next(p for p in stage.TraverseAll() if p.GetTypeName() == "BrepArray")
+        prim = next(p for p in stage.TraverseAll() if p.GetTypeName() == "PrelimBrep")
 
         prim.GetAttribute("face:loopCount").Set(Vt.UIntArray([1]))
         prim.GetAttribute("loop:edgeuseCount").Set(Vt.UIntArray([3]))
@@ -238,7 +238,7 @@ class BrepUsdSchemaValidatorFixtureTestCase(BrepUsdSchemaValidatorBaseTestCase):
     def test_sparse_uv_curve_records_are_valid(self):
         stage = Usd.Stage.Open(str(self.test_files_dir / "Test_BA_763_UV_trim_curves_do_not_close_loop.usda"))
         self.assertIsNotNone(stage)
-        brep_prim = next(prim for prim in stage.TraverseAll() if prim.GetTypeName() == "BrepArray")
+        brep_prim = next(prim for prim in stage.TraverseAll() if prim.GetTypeName() == "PrelimBrep")
 
         # Keep the first curve and replace the second with the documented no-curve sentinel.
         brep_prim.GetAttribute("brep:curveUv:nurb:order").Set(Vt.UIntArray([2, 0]))
@@ -305,7 +305,7 @@ class BrepUsdSchemaValidatorFixtureTestCase(BrepUsdSchemaValidatorBaseTestCase):
 
     def test_absent_uv_curves_do_not_require_weights(self):
         stage = Usd.Stage.CreateInMemory()
-        brep_prim = stage.DefinePrim("/Brep", "BrepArray")
+        brep_prim = stage.DefinePrim("/Brep", "PrelimBrep")
         brep_prim.SetMetadata(
             "apiSchemas",
             Sdf.TokenListOp.CreateExplicit(["BrepCurveUvNurbAPI"]),
@@ -351,7 +351,7 @@ class BrepUsdSchemaValidatorFixtureTestCase(BrepUsdSchemaValidatorBaseTestCase):
 
     def test_absent_geometry_api_without_occurrence_is_accepted(self):
         stage = Usd.Stage.CreateInMemory()
-        brep_prim = stage.DefinePrim("/Brep", "BrepArray")
+        brep_prim = stage.DefinePrim("/Brep", "PrelimBrep")
 
         messages = self._requirement_messages(self._check_required_geometry_apis(brep_prim), "BA.583")
 
@@ -373,7 +373,7 @@ class BrepUsdSchemaValidatorFixtureTestCase(BrepUsdSchemaValidatorBaseTestCase):
         ):
             with self.subTest(shell=shell_kind):
                 stage = Usd.Stage.CreateInMemory()
-                brep_prim = stage.DefinePrim("/Brep", "BrepArray")
+                brep_prim = stage.DefinePrim("/Brep", "PrelimBrep")
                 brep_prim.GetAttribute("shell:pointType").Set(Vt.TokenArray(["BrepPointAPI"]))
                 brep_prim.GetAttribute("shell:faceuseCount").Set(Vt.UIntArray([faceuse_count]))
                 brep_prim.GetAttribute("shell:wireEdgeCount").Set(Vt.UIntArray([wireedge_count]))
@@ -389,7 +389,7 @@ class BrepUsdSchemaValidatorFixtureTestCase(BrepUsdSchemaValidatorBaseTestCase):
 
     def test_true_point_shell_requires_exactly_one_position_occurrence(self):
         stage = Usd.Stage.CreateInMemory()
-        brep_prim = stage.DefinePrim("/Brep", "BrepArray")
+        brep_prim = stage.DefinePrim("/Brep", "PrelimBrep")
         brep_prim.GetAttribute("shell:pointType").Set(Vt.TokenArray(["BrepPointAPI"]))
         brep_prim.GetAttribute("shell:faceuseCount").Set(Vt.UIntArray([0]))
         brep_prim.GetAttribute("shell:wireEdgeCount").Set(Vt.UIntArray([0]))
@@ -406,48 +406,51 @@ class BrepUsdSchemaValidatorFixtureTestCase(BrepUsdSchemaValidatorBaseTestCase):
             self._requirement_messages(self._check_point_positions(brep_prim), "BA.325"),
         )
 
-    def test_ignored_shell_point_token_does_not_shift_later_brep_position_span(self):
+    def test_empty_region_type_is_reported(self):
         stage = Usd.Stage.CreateInMemory()
-        brep_prim = stage.DefinePrim("/Brep", "BrepArray")
+        brep_prim = stage.DefinePrim("/Brep", "PrelimBrep")
+        region_type = brep_prim.GetAttribute("region:type")
+        region_type.Set(Vt.TokenArray([]))
+        self.assertEqual(1, len(self._requirement_messages(self._check_prim(brep_prim), "BA.700")))
+        region_type.Set(Vt.TokenArray(["voidRegion"]))
+        self.assertEqual([], self._requirement_messages(self._check_prim(brep_prim), "BA.700"))
 
-        # Brep 0 has a face shell whose point token is ignored. Brep 1 has the
-        # sole point-shell occurrence and therefore owns position[0].
-        brep_prim.GetAttribute("brep:regionCount").Set(Vt.UIntArray([1, 1]))
-        brep_prim.GetAttribute("region:shellCount").Set(Vt.UIntArray([1, 1]))
+    def test_ignored_shell_point_token_does_not_shift_later_shell_position_span(self):
+        stage = Usd.Stage.CreateInMemory()
+        brep_prim = stage.DefinePrim("/Brep", "PrelimBrep")
+
+        # Shell 0 is a face shell whose point token is ignored. Shell 1 is the
+        # sole point shell and therefore owns position[0].
+        brep_prim.GetAttribute("region:type").Set(Vt.TokenArray(["voidRegion"]))
+        brep_prim.GetAttribute("region:shellCount").Set(Vt.UIntArray([2]))
         brep_prim.GetAttribute("shell:faceuseCount").Set(Vt.UIntArray([1, 0]))
         brep_prim.GetAttribute("shell:wireEdgeCount").Set(Vt.UIntArray([0, 0]))
-        brep_prim.GetAttribute("shell:pointType").Set(
-            Vt.TokenArray(["BrepPointAPI", "BrepPointAPI"])
-        )
-        brep_prim.GetAttribute("brep:extent").Set(
-            Vt.Vec3dArray([(-1, -1, -1), (1, 1, 1), (9, 9, 9), (11, 11, 11)])
-        )
-        shell_positions = brep_prim.CreateAttribute(
-            "brep:shellPoint:point:position",
-            Sdf.ValueTypeNames.Point3dArray,
-        )
-        shell_positions.Set(Vt.Vec3dArray([(10, 10, 10)]))
-
-        self.assertEqual(
-            [],
-            self._requirement_messages(self._check_point_positions(brep_prim), "BA.325"),
-        )
-        self.assertEqual(
-            [],
-            self._requirement_messages(self._check_shell_point_containment(brep_prim), "BA.710"),
-        )
-
+        brep_prim.GetAttribute("shell:pointType").Set(Vt.TokenArray(["BrepPointAPI", "BrepPointAPI"]))
+        shell_positions = brep_prim.CreateAttribute("brep:shellPoint:point:position", Sdf.ValueTypeNames.Point3dArray)
         shell_positions.Set(Vt.Vec3dArray([(12, 10, 10)]))
-        messages = self._requirement_messages(
-            self._check_shell_point_containment(brep_prim),
-            "BA.710",
-        )
-        self.assertEqual(1, len(messages), messages)
-        self.assertIn("brep #1", messages[0])
+        # extent is optional: without it there is no box to contain the Brep.
+        self.assertEqual([], self._requirement_messages(self._check_shell_point_containment(brep_prim), "BA.710"))
+        brep_prim.GetAttribute("extent").Set(Vt.Vec3fArray([(9, 9, 9), (11, 11, 11)]))
+        shell_positions.Set(Vt.Vec3dArray([(10, 10, 10)]))
+        self.assertEqual([], self._requirement_messages(self._check_shell_point_containment(brep_prim), "BA.710"))
+        shell_positions.Set(Vt.Vec3dArray([(12, 10, 10)]))
+        self.assertEqual(1, len(self._requirement_messages(self._check_shell_point_containment(brep_prim), "BA.710")))
+
+    def test_non_finite_extent_is_reported(self):
+        # An anonymous copy, so the edit cannot reach other tests that open Cube.usda.
+        stage = Usd.Stage.Open(Sdf.Layer.OpenAsAnonymous(str(self.test_files_dir / "Cube.usda")))
+        prim = stage.GetPrimAtPath("/World/Cube")
+        self.assertEqual([], self._requirement_messages(self._check_prim(prim), "BA.020"))
+        prim.GetAttribute("extent").Set(Vt.Vec3fArray([(0, 0, 0), (1, math.inf, 1)]))
+        self.assertEqual(1, len(self._requirement_messages(self._check_prim(prim), "BA.020")))
+        # A time-sampled extent with no default is not checked
+        prim.GetAttribute("extent").Clear()
+        prim.GetAttribute("extent").Set(Vt.Vec3fArray([(0, 0, 0), (1, 1, 1)]), 1.0)
+        self.assertEqual([], self._requirement_messages(self._check_prim(prim), "BA.020"))
 
     def test_authored_pcurve_data_requires_pcurve_api(self):
         stage = Usd.Stage.CreateInMemory()
-        brep_prim = stage.DefinePrim("/Brep", "BrepArray")
+        brep_prim = stage.DefinePrim("/Brep", "PrelimBrep")
         brep_prim.CreateAttribute("brep:curveUv:nurb:order", Sdf.ValueTypeNames.UIntArray).Set(
             Vt.UIntArray([2])
         )
@@ -508,7 +511,7 @@ class BrepUsdSchemaValidatorFixtureTestCase(BrepUsdSchemaValidatorBaseTestCase):
         for attribute_name, token, expected_api in cases:
             with self.subTest(attribute=attribute_name, token=token):
                 stage = Usd.Stage.CreateInMemory()
-                brep_prim = stage.DefinePrim("/Brep", "BrepArray")
+                brep_prim = stage.DefinePrim("/Brep", "PrelimBrep")
                 brep_prim.GetAttribute(attribute_name).Set(Vt.TokenArray([token]))
                 if attribute_name == "shell:pointType":
                     brep_prim.GetAttribute("shell:faceuseCount").Set(Vt.UIntArray([0]))

@@ -254,7 +254,7 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
         shutil.copytree(f"{agents}/operations", f"{package_dir}/operations", ignore=shutil.ignore_patterns("dev_topology.md"))
         shutil.copytree(f"{agents}/skills/smlib-python-api-use", f"{package_dir}/skills/smlib-python-api-use")
 
-        # The BrepArray schema rules, as a separate top-level package that the validator
+        # The PrelimBrep schema rules, as a separate top-level package that the validator
         # imports without importing usd_brep.
         validator_dir = os.path.join(staging_dir, "brep_usdschema_validator")
         os.makedirs(validator_dir)

@@ -86,6 +86,6 @@ REM (pip install "usd-validation-nvidia>=1.22.0,<2").
 echo NOTE: usd_validation_nvidia is resolved from the Python environment; if missing, run: pip install "usd-validation-nvidia>=1.22.0,<2"
 echo.
 echo You can now run the brep_usdschema_validator (from repo root):
-echo   python tools\brep_usdschema_validator_cli\brep_array_handler.py "path\to\your\file.usda"
+echo   python tools\brep_usdschema_validator_cli\brep_handler.py "path\to\your\file.usda"
 echo.
 echo Note: These environment variables are only set for this command prompt session.

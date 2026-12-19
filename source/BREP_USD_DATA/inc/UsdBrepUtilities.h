@@ -23,21 +23,22 @@ namespace UsdBrepData
 USDBREP_EXPORT pxr::TfToken GetNameSpacePropertyToken(const pxr::TfToken& rInstanceToken, const pxr::TfToken& rPropName);
 
 // Register the 'omniSolid/resources' plugin found through the input relative path. Registering the
-// plugin is required prior to Adding AppliedAPISchemas for the BrepArray shape representations
+// plugin is required prior to Adding AppliedAPISchemas for the PrelimBrep shape representations
 USDBREP_EXPORT bool RegisterOmniSolidResourcesPlugin();
 
 // Check if the 'omniSolid/resources' plugin is registered with the pxr::PlugRegistry.
 // Returns true if registered, false otherwise.
 USDBREP_EXPORT bool IsOmniSolidResourcesPluginRegistered();
 
-// Check that OpenUSD knows the BrepArray schemas: false if the plugin was registered after a stage was opened.
+// Check that OpenUSD knows the PrelimBrep schemas: false if the plugin was registered after a stage was opened,
+// or if an earlier version's plugin was loaded instead.
 // Call it only when reading: like opening a stage, it fixes OpenUSD's schema types for the rest of the process.
 USDBREP_EXPORT bool AreOmniSolidSchemasKnown();
 
-// True for a prim that holds Breps: one with the BrepArray type, or one with a brep:regionCount attribute,
-// as a BrepArray written without the omniSolid schema's type name has. SmApiUsdTessellate, the geometry validator
-// and SmApiUsdFindBrepOverlaps use it; USD import, heal and FindBrepArrayPrims still need the type name.
-USDBREP_EXPORT bool IsBrepArrayPrim(const pxr::UsdPrim& rPrim);
+// True for a prim that holds Breps: one with the PrelimBrep type, or one with no type and a region:type
+// attribute, as a PrelimBrep written without the omniSolid schema's type name has. SmApiUsdTessellate, the geometry validator
+// and SmApiUsdFindBrepOverlaps use it; USD import, heal and FindBrepPrims still need the type name.
+USDBREP_EXPORT bool IsBrepPrim(const pxr::UsdPrim& rPrim);
 
 // The smallest float box that contains rRange: min corners rounded down, max corners rounded up, clamped to the finite
 // float range. Empty stays empty.

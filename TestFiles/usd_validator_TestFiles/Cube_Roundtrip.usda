@@ -2,7 +2,7 @@
 
 def "World"
 {
-    def BrepArray "Cube" (
+    def PrelimBrep "Cube" (
         prepend apiSchemas = ["BrepPointAPI:vertexPoint", "BrepCurve3dNurbAPI:edge3dNurb", "BrepSurfaceNurbAPI"]
         customData = {
             string source = ""
@@ -14,9 +14,7 @@ def "World"
         uniform uint[] brep:edge3dNurb:curve3d:nurb:order = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
         uniform uint[] brep:edge3dNurb:curve3d:nurb:vertexCount = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
         uniform double[] brep:edge3dNurb:curve3d:nurb:weights = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
-        uniform double3[] brep:extent = [(-0.00001, -0.00001, -0.00001), (1.00001, 1.00001, 1.00001)]
-        uniform double[] brep:intersectTol3d = [0.00002]
-        uniform uint[] brep:regionCount = [2]
+        uniform double brep:intersectTol3d = 0.00002
         uniform point3d[] brep:surface:nurb:controlVertices = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 0), (1, 0, 1), (1, 1, 0), (1, 1, 1), (0, 0, 0), (0, 0, 1), (1, 0, 0), (1, 0, 1), (0, 1, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1)]
         uniform double[] brep:surface:nurb:uKnots = [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]
         uniform uint[] brep:surface:nurb:uOrder = [2, 2, 2, 2, 2, 2]

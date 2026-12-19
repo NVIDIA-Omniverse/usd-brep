@@ -1,6 +1,6 @@
 ---
 name: smlib-brep-model
-description: "Use for internal SMLib SmBrep model questions, validity and AssertValid audits, topology code and tests, or SmBrepData/BrepArray translation. Do not use for ordinary SM_API or Python operation usage."
+description: "Use for internal SMLib SmBrep model questions, validity and AssertValid audits, topology code and tests, or SmBrepData/PrelimBrep translation. Do not use for ordinary SM_API or Python operation usage."
 ---
 
 <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved. -->
@@ -54,7 +54,7 @@ pairings for suspected reversals. See
 ## Workflow
 
 1. Identify whether the artifact is a live `SmBrep`, flattened `SmBrepData`, persisted data,
-   SM_API/Python object, or USD `BrepArray`.
+   SM_API/Python object, or USD `PrelimBrep`.
 2. Locate the relevant type header and constructor or mutator.
 3. Read the root and local validator predicates that cover the relationship.
 4. Check consuming algorithms when validity is not asserted directly.
@@ -142,7 +142,7 @@ For each behavior change, add:
 4. round-trip or downstream traversal coverage when representation changes;
 5. relevant seam, wire, vertex-loop, radial-edge, and shell forms.
 
-## Work Between SMLib and BrepArray
+## Work Between SMLib and PrelimBrep
 
 Load this skill with `$usd-brep-schema`; each representation has independent authority.
 

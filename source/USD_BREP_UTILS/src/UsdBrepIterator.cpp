@@ -34,7 +34,7 @@ TfSpan<const T> Sub(const VtArray<T>& arr, size_t start, size_t count)
  * UsdBrepView
  ********************************************************************************************************************/
 
-UsdBrepView::UsdBrepView(const UsdBrepArrayData& rArrays, uint32_t iBrepIndex) : m_rArrays(rArrays)
+UsdBrepView::UsdBrepView(const UsdBrepPrimData& rArrays, uint32_t iBrepIndex) : m_rArrays(rArrays)
 {
     m_sSpans.SetStartsAndCountsForBrepIndex(rArrays, iBrepIndex, true, true);
 }
@@ -52,19 +52,6 @@ bool UsdBrepView::HasBrepXSectTol3d() const
 double UsdBrepView::BrepXSectTol3d() const
 {
     return HasBrepXSectTol3d() ? m_rArrays.m_sBrepXSectTol3dArray[BrepIndex()] : 0.0;
-}
-
-bool UsdBrepView::HasBrepExtent() const
-{
-    return BrepIndex() * 2 + 1 < m_rArrays.m_sBrepExtentArray.size();
-}
-GfVec3d UsdBrepView::BrepExtentMin() const
-{
-    return HasBrepExtent() ? m_rArrays.m_sBrepExtentArray[BrepIndex() * 2] : GfVec3d(0.0);
-}
-GfVec3d UsdBrepView::BrepExtentMax() const
-{
-    return HasBrepExtent() ? m_rArrays.m_sBrepExtentArray[BrepIndex() * 2 + 1] : GfVec3d(0.0);
 }
 
 pxr::TfToken UsdBrepView::FaceSurfaceType(uint32_t iLocalFace) const
@@ -706,7 +693,7 @@ TfSpan<const double> UsdBrepView::EdgeuseUVNurbsWeights() const
  * UsdBrepIterator
  ********************************************************************************************************************/
 
-UsdBrepIterator::UsdBrepIterator(const UsdBrepArrayData& rArrays, uint32_t iBrepIndex) : m_rArrays(rArrays), m_iBrepIndex(iBrepIndex)
+UsdBrepIterator::UsdBrepIterator(const UsdBrepPrimData& rArrays, uint32_t iBrepIndex) : m_rArrays(rArrays), m_iBrepIndex(iBrepIndex)
 {
 }
 
@@ -735,7 +722,7 @@ bool UsdBrepIterator::operator==(const UsdBrepIterator& rOther) const
  * UsdBrepRange
  ********************************************************************************************************************/
 
-UsdBrepRange::UsdBrepRange(const UsdBrepArrayData& rArrays) : m_rArrays(rArrays)
+UsdBrepRange::UsdBrepRange(const UsdBrepPrimData& rArrays) : m_rArrays(rArrays)
 {
 }
 

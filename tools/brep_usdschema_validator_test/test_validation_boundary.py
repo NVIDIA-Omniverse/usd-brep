@@ -16,6 +16,7 @@ except ImportError:
     from utils.base_test_case import BrepUsdSchemaValidatorBaseTestCase
 
 from brep_usdschema_validator import BrepUsdSchemaValidator  # noqa: E402
+from brep_usdschema_validator.brep_usdschema_validator import BrepConstants  # noqa: E402
 from pxr import Sdf, Usd, Vt  # noqa: E402
 
 
@@ -31,7 +32,7 @@ class BrepUsdSchemaValidatorBoundaryTestCase(BrepUsdSchemaValidatorBaseTestCase)
     def _open_fixture(self, name):
         stage = Usd.Stage.Open(str(self.test_files_dir / name))
         self.assertIsNotNone(stage)
-        prim = next(p for p in stage.TraverseAll() if p.GetTypeName() == "BrepArray")
+        prim = next(p for p in stage.TraverseAll() if p.GetTypeName() == "PrelimBrep")
         return stage, prim
 
     @staticmethod
@@ -126,7 +127,7 @@ class BrepUsdSchemaValidatorBoundaryTestCase(BrepUsdSchemaValidatorBaseTestCase)
                     # Deliberately incomplete data: exercise CheckPrim's diagnostics,
                     # not endpoint geometry evaluation (which requires vertex positions).
                     stage = Usd.Stage.CreateInMemory()
-                    prim = stage.DefinePrim("/Brep", "BrepArray")
+                    prim = stage.DefinePrim("/Brep", "PrelimBrep")
                     prim.CreateAttribute("edge:curveType", Sdf.ValueTypeNames.TokenArray).Set(Vt.TokenArray([
                         f"BrepCurve3d{first_curve}API", f"BrepCurve3d{second_curve}API",
                     ]))
@@ -136,8 +137,7 @@ class BrepUsdSchemaValidatorBoundaryTestCase(BrepUsdSchemaValidatorBaseTestCase)
                     spec = Sdf.AttributeSpec(stage.GetRootLayer().GetPrimAtPath("/Brep"),
                                              "edge:range", value_type)
                     spec.default = values
-                    prim.CreateAttribute("brep:intersectTol3d", Sdf.ValueTypeNames.DoubleArray).Set(
-                        Vt.DoubleArray([math.nan]))
+                    prim.CreateAttribute("brep:intersectTol3d", Sdf.ValueTypeNames.Double).Set(math.nan)
 
                     issues = self._issues(prim)
                     codes = self._codes(issues)
@@ -154,7 +154,7 @@ class BrepUsdSchemaValidatorBoundaryTestCase(BrepUsdSchemaValidatorBaseTestCase)
             for param_max in (math.pi, 2 * math.pi, -1.0, 2 * math.pi + 1.0):
                 with self.subTest(curve=curve, param_max=param_max):
                     stage = Usd.Stage.CreateInMemory()
-                    prim = stage.DefinePrim("/Brep", "BrepArray")
+                    prim = stage.DefinePrim("/Brep", "PrelimBrep")
                     prim.CreateAttribute("edge:curveType", Sdf.ValueTypeNames.TokenArray).Set(
                         Vt.TokenArray([f"BrepCurve3d{curve}API"]))
                     prim.CreateAttribute("edge:range", Sdf.ValueTypeNames.DoubleArray).Set(
@@ -226,5 +226,31 @@ class BrepUsdSchemaValidatorBoundaryTestCase(BrepUsdSchemaValidatorBaseTestCase)
         for tol, fails in ((1.0e-12, False), (0.0, True), (-1.0e-6, True), (math.nan, True), (math.inf, True)):
             with self.subTest(tol=tol):
                 stage, prim = self._open_fixture("Cube.usda")
-                prim.GetAttribute("brep:intersectTol3d").Set(Vt.DoubleArray([tol]))
+                prim.GetAttribute("brep:intersectTol3d").Set(tol)
                 self.assertEqual("BA.010" in self._codes(self._issues(prim)), fails)
+
+    def test_blocked_or_valueless_tolerance_fails_ba010(self):
+        for block in (True, False):
+            with self.subTest(block=block):
+                stage, prim = self._open_fixture("CubeBrep.usda")
+                attr = prim.GetAttribute("brep:intersectTol3d")
+                attr.Block() if block else attr.Clear()
+                self.assertIn("BA.010", self._codes(self._issues(prim)))
+
+    def test_blocked_or_valueless_region_type_fails_ba700(self):
+        for block in (True, False):
+            with self.subTest(block=block):
+                stage, prim = self._open_fixture("CubeBrep.usda")
+                attr = prim.GetAttribute("region:type")
+                attr.Block() if block else attr.Clear()
+                self.assertIn("BA.700", self._codes(self._issues(prim)))
+
+    def test_only_the_tolerance_scalar_reads_as_a_list(self):
+        stage = Usd.Stage.CreateInMemory()
+        prim = stage.DefinePrim("/Brep", "PrelimBrep")
+        spec = Sdf.AttributeSpec(stage.GetRootLayer().GetPrimAtPath("/Brep"),
+                                 "brep:wireEdge3dNurb:curve3d:nurb:weights", Sdf.ValueTypeNames.Double)
+        spec.default = 0.5
+        prim.CreateAttribute("brep:intersectTol3d", Sdf.ValueTypeNames.Double).Set(1.0e-5)
+        self.assertEqual(BrepConstants.safe_get_attribute(prim, "brep:intersectTol3d"), [1.0e-5])
+        self.assertEqual(BrepConstants.safe_get_attribute(prim, "brep:wireEdge3dNurb:curve3d:nurb:weights"), [])

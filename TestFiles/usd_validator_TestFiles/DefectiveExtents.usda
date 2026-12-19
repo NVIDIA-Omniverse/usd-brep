@@ -7,11 +7,10 @@
 
 def Xform "World"
 {
-    def BrepArray "DefectiveExtents"
+    def PrelimBrep "DefectiveExtents"
     {
         # Basic brep attributes
-        uniform double[] brep:intersectTol3d = [0.00001]
-        uniform uint[] brep:regionCount = [1]
+        uniform double brep:intersectTol3d = 0.00001
         
         # Defective extent ranges to test independent validation
         uniform double[] brep:xExtent = [1.0]  # BA.039: Wrong structure (only 1 element instead of 2)

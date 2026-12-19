@@ -14,12 +14,12 @@
 namespace occt
 {
 
-// Parse ASCII `.brep` text in rOcctText and author a BrepArray prim under rRootPath of rStage.
+// Parse ASCII `.brep` text in rOcctText and author a PrelimBrep prim under rRootPath of rStage.
 // Returns false (with rError) on parse/topology/staging/write failure.
 bool ConvertOcctTextToUsd(const std::string& rOcctText, const pxr::UsdStageRefPtr& rStage, const pxr::SdfPath& rRootPath, std::string& rError);
 
 // Parse `.brep` bytes in rOcctData (auto-detecting ASCII BRepTools vs binary BinTools format) and
-// author a BrepArray prim under rRootPath of rStage. Returns false (with rError) on failure.
+// author a PrelimBrep prim under rRootPath of rStage. Returns false (with rError) on failure.
 bool ConvertOcctDataToUsd(const std::string& rOcctData, const pxr::UsdStageRefPtr& rStage, const pxr::SdfPath& rRootPath, std::string& rError);
 
 // Convenience: read rInputOcctPath, convert, and export to rOutputUsdPath (extension picks the USD

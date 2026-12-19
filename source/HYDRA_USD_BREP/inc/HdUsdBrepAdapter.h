@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2024-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-#ifndef HD_USD_BREP_BREP_ARRAY_ADAPTER_H
-#define HD_USD_BREP_BREP_ARRAY_ADAPTER_H
+#ifndef HD_USD_BREP_BREP_ADAPTER_H
+#define HD_USD_BREP_BREP_ADAPTER_H
 
 #include "HdUsdBrepApi.h"
 
@@ -11,12 +11,12 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
-/// \class HdUsdBrepArrayAdapter
+/// \class HdUsdBrepAdapter
 ///
-/// Presents BrepArray prims to Hydra as generative procedurals for
-/// HdUsdBrepArrayProcedural, supplying hdGp:proceduralType and the tessellation.
+/// Presents PrelimBrep prims to Hydra as generative procedurals for
+/// HdUsdBrepProcedural, supplying hdGp:proceduralType and the tessellation.
 ///
-class HdUsdBrepArrayAdapter : public UsdImagingInstanceablePrimAdapter
+class HdUsdBrepAdapter : public UsdImagingInstanceablePrimAdapter
 {
 public:
 
@@ -42,7 +42,7 @@ public:
     ) override;
 
     // ---------------------------------------------------------------------- //
-    /// \name Legacy render index: required no-ops, in HdUsdBrepArrayAdapterLegacy.cpp
+    /// \name Legacy render index: required no-ops, in HdUsdBrepAdapterLegacy.cpp
     // ---------------------------------------------------------------------- //
 
     HDUSDBREP_API SdfPath
@@ -74,4 +74,4 @@ protected:
 
 PXR_NAMESPACE_CLOSE_SCOPE
 
-#endif // HD_USD_BREP_BREP_ARRAY_ADAPTER_H
+#endif // HD_USD_BREP_BREP_ADAPTER_H

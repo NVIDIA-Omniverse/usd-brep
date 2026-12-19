@@ -36,8 +36,6 @@ PXR_NAMESPACE_OPEN_SCOPE
        ((shellPoint,                          "shellPoint"))                        \
        ((brepPointPosition,                   "brep:__INSTANCE_NAME__:point:position")) \
        ((brepIntersectTol3d,                  "brep:intersectTol3d"))         \
-       ((brepExtent,                          "brep:extent"))                 \
-       ((brepRegionCount,                     "brep:regionCount"))            \
        ((regionShellCount,                    "region:shellCount"))           \
        ((regionType,                          "region:type"))                 \
           ((solidRegion,                         "solidRegion"))              \

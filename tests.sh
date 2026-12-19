@@ -204,6 +204,13 @@ if ensure_binary_or_handle "brep_usdschema_validator Python unittests" "${PWD}/_
     record "brep_usdschema_validator Python unittests" $?
 fi
 
+if ensure_binary_or_handle "brep_schema_convert Python unittests" "${PWD}/_build/${platform}/release/usd_test_app"; then
+    echo "Running brep_schema_convert Python unittests"
+    apply_runtime_lib_path
+    "$(repo_python)" -m unittest discover -s tools/brep_schema_convert_test -p "test_*.py"
+    record "brep_schema_convert Python unittests" $?
+fi
+
 # OCCT occt_to_usd importer tests run everywhere (including CI) as a hard gate:
 # they convert the committed .brep corpus to USD, validate the schema, and run a
 # SMLib AssertValid round-trip. usd_test_app (spawned by --assert-valid) links the

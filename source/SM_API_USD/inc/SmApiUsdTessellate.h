@@ -3,7 +3,7 @@
 
 /******************************************************************//**
 * FILE NAME --- SmApiUsdTessellate.h
-* PURPOSE: Tessellate a loaded BrepArray prim into UsdGeomMesh-ready arrays.
+* PURPOSE: Tessellate a loaded PrelimBrep prim into UsdGeomMesh-ready arrays.
 *          Unlike the file-based SmApiUsd.h, this uses pxr types.
 **********************************************************************/
 
@@ -25,8 +25,8 @@
 #include <string>
 #include <vector>
 
-/// Mesh data for one Brep of a BrepArray. A negative packed index marks a whole-prim
-/// failure. Boundaries are kept even if the surface fails.
+/// Mesh data for the Brep of a PrelimBrep. The packed index is 0, or negative for a
+/// whole-prim failure. Boundaries are kept even if the surface fails.
 struct SmApiUsdTessellatedBrep
 {
     std::int64_t                   m_iPackedBrepIndex = -1;
@@ -48,21 +48,21 @@ struct SmApiUsdTessellatedBrep
     pxr::TfToken                   m_sSubdivisionScheme;
     pxr::VtArray<pxr::VtIntArray>  m_sSubsetIndices;
     pxr::VtArray<pxr::SdfPath>     m_sSubsetMaterialPaths;
-    pxr::SdfPath                   m_sMaterialPath;                 ///< bound by a "brep" GeomSubset; empty if the BrepArray's binding applies
+    pxr::SdfPath                   m_sMaterialPath;                 ///< bound by a "brep" GeomSubset; empty if the PrelimBrep's binding applies
 };
 
-/// Import, tessellate and extract each Brep of a BrepArray prim, one result per member in
-/// packed order. Members fail independently; SmApiTessellate keeps partial meshes. Uses a
+/// Import, tessellate and extract the Brep of a PrelimBrep prim, with one result.
+/// SmApiTessellate keeps partial meshes. Uses a
 /// context private to the call, so concurrent calls are safe while the stage is not being
 /// modified. Returns an error with one whole-prim result if the prim
-/// cannot be read or has no Breps; malformed packed data stops at that member.
-SM_API_USD_EXPORT SmStatus SmApiUsdTessellateBrepArray
+/// cannot be read or has no Brep.
+SM_API_USD_EXPORT SmStatus SmApiUsdTessellateBrep
 (
-    const pxr::UsdPrim                     & crBrepArray,          ///< [in ]: BrepArray prim
+    const pxr::UsdPrim                     & crBrep,          ///< [in ]: PrelimBrep prim
     const SmTessellationParams             & crParams,             ///< [in ]: tessellation quality controls
     SmBoolean                                bHealerIsEnabled,     ///< [in ]: run the healer while importing
     double                                   dBoundaryAngleTolDeg, ///< [in ]: edge sampling angle (deg), 0 = none
-    std::vector<SmApiUsdTessellatedBrep>   & rResults              ///< [out]: one entry per member
+    std::vector<SmApiUsdTessellatedBrep>   & rResults              ///< [out]: one entry
 );
 
 #endif // _SM_API_USD_TESSELLATE_H_

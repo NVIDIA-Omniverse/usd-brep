@@ -10,7 +10,7 @@ from typing import Literal, Sequence, overload
 from . import Brep, PolyBrep
 
 
-class BrepArrayHealResult:
+class BrepHealResult:
     @property
     def prim_path(self) -> str | None: ...
     @property
@@ -166,7 +166,7 @@ def tessellate_file(
     heal: bool = False,
     threads: int = 0,
 ) -> list[MeshTessellationResult]: ...
-def heal_file(input: str, output: str, *, threads: int = 0) -> list[BrepArrayHealResult]: ...
+def heal_file(input: str, output: str, *, threads: int = 0) -> list[BrepHealResult]: ...
 def validate_geometry_file(input: str, *, level: int = 2) -> list[GeometryValidationResult]: ...
 def find_brep_overlaps_file(
     input: str,

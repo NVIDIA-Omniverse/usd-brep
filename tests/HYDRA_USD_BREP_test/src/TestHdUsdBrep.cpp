@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-#include "HdUsdBrepArrayAdapter.h" // first: brings HdUsdBrepImagingHeaders.h
+#include "HdUsdBrepAdapter.h" // first: brings HdUsdBrepImagingHeaders.h
 #include "HYDRA_USD_BREP_test.h"
 #include "SmApiTessellationParams.h"
 #include "SmApiUsdTessellate.h"
 
-#include "HdUsdBrepArrayProcedural.h"
+#include "HdUsdBrepProcedural.h"
 #include "pxr/imaging/hd/retainedSceneIndex.h"
 #include "pxr/imaging/hd/primvarsSchema.h"
 #include "pxr/imaging/hd/xformSchema.h"
@@ -28,7 +28,7 @@ PXR_NAMESPACE_USING_DIRECTIVE
 static std::vector<SmApiUsdTessellatedBrep> Tessellate(const UsdPrim& prim)
 {
     std::vector<SmApiUsdTessellatedBrep> results;
-    SmApiUsdTessellateBrepArray(prim, SmTessellationParams(), FALSE, 5.0, results);
+    SmApiUsdTessellateBrep(prim, SmTessellationParams(), FALSE, 5.0, results);
     return results;
 }
 class Globals : public UsdImagingDataSourceStageGlobals
@@ -49,7 +49,7 @@ static const Globals s_globals;
 // The adapter's data for prim, as a generative procedural in a retained scene.
 static HdRetainedSceneIndexRefPtr AdapterScene(const UsdPrim& prim)
 {
-    HdUsdBrepArrayAdapter adapter;
+    HdUsdBrepAdapter adapter;
     auto scene = HdRetainedSceneIndex::New();
     scene->AddPrims({ { prim.GetPath(), TfToken("generativeProcedural"), adapter.GetImagingSubprimData(prim, TfToken(), s_globals) } });
     return scene;
@@ -58,51 +58,64 @@ static void TestMultipleBodies(const char* filename)
 {
     auto stage = UsdStage::Open(filename);
     Check(bool(stage), "open multiple-body fixture");
-    auto prim = stage->GetPrimAtPath(SdfPath("/World/Brep0"));
-    // Body 0 has its own material; body 1 keeps the BrepArray's, which Hydra resolves.
+    // The two bodies are two PrelimBrep prims, /World/Brep0/Brep_0 and Brep_1.
+    // Body 0 has its own material; body 1 keeps the PrelimBrep's, which Hydra resolves.
     auto red = UsdShadeMaterial::Define(stage, SdfPath("/Looks/Red"));
     auto blue = UsdShadeMaterial::Define(stage, SdfPath("/Looks/Blue"));
-    Check(UsdShadeMaterialBindingAPI::Apply(prim).Bind(red), "bind BrepArray material");
-    auto bodySubset = UsdGeomSubset::Define(stage, prim.GetPath().AppendChild(TfToken("BodyMaterial")));
-    Check(bodySubset.GetElementTypeAttr().Set(TfToken("brep")), "author body subset elementType");
-    Check(bodySubset.GetIndicesAttr().Set(VtIntArray{ 0 }), "author body subset indices");
-    Check(UsdShadeMaterialBindingAPI::Apply(bodySubset.GetPrim()).Bind(blue), "bind body material");
-    auto results = Tessellate(prim);
-    Check(results.size() == 2, "expected two bodies in one BrepArray");
-    auto scene = AdapterScene(prim);
-    // A resolved "full" binding on the BrepArray, as usdview supplies; both meshes must keep it.
-    const SdfPath full("/Looks/Full");
-    auto fullBinding = HdMaterialBindingSchema::Builder().SetPath(HdRetainedTypedSampledDataSource<SdfPath>::New(full)).Build();
-    auto bindings = HdRetainedContainerDataSource::New(TfToken("full"), fullBinding);
-    auto source = scene->GetPrim(prim.GetPath()).dataSource;
-    scene->AddPrims({ { prim.GetPath(),
-                        TfToken("generativeProcedural"),
-                        HdOverlayContainerDataSource::New(
-                            HdRetainedContainerDataSource::New(HdMaterialBindingsSchemaTokens->materialBindings, bindings),
-                            source
-                        ) } });
-    HdUsdBrepArrayProcedural proc(prim.GetPath());
-    HdSceneIndexObserver::DirtiedPrimEntries dirties;
-    auto children = proc.Update(scene, HdGpGenerativeProcedural::ChildPrimTypeMap(), HdGpGenerativeProcedural::DependencyMap(), &dirties);
-    Check(children.size() == 4, "expected two meshes and two boundary curve prims");
-    for (size_t i = 0; i < results.size(); ++i)
+    VtVec3fArray firstBodyPoints;
+    for (int body = 0; body < 2; ++body)
     {
-        auto edgePath = prim.GetPath().AppendChild(TfToken("brep_edges_" + std::to_string(i)));
-        auto edgeChild = proc.GetChildPrim(scene, edgePath);
+        auto prim = stage->GetPrimAtPath(SdfPath("/World/Brep0/Brep_" + std::to_string(body)));
+        Check(UsdShadeMaterialBindingAPI::Apply(prim).Bind(red), "bind PrelimBrep material");
+        if (body == 0)
+        {
+            auto bodySubset = UsdGeomSubset::Define(stage, prim.GetPath().AppendChild(TfToken("BodyMaterial")));
+            Check(bodySubset.GetElementTypeAttr().Set(TfToken("brep")), "author body subset elementType");
+            Check(bodySubset.GetIndicesAttr().Set(VtIntArray{ 0 }), "author body subset indices");
+            Check(UsdShadeMaterialBindingAPI::Apply(bodySubset.GetPrim()).Bind(blue), "bind body material");
+        }
+        auto results = Tessellate(prim);
+        Check(results.size() == 1, "expected one body in each PrelimBrep");
+        auto scene = AdapterScene(prim);
+        // A resolved "full" binding on the PrelimBrep, as usdview supplies; the mesh must keep it.
+        const SdfPath full("/Looks/Full");
+        auto fullBinding = HdMaterialBindingSchema::Builder().SetPath(HdRetainedTypedSampledDataSource<SdfPath>::New(full)).Build();
+        auto bindings = HdRetainedContainerDataSource::New(TfToken("full"), fullBinding);
+        auto source = scene->GetPrim(prim.GetPath()).dataSource;
+        scene->AddPrims({ { prim.GetPath(),
+                            TfToken("generativeProcedural"),
+                            HdOverlayContainerDataSource::New(
+                                HdRetainedContainerDataSource::New(HdMaterialBindingsSchemaTokens->materialBindings, bindings),
+                                source
+                            ) } });
+        HdUsdBrepProcedural proc(prim.GetPath());
+        HdSceneIndexObserver::DirtiedPrimEntries dirties;
+        auto children = proc.Update(scene, HdGpGenerativeProcedural::ChildPrimTypeMap(), HdGpGenerativeProcedural::DependencyMap(), &dirties);
+        Check(children.size() == 2, "expected a mesh and a boundary curve prim");
+        auto edgeChild = proc.GetChildPrim(scene, prim.GetPath().AppendChild(TfToken("brep_edges_0")));
         Check(edgeChild.primType == TfToken("basisCurves"), "missing boundary curves");
-        Check(PrimvarVec3fArray(edgeChild.dataSource, "points") == results[i].m_sBoundaryPoints, "boundary points changed during Hydra handoff");
-        auto path = prim.GetPath().AppendChild(TfToken("tessellated_mesh_" + std::to_string(i)));
+        Check(PrimvarVec3fArray(edgeChild.dataSource, "points") == results[0].m_sBoundaryPoints, "boundary points changed during Hydra handoff");
+        auto path = prim.GetPath().AppendChild(TfToken("tessellated_mesh_0"));
         Check(children.count(path) == 1, "missing body mesh");
         auto child = proc.GetChildPrim(scene, path);
         Check(child.primType == TfToken("mesh"), "body child is not a mesh");
-        Check(PrimvarVec3fArray(child.dataSource, "points") == results[i].m_sPoints, "body mesh points changed during Hydra handoff");
+        const VtVec3fArray points = PrimvarVec3fArray(child.dataSource, "points");
+        Check(points == results[0].m_sPoints, "body mesh points changed during Hydra handoff");
+        if (body == 0)
+        {
+            firstBodyPoints = points;
+        }
+        else
+        {
+            Check(points != firstBodyPoints, "bodies lost their own positions");
+        }
         auto bound = [&](const TfToken& purpose)
         {
             auto material = HdMaterialBindingsSchema::GetFromParent(child.dataSource).GetMaterialBinding(purpose).GetPath();
             return material ? material->GetTypedValue(0) : SdfPath();
         };
-        Check(bound(TfToken()) == (i == 0 ? blue.GetPath() : SdfPath()), "body material binding");
-        Check(bound(TfToken("full")) == full, "lost the BrepArray's purpose-specific binding");
+        Check(bound(TfToken()) == (body == 0 ? blue.GetPath() : SdfPath()), "body material binding");
+        Check(bound(TfToken("full")) == full, "lost the PrelimBrep's purpose-specific binding");
     }
     std::cout << "PASS: two bodies produce distinct meshes at their authored positions and materials\n";
 }
@@ -152,7 +165,7 @@ int main(int argc, char** argv)
                                 ) } });
         };
         bindResolved(red.GetPath());
-        HdUsdBrepArrayProcedural proc(prim.GetPath());
+        HdUsdBrepProcedural proc(prim.GetPath());
         HdSceneIndexObserver::DirtiedPrimEntries dirties;
         auto children = proc.Update(scene, HdGpGenerativeProcedural::ChildPrimTypeMap(), HdGpGenerativeProcedural::DependencyMap(), &dirties);
         const auto isMesh = [](const auto& entry)
@@ -230,7 +243,7 @@ int main(int argc, char** argv)
             HdRetainedContainerDataSource::New(TfToken("7"), Require(tessData->Get(TfToken("0")), "missing body 0"))
         );
         scene->AddPrims({ { prim.GetPath(), TfToken("generativeProcedural"), remapped } });
-        HdUsdBrepArrayProcedural remappedProc(prim.GetPath());
+        HdUsdBrepProcedural remappedProc(prim.GetPath());
         auto remappedChildren = remappedProc
                                     .Update(scene, HdGpGenerativeProcedural::ChildPrimTypeMap(), HdGpGenerativeProcedural::DependencyMap(), &dirties);
         SdfPath stablePath = prim.GetPath().AppendChild(TfToken("tessellated_mesh_7"));

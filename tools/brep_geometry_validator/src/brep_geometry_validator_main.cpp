@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 //
-// brep_geometry_validator - standalone SMLib geometry/topology validator for USD BrepArray prims.
+// brep_geometry_validator - standalone SMLib geometry/topology validator for USD PrelimBrep prims.
 //
-// Imports every unique BrepArray prim found in the input USD file(s) into a real SmBrep and runs
+// Imports every unique PrelimBrep prim found in the input USD file(s) into a real SmBrep and runs
 // SmBrep::AssertValid on it (SmApiUsdGeometryValidate). This is the kernel-level "is the built
 // solid actually sound" check (closing loops, manifold edges, on-surface UV trim curves, ...). It is a sibling of the
 // schema-level brep_usdschema_validator (the BA.xxx checks): the schema validator checks the USD data is
@@ -21,7 +21,7 @@
 //
 // Output: one machine-parseable summary line per file
 //   BREP_GEOMETRY file=<path> breps=<N> invalid=<M> checksFailed=<K>
-// plus (unless --quiet) a FAIL[j] line per failed check (includes the BrepArray prim path).
+// plus (unless --quiet) a FAIL[j] line per failed check (includes the PrelimBrep prim path).
 //
 // Exit code: 0 when every brep in every input is valid; otherwise the number of invalid
 // breps (capped at 250). Hard errors (no input, open/import failure, zero breps) also yield
@@ -105,7 +105,7 @@ void PrintUsage(const char* zProg)
         "usage:\n"
         "  %s <input.usd> [more.usd ...]\n"
         "\n"
-        "Import each BrepArray prim into an SmBrep and run SmBrep::AssertValid.\n"
+        "Import each PrelimBrep prim into an SmBrep and run SmBrep::AssertValid.\n"
         "\n"
         "options:\n"
         "  --level <0|1|2>   AssertValid depth: 0 fastest, 2 = all tests (default 2)\n"
@@ -217,7 +217,7 @@ void ReportProgress(bool bProgress, size_t iProcessed, size_t iPrimTotal, int iB
     std::fflush(stderr);
 }
 
-// Import + validate every BrepArray prim in one file. Returns the number of invalid breps;
+// Import + validate every PrelimBrep prim in one file. Returns the number of invalid breps;
 // sets rbHardError on open/import problems (which also count as "not clean").
 int ValidateFile(const std::string& sInput, int iLevel, bool bQuiet, bool bProgress,
                  bool bDiscoveryStats, bool& rbHardError, int iWorkers,
@@ -258,7 +258,7 @@ int ValidateFile(const std::string& sInput, int iLevel, bool bQuiet, bool bProgr
     size_t iDiscoveryPrimCount = 0;
     if (SmApiUsdFindGeometryPrims(sStage, vOrderedBreps, &iDiscoveryPrimCount) != SM_SUCCESS)
     {
-        std::fprintf(stderr, "ERROR: failed to search for BrepArray prims in %s\n", sInput.c_str());
+        std::fprintf(stderr, "ERROR: failed to search for PrelimBrep prims in %s\n", sInput.c_str());
         std::printf("BREP_GEOMETRY file=%s open=FAIL\n", sInput.c_str());
         rbHardError = true;
         return 0;
@@ -271,10 +271,10 @@ int ValidateFile(const std::string& sInput, int iLevel, bool bQuiet, bool bProgr
 
     if (vOrderedBreps.empty())
     {
-        // No BrepArray prims at all: treat as a hard error so a silent "nothing to check" cannot
+        // No PrelimBrep prims at all: treat as a hard error so a silent "nothing to check" cannot
         // be mistaken for success. Keep the invalid<=breps invariant (invalid=0); the hard-error
         // state is carried by rbHardError -> the non-zero process exit code instead.
-        std::fprintf(stderr, "ERROR: no BrepArray prims found in %s\n", sInput.c_str());
+        std::fprintf(stderr, "ERROR: no PrelimBrep prims found in %s\n", sInput.c_str());
         std::printf("BREP_GEOMETRY file=%s breps=0 invalid=0 checksFailed=0\n", sInput.c_str());
         rbHardError = true;
         return 0;
@@ -295,7 +295,7 @@ int ValidateFile(const std::string& sInput, int iLevel, bool bQuiet, bool bProgr
     if (bProgress)
     {
         std::fprintf(stderr,
-                     "[BrepGeometry] Processing %zu BrepArray prim(s) in %s (import, validate, release)...\n",
+                     "[BrepGeometry] Processing %zu PrelimBrep prim(s) in %s (import, validate, release)...\n",
                      vOrderedBreps.size(), sInput.c_str());
         if (iWorkers != 1)
         {
@@ -484,7 +484,7 @@ int main(int argc, char** argv)
         return 2;
     }
 
-    // Register the omniSolid schema plugin before opening any stage so BrepArray prims resolve.
+    // Register the omniSolid schema plugin before opening any stage so PrelimBrep prims resolve.
     if (!UsdBrepData::IsOmniSolidResourcesPluginRegistered())
     {
         // In a release package the schema is in omniSolid/resources, beside bin/.

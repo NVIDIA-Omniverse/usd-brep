@@ -648,7 +648,7 @@ SMU_EXPORT SmStatus SMU_BrepConvert::PopulateMeshAttr
     }
 
     // Set the mesh backpointer to source Brep
-    pAttr = SM_CAST_PTR(SmSdfPathAttribute, crSmPolyBrep.FindAttribute(SM_AI_BREP_ARRAY));
+    pAttr = SM_CAST_PTR(SmSdfPathAttribute, crSmPolyBrep.FindAttribute(SM_AI_BREP));
     if (pAttr && (pAttr->GetMaterialPaths()->size() > 0) )
     {
         SdfPath sBrepPath(pAttr->GetMaterialPaths()->front());

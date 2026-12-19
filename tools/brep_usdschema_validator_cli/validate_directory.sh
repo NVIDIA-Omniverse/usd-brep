@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-# Wrapper script to run brep_array_handler on all USD files in a directory
+# Wrapper script to run brep_handler on all USD files in a directory
 # and summarize output messages by type for each file.
 
 # Get the directory where this script is located
@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ $# -lt 1 ]; then
     echo "Usage: $0 <directory_path>"
     echo ""
-    echo "This script runs brep_array_handler on all USD files (.usd, .usda, .usdc) in the specified directory"
+    echo "This script runs brep_handler on all USD files (.usd, .usda, .usdc) in the specified directory"
     echo "and summarizes validation messages by type for each file."
     exit 1
 fi
@@ -33,12 +33,12 @@ if ! source "$SCRIPT_DIR/setup_env.sh" > /dev/null 2>&1; then
     exit 1
 fi
 
-# Get the path to brep_array_handler.py
-BREP_HANDLER="$SCRIPT_DIR/brep_array_handler.py"
+# Get the path to brep_handler.py
+BREP_HANDLER="$SCRIPT_DIR/brep_handler.py"
 
-# Check if brep_array_handler.py exists
+# Check if brep_handler.py exists
 if [ ! -f "$BREP_HANDLER" ]; then
-    echo "ERROR: brep_array_handler.py not found at $BREP_HANDLER"
+    echo "ERROR: brep_handler.py not found at $BREP_HANDLER"
     exit 1
 fi
 
@@ -53,7 +53,7 @@ if [ ${#USD_FILES[@]} -eq 0 ]; then
 fi
 
 # Function to categorize and count messages by type
-# Returns counts via global variables: _FAILURE_COUNT, _ERROR_COUNT, _WARNING_COUNT, _INFO_COUNT, _PASSED, _NO_BREP_ARRAYS
+# Returns counts via global variables: _FAILURE_COUNT, _ERROR_COUNT, _WARNING_COUNT, _INFO_COUNT, _PASSED, _NO_BREPS
 categorize_output() {
     local output="$1"
     local file="$2"
@@ -64,7 +64,7 @@ categorize_output() {
     _WARNING_COUNT=0
     _INFO_COUNT=0
     _PASSED=false
-    _NO_BREP_ARRAYS=false
+    _NO_BREPS=false
     
     # Use associative arrays to track unique messages with their requirement codes
     # Key is normalized message, value is "message|requirement"
@@ -253,8 +253,8 @@ categorize_output() {
             fi
         elif [[ "$normalized" =~ "Validation passed: No issues found" ]]; then
             _PASSED=true
-        elif [[ "$normalized" =~ "No BrepArray prims found" ]]; then
-            _NO_BREP_ARRAYS=true
+        elif [[ "$normalized" =~ "No PrelimBrep prims found" ]]; then
+            _NO_BREPS=true
         elif [[ "$normalized" =~ ^(ERROR|Error:) ]]; then
             # Store unique message only if not already present
             if [[ ! -v unique_other["$normalized"] ]]; then
@@ -266,8 +266,8 @@ categorize_output() {
     # Print summary for this file
     echo "Path: $file"
     
-    if [ "$_NO_BREP_ARRAYS" = true ]; then
-        echo "  Status: No BrepArray prims found"
+    if [ "$_NO_BREPS" = true ]; then
+        echo "  Status: No PrelimBrep prims found"
     elif [ "$_PASSED" = true ]; then
         echo "  Status: PASSED - No issues found"
     elif [ $_FAILURE_COUNT -gt 0 ] || [ $_ERROR_COUNT -gt 0 ]; then
@@ -338,7 +338,7 @@ process_file() {
     local repo_root="$3"
     local brep_handler="$4"
     
-    # Run brep_array_handler and capture output
+    # Run brep_handler and capture output
     output=$(cd "$repo_root" && "${PYTHON:-python3}" "$brep_handler" "$usd_file" 2>&1)
     exit_code=$?
     
@@ -348,7 +348,7 @@ process_file() {
         # Redirect output to temp file, then append counts
         categorize_output "$output" "$usd_file" > "$temp_file"
         # Append counts line (global variables are set by categorize_output)
-        echo "COUNTS:${_FAILURE_COUNT:-0}:${_ERROR_COUNT:-0}:${_WARNING_COUNT:-0}:${_INFO_COUNT:-0}:${_PASSED:-false}:${_NO_BREP_ARRAYS:-false}" >> "$temp_file"
+        echo "COUNTS:${_FAILURE_COUNT:-0}:${_ERROR_COUNT:-0}:${_WARNING_COUNT:-0}:${_INFO_COUNT:-0}:${_PASSED:-false}:${_NO_BREPS:-false}:${exit_code}" >> "$temp_file"
         # Append requirement counts and descriptions
         {
             for req in "${!req_error_counts[@]}"; do
@@ -376,7 +376,7 @@ process_file() {
             echo "  Output:"
             echo "$output" | sed 's/^/    /'
             echo ""
-            echo "COUNTS:0:0:0:0:false:false"
+            echo "COUNTS:0:0:0:0:false:false:${exit_code}"
         } > "$temp_file"
     fi
 }
@@ -418,6 +418,7 @@ TOTAL_WARNINGS=0
 TOTAL_INFOS=0
 PASSED_FILES=0
 FAILED_FILES=0
+UNCHECKED_FILES=0
 
 # Aggregate requirement counts across all files
 declare -A total_req_error_counts
@@ -440,8 +441,8 @@ for i in "${!job_files[@]}"; do
         file_outputs+=("$file_output")
         
         # Extract counts from the COUNTS line
-        counts_line=$(grep "^COUNTS:" "$temp_file" || echo "COUNTS:0:0:0:0:false:false")
-        IFS=':' read -r _ failures errors warnings infos passed no_brep <<< "$counts_line"
+        counts_line=$(grep "^COUNTS:" "$temp_file" || echo "COUNTS:0:0:0:0:false:false:2")
+        IFS=':' read -r _ failures errors warnings infos passed no_brep handler_exit <<< "$counts_line"
         
         # Provide default values if parsing failed or values are empty
         failures=${failures:-0}
@@ -450,6 +451,7 @@ for i in "${!job_files[@]}"; do
         infos=${infos:-0}
         passed=${passed:-false}
         no_brep=${no_brep:-false}
+        handler_exit=${handler_exit:-2}
         
         # Accumulate counts (ensure they're treated as integers)
         TOTAL_FAILURES=$((TOTAL_FAILURES + failures))
@@ -483,18 +485,19 @@ for i in "${!job_files[@]}"; do
             fi
         done < <(grep "^REQ_" "$temp_file" 2>/dev/null || true)
         
-        # Check if validation passed
-        if [ "$passed" = "true" ]; then
-            ((PASSED_FILES++))
-        elif [ "$failures" -gt 0 ] || [ "$errors" -gt 0 ]; then
+        # Check handler exit status: 0 = passed, 1 = failed validation, anything else = could not be checked
+        if [ "$handler_exit" -ne 0 ] && [ "$handler_exit" -ne 1 ]; then
+            ((UNCHECKED_FILES++))
+        elif [ "$handler_exit" -eq 1 ] || [ "$failures" -gt 0 ] || [ "$errors" -gt 0 ]; then
             ((FAILED_FILES++))
+        elif [ "$passed" = "true" ]; then
+            ((PASSED_FILES++))
         elif [ "$no_brep" = "false" ]; then
-            # File processed but had warnings/info or unknown status
-            # Count as passed if no failures/errors
-            if [ "$failures" -eq 0 ] && [ "$errors" -eq 0 ]; then
-                ((PASSED_FILES++))
-            fi
+            # File processed with exit 0 and warnings/info only
+            ((PASSED_FILES++))
         fi
+    else
+        ((UNCHECKED_FILES++))
     fi
 done
 
@@ -505,6 +508,7 @@ echo "=========================================="
 echo "Total files processed: $TOTAL_FILES"
 echo "Files passed: $PASSED_FILES"
 echo "Files failed: $FAILED_FILES"
+echo "Files unchecked: $UNCHECKED_FILES"
 echo ""
 
 # Print requirement code summary (same format as per-file, but aggregated)
@@ -548,9 +552,12 @@ for file_output in "${file_outputs[@]}"; do
     echo "$file_output"
 done
 
-if [ $FAILED_FILES -eq 0 ] && [ $TOTAL_FAILURES -eq 0 ] && [ $TOTAL_ERRORS -eq 0 ]; then
+if [ $FAILED_FILES -eq 0 ] && [ $UNCHECKED_FILES -eq 0 ] && [ $TOTAL_FAILURES -eq 0 ] && [ $TOTAL_ERRORS -eq 0 ]; then
     echo "SUCCESS: All files validated successfully!"
     exit 0
+elif [ $FAILED_FILES -eq 0 ] && [ $TOTAL_FAILURES -eq 0 ] && [ $TOTAL_ERRORS -eq 0 ]; then
+    echo "ERROR: Some files could not be validated. Review the output above for details."
+    exit 2
 else
     echo "WARNING: Some files had validation issues. Review the output above for details."
     exit 1

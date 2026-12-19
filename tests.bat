@@ -184,4 +184,15 @@ set rtn=1
 )
 :brep_usdschema_validator_done
 
+ECHO Run brep_schema_convert Python unittests
+cd "%start_dir%"
+call "_build\target-deps\python\python.exe" -m unittest discover -s tools\brep_schema_convert_test -p "test_*.py"
+ECHO Error level after brep_schema_convert Python unittests:  %ERRORLEVEL%
+if %ERRORLEVEL% == 0 (
+ECHO brep_schema_convert Python unittests passed
+) else (
+ECHO brep_schema_convert Python unittests failed
+set rtn=1
+)
+
 exit /B %rtn%

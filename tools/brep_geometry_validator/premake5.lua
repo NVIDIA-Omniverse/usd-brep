@@ -1,7 +1,7 @@
 -- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 -- SPDX-License-Identifier: Apache-2.0
 
--- brep_geometry_validator — CLI: import USD BrepArray prims into SmBreps and run
+-- brep_geometry_validator — CLI: import USD PrelimBrep prims into SmBreps and run
 -- SmBrep::AssertValid (kernel-level geometry/topology validation). Sibling of the schema-level
 -- brep_usdschema_validator: the schema validator checks the USD data, this checks the built solid.
 

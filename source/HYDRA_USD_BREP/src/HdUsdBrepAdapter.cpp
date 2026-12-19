@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2024-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-#include "HdUsdBrepArrayAdapter.h" // first: brings HdUsdBrepImagingHeaders.h
+#include "HdUsdBrepAdapter.h" // first: brings HdUsdBrepImagingHeaders.h
 
 #include "SmApiTessellationParams.h"
 #include "SmApiUsdTessellate.h"
@@ -38,7 +38,7 @@ TF_DEFINE_PUBLIC_TOKENS(HdUsdBrepTokens, HD_USD_BREP_TOKENS);
 
 TF_REGISTRY_FUNCTION(TfType)
 {
-    using Adapter = HdUsdBrepArrayAdapter;
+    using Adapter = HdUsdBrepAdapter;
     TfType t = TfType::Define<Adapter, TfType::Bases<Adapter::BaseAdapter>>();
     t.SetFactory<UsdImagingPrimAdapterFactory<Adapter>>();
 }
@@ -51,7 +51,7 @@ static HdContainerDataSourceHandle _BuildTessellationDataSource(const UsdPrim& p
 {
     // The healer stays off to preserve the authored topology during import.
     std::vector<SmApiUsdTessellatedBrep> results;
-    SmApiUsdTessellateBrepArray(prim, SmTessellationParams(), FALSE, kBoundaryAngleTolDeg, results);
+    SmApiUsdTessellateBrep(prim, SmTessellationParams(), FALSE, kBoundaryAngleTolDeg, results);
 
     // One container per Brep with a mesh or boundary curves, keyed by packed index:
     // <index>/mesh/{points, faceVertexCounts, faceVertexIndices, normals}
@@ -64,11 +64,11 @@ static HdContainerDataSourceHandle _BuildTessellationDataSource(const UsdPrim& p
         const bool success = result.m_sStatus == SM_SUCCESS;
         if (result.m_sBoundaryStatus != SM_SUCCESS)
         {
-            TF_WARN("BrepArray '%s', body %lld: could not sample some edges", prim.GetPath().GetText(), (long long)result.m_iPackedBrepIndex);
+            TF_WARN("PrelimBrep '%s', body %lld: could not sample some edges", prim.GetPath().GetText(), (long long)result.m_iPackedBrepIndex);
         }
         if (!success)
         {
-            TF_WARN("BrepArray '%s', body %lld: %s", prim.GetPath().GetText(), (long long)result.m_iPackedBrepIndex, result.m_sMessage.c_str());
+            TF_WARN("PrelimBrep '%s', body %lld: %s", prim.GetPath().GetText(), (long long)result.m_iPackedBrepIndex, result.m_sMessage.c_str());
         }
         else if (!result.m_sFailedFaces.empty())
         {
@@ -78,7 +78,7 @@ static HdContainerDataSourceHandle _BuildTessellationDataSource(const UsdPrim& p
                 faceIndices += (faceIndices.empty() ? "" : ", ") + std::to_string(faceIndex);
             }
             TF_WARN(
-                "BrepArray '%s', body %lld: %zu faces failed to tessellate (indices: %s); displaying partial mesh",
+                "PrelimBrep '%s', body %lld: %zu faces failed to tessellate (indices: %s); displaying partial mesh",
                 prim.GetPath().GetText(),
                 (long long)result.m_iPackedBrepIndex,
                 result.m_sFailedFaces.size(),
@@ -138,7 +138,7 @@ static HdContainerDataSourceHandle _BuildTessellationDataSource(const UsdPrim& p
 
     if (brepNames.empty())
     {
-        TF_WARN("BrepArrayAdapter: No tessellation results for '%s'", prim.GetPath().GetText());
+        TF_WARN("BrepAdapter: No tessellation results for '%s'", prim.GetPath().GetText());
         return HdRetainedContainerDataSource::New();
     }
     return HdRetainedContainerDataSource::New(brepNames.size(), brepNames.data(), brepDataSources.data());
@@ -148,19 +148,19 @@ static HdContainerDataSourceHandle _BuildTessellationDataSource(const UsdPrim& p
 // Scene index path
 // ----------------------------------------------------------------------------
 
-// The BrepArray's GeomSubset children are read during tessellation. Populated as Hydra prims,
+// The PrelimBrep's GeomSubset children are read during tessellation. Populated as Hydra prims,
 // they would name the procedural as their mesh, which Storm rejects.
-UsdImagingPrimAdapter::PopulationMode HdUsdBrepArrayAdapter::GetPopulationMode()
+UsdImagingPrimAdapter::PopulationMode HdUsdBrepAdapter::GetPopulationMode()
 {
     return RepresentsSelfAndDescendents;
 }
 
-TfTokenVector HdUsdBrepArrayAdapter::GetImagingSubprims(UsdPrim const& /*prim*/)
+TfTokenVector HdUsdBrepAdapter::GetImagingSubprims(UsdPrim const& /*prim*/)
 {
     return { TfToken() };
 }
 
-TfToken HdUsdBrepArrayAdapter::GetImagingSubprimType(UsdPrim const& /*prim*/, TfToken const& subprim)
+TfToken HdUsdBrepAdapter::GetImagingSubprimType(UsdPrim const& /*prim*/, TfToken const& subprim)
 {
     if (subprim.IsEmpty())
     {
@@ -169,7 +169,7 @@ TfToken HdUsdBrepArrayAdapter::GetImagingSubprimType(UsdPrim const& /*prim*/, Tf
     return TfToken();
 }
 
-HdContainerDataSourceHandle HdUsdBrepArrayAdapter::GetImagingSubprimData(
+HdContainerDataSourceHandle HdUsdBrepAdapter::GetImagingSubprimData(
     UsdPrim const& prim,
     TfToken const& subprim,
     const UsdImagingDataSourceStageGlobals& stageGlobals
@@ -225,7 +225,7 @@ HdContainerDataSourceHandle HdUsdBrepArrayAdapter::GetImagingSubprimData(
     );
 }
 
-HdDataSourceLocatorSet HdUsdBrepArrayAdapter::InvalidateImagingSubprim(
+HdDataSourceLocatorSet HdUsdBrepAdapter::InvalidateImagingSubprim(
     UsdPrim const& prim,
     TfToken const& subprim,
     TfTokenVector const& properties,

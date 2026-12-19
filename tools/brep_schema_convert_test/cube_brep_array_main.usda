@@ -73,15 +73,11 @@ def Xform "World"
 
     def "Looks"
     {
-        def Material "ABS_Hard_Leather_Brown" (
-            prepend references = @../usd_TestFiles/Materials.usda@</World/Looks/ABS_Hard_Leather_Brown>
-        )
+        def Material "ABS_Hard_Leather_Brown"
         {
         }
 
-        def Material "ABS_Hard_Leather_Deep_Green" (
-            prepend references = @../usd_TestFiles/Materials.usda@</World/Looks/ABS_Hard_Leather_Deep_Green>
-        )
+        def Material "ABS_Hard_Leather_Deep_Green"
         {
         }
     }

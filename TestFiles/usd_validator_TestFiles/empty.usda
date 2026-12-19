@@ -2,14 +2,13 @@
 
 def Xform "World"
 {
-    def BrepArray "empty" (
+    def PrelimBrep "empty" (
         customData = {
             string source = ""
         }
     )
     {
-        uniform double[] brep:intersectTol3d = [0.00002]
-        uniform uint[] brep:regionCount = [1]
+        uniform double brep:intersectTol3d = 0.00002
         uniform double2[] brep:xExtent = [(1e20, -1e20)]
         uniform double2[] brep:yExtent = [(1e20, -1e20)]
         uniform double2[] brep:zExtent = [(1e20, -1e20)]

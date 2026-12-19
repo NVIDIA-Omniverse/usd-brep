@@ -18,7 +18,7 @@ over "GLOBAL" (
 }
 
 #************************************************************************************
-class BrepArray  "BrepArray" (
+class PrelimBrep  "PrelimBrep" (
     inherits = </Gprim>
     doc = """ Solid boundary representation models (Breps) rigorously partition space into regions by connecting sets of surfaces into region boundaries.  Regions are the set of points that can be connected by curves of any shape that don't cross boundaries.  
               The boundaries between regions must be watertight to prevent the points of each region from being connectable to one another.  Manifold solid objects partition space into one solid region and one or more void regions. 
@@ -33,19 +33,16 @@ class BrepArray  "BrepArray" (
               For compact storage of the radial edge data model redundant elements are removed from the flattened representation.  There are no attributes for Vertexuses and Loopuses.  
               The lists of Edgeuses represents pairs, so the arrays size() are half the number of Edgeuses in the Brep model.
 
-              Objects related to a single Brep must be consecutive in the BrepArray. For example, if Brep_1 has a total of 3 shells, the Brep_2 startShellIndx for its first region would be the number 3.  
-              Another example, the Edges of Brep_i are the brep:edgeCount[ii] consecutive Edges starting at SUM(brep:edgeCount[n]), for n in [0,ii).  """ 
+              Each PrelimBrep prim represents exactly one Brep. A PrelimBrep may have multiple disjoint closed regions.
+              The number of regions in a PrelimBrep is region:type.size().  """
 ) {
-    uniform double[]  brep:intersectTol3d        ( doc = """ Max distance at which two objects intersect and min distance at which two points are distinct. size() = number of Breps. """ )
-    uniform double3[] brep:extent                ( doc = """ Brep_ii's bounding box corner pts {XYZmin, XYZmax}. size() = 2 * number of Breps. """ )
+    uniform double    brep:intersectTol3d        ( doc = """ Positive finite tolerance: max distance at which two objects intersect and min distance at which two points are distinct. One scalar for this Brep. """ )
   # uniform token[]   brep:sourceType            ( allowedTokens =["USD", "STEP",  "Alias",   "ParaSolid", 
   #                                                                "PRC", "IGES",  "SMLib",   "OpenNurbs",
   #                                                                "STL", "VDAFS", "DataKit", "SolidWorks", 
   #                                                                "SAT", "DGN",   "other"]
   #                                                 doc = """ optional geometry engine source for these Breps. size() = Number of Breps. """ )
-    uniform uint[]    brep:regionCount           ( doc = """ Number of Regions in this Brep. size() = Number of Breps """ )
-    
-    # regions are packed in order used by Breps (1st region perBrep is infinite region)
+    # 1st region is the infinite region
     uniform uint[]    region:shellCount          ( doc = """ Region_ii's number of Shells.  1st shell = outerShell, subsequent shells = innerShells. size() = number of regions. """ )
     uniform token[]   region:type                ( allowedTokens = ["solidRegion", "voidRegion"]
                                                    doc = """ solidRegion = region_ii points are in the Brep. voidRegion = region_ii points are out of the Brep. size() = number of regions. """ )
@@ -97,9 +94,9 @@ class BrepArray  "BrepArray" (
                                                             size() = Number of one-sided edge_to_face connections. """ )
     uniform uint[]    edgeuse:nextRadialEUIndex   ( doc = """ index of the nextRadialEdgeuse in a right-hand-rule traversal around the edgeuse's edge. size() = Number of one-sided edge_to_face connections.""")
     uniform token[]   edgeuse:thisRadialEntryType ( allowedTokens = ["topEntry", "bottomEntry"]
-                                                    doc = """ - Each BrepArray edgeuse represents a {TopEdgeuse BotEdgeuse} mated pair connecting one side of an edge to the top and bottom sides of a face.
-                                                              - Edges bounding faces mostly connect to the face on just one side of the edge and are represented by just one BrepArray edgeuse, but
-                                                                seam edges that connect closed surfaces and strut edges representing cracks in a face connect to the same face twice and have two BrepArray edgeuses.
+                                                    doc = """ - Each PrelimBrep edgeuse represents a {TopEdgeuse BotEdgeuse} mated pair connecting one side of an edge to the top and bottom sides of a face.
+                                                              - Edges bounding faces mostly connect to the face on just one side of the edge and are represented by just one PrelimBrep edgeuse, but
+                                                                seam edges that connect closed surfaces and strut edges representing cracks in a face connect to the same face twice and have two PrelimBrep edgeuses.
                                                               - A right-hand-rule traversal around this edgeuse's edge, orders the edge-face connetions into a series of {face entry side, face exit side} pairs
                                                                 represented as a set of {entryEdgeuse, exitEdgeuse} pairs as: 
                                                                       RadialEdgeList = { edgeuse[1st]:{entryTopOrBotEdgeuse, exitBotOrTopEdgeuse}, ..., edgeuse[nth]:{entryTopOrBotEdgeuse, exitBotOrTopEdgeuse} } 
@@ -163,10 +160,10 @@ class BrepArray  "BrepArray" (
     # HasAPI(SduSolidTokens->brepSurfaceTorusAPI)                                           packed in order used by torus faces
 
 
-} # end class BrepArray "BrepArray"              
+} # end class PrelimBrep "PrelimBrep"
 
 #************************************************************************************
-# purpose: point geometry apis for BrepArrays
+# purpose: point geometry apis for PrelimBreps
 # note   :  BrepPointAPI: multipleApply API = associated geometrty of vertices defined by 3d Points
 #             Instance name = vertexPoint  => associated geometry of vertex objects defined by 3d points
 #             Instance name = shellPoint   => associated geometry of vertexShell objects defined by 3d points
@@ -181,7 +178,7 @@ class "BrepPointAPI" (
     doc = """ Associated and packed point descriptions of brep objects defined by a 3d point. """
     customData = { token apiSchemaType = "multipleApply"
                    token propertyNamespacePrefix = "brep"
-                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["PrelimBrep"]
                    token[] apiSchemaAllowedInstanceNames = ["vertexPoint", "shellPoint"]
                  }
 )
@@ -196,7 +193,7 @@ class "BrepPointAPI" (
 } # end class "BrepPointAPI"
 
 #************************************************************************************
-# purpose: curve geometry apis for BrepArrays 
+# purpose: curve geometry apis for PrelimBreps
 # note   :  BrepCurveUvNurbAPI: singleApply API = associated geometry of edgeuse objects defined by 2d BSpline curves
 #           
 #           BrepCurve3dNurbAPI      : multipleApply API = associated geometry of edges defined by 3d BSpline curves
@@ -227,7 +224,7 @@ class "BrepCurve3dNurbAPI" (
     consistent with RenderMan's NURB patch specification. """
     customData = { token apiSchemaType = "multipleApply"
                    token propertyNamespacePrefix = "brep"
-                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["PrelimBrep"]
                    token[] apiSchemaAllowedInstanceNames = ["edge3dNurb", "wireEdge3dNurb"]
                  }
 )
@@ -297,7 +294,7 @@ class "BrepCurve3dLineAPI" (
     """
     customData = { token apiSchemaType = "multipleApply"
                    token propertyNamespacePrefix = "brep"
-                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["PrelimBrep"]
                    token[] apiSchemaAllowedInstanceNames = ["edge3dLine", "wireEdge3dLine"]
                  }
 )
@@ -342,7 +339,7 @@ class "BrepCurve3dCircleAPI" (
     """
     customData = { token apiSchemaType = "multipleApply"
                    token propertyNamespacePrefix = "brep"
-                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["PrelimBrep"]
                    token[] apiSchemaAllowedInstanceNames = ["edge3dCircle", "wireEdge3dCircle"]
                  }
 )
@@ -411,7 +408,7 @@ class "BrepCurve3dEllipseAPI" (
     """
     customData = { token apiSchemaType = "multipleApply"
                    token propertyNamespacePrefix = "brep"
-                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["PrelimBrep"]
                    token[] apiSchemaAllowedInstanceNames = ["edge3dEllipse", "wireEdge3dEllipse"]
                  }
 )
@@ -467,7 +464,7 @@ class "BrepCurveUvNurbAPI" (
     doc = """ Associated and packed 2d NURB UV curve descriptions of brep:edgeuses defined by 2d BSpline curves.
               UV curves follow edgeuse traversal: same follows the 3d edge direction; opposite reverses it. """
     customData = { token apiSchemaType = "singleApply"
-                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["PrelimBrep"]
                  }
 )
 {
@@ -518,7 +515,7 @@ class "BrepCurveUvNurbAPI" (
 } # end class "BrepCurveUvNurbAPI"
 
 #************************************************************************************
-# purpose: surface geometry apis for BrepArrays 
+# purpose: surface geometry apis for PrelimBreps
 # note   :  BrepSurfaceNurbAPI    : singleApply API = associated geometry of face objects defined by 3d BSpline surfaces
 #           BrepSurfacePlaneAPI   : singleApply API = associated geometry of face objects defined by analytic 3d planes
 #           BrepSurfaceCylinderAPI: singleApply API = associated geometry of face objects defined by analytic 3d cylinders
@@ -545,7 +542,7 @@ class "BrepSurfaceNurbAPI" (
     The authored points, orders, knots, weights, and ranges are all that is required to render the nurbs patch.
     """
     customData = { token apiSchemaType = "singleApply"
-                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["PrelimBrep"]
                  }
 )
 {
@@ -640,7 +637,7 @@ class "BrepSurfaceSphereAPI" (
     The face:range attribute provides the UV trim domain bounds in radians for each sphere face.
     """
     customData = { token apiSchemaType = "singleApply"
-                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["PrelimBrep"]
                  }
 )
 {
@@ -702,7 +699,7 @@ class "BrepSurfacePlaneAPI" (
     the face:range domain bounds.
     """
     customData = { token apiSchemaType = "singleApply"
-                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["PrelimBrep"]
                  }
 )
 {
@@ -757,7 +754,7 @@ class "BrepSurfaceCylinderAPI" (
     but this schema normalizes to radians.
     """
     customData = { token apiSchemaType = "singleApply"
-                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["PrelimBrep"]
                  }
 )
 {
@@ -821,7 +818,7 @@ class "BrepSurfaceConeAPI" (
     but this schema normalizes to radians.
     """
     customData = { token apiSchemaType = "singleApply"
-                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["PrelimBrep"]
                  }
 )
 {
@@ -893,7 +890,7 @@ class "BrepSurfaceTorusAPI" (
     but this schema normalizes to radians.
     """
     customData = { token apiSchemaType = "singleApply"
-                   token[] apiSchemaCanOnlyApplyTo = ["BrepArray"]
+                   token[] apiSchemaCanOnlyApplyTo = ["PrelimBrep"]
                  }
 )
 {

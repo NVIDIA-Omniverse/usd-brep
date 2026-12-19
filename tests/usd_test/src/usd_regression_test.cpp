@@ -34,7 +34,7 @@
 #include "SmSurfOfRevolution.h"
 
 // omni_solid_brep_data
-#include "UsdBrepArrayData.h"
+#include "UsdBrepPrimData.h"
 #include "UsdBrepWrite.h"
 #include "UsdBrepBuilder.h"
 #include "UsdBrepRead.h"
@@ -174,7 +174,7 @@ static int validate_usda_file(const char* pFilename, const char* pOutputFile)
 } // end validate_usda_file
 
 /**********************************************************
-PURPOSE --- Import a .usda BrepArray to SmBrep(s) and run AssertValid only.
+PURPOSE --- Import a .usda PrelimBrep to SmBrep(s) and run AssertValid only.
             Unlike validate_usda_file this skips Dump(), printing a single
             machine-parseable summary line to stdout, and returns the number of
             breps that fail AssertValid (0 == all valid). Intended for the OCCT
@@ -551,78 +551,78 @@ SmBrep * sm_BuildBrepWithManyShells
 } // end sm_BuildBrepWithManyShells
 
 /***********************************************************************
-PURPOSE --- Build UsdBrepArray loaded with input SMLib Breps in new stage and
+PURPOSE --- Build UsdBrepPrim loaded with input SMLib Breps in new stage and
             save stage to file sOutputFilename
 
 NOTES ---  - build a USD stage with string identifer = sOutputFilename
            - define a UsdGeomXform prim(Path = sRootPath) in stage
-           - add input breps to UsdBrepArray BrepArray
+           - add input breps to UsdBrepPrim PrelimBrep
            - call SMU_BrepConvert::BrepAppend_SMLibToUsd to add the breps to the array
            - save the stage (writes file sOutputFilename.usda)
 ***********************************************************************/
-UsdStageRefPtr my_BuildStageAndBrepArrayFromSmBrep
+UsdStageRefPtr my_BuildStageAndBrepFromSmBrep
  (std::string            sOutputFilename,               // in : stage name and output file name
-  std::string            sBrepArrayName,                // in : BrepArray name used in new brep SdfPrimSpecHandle
-  std::vector<SmBrep*>   sBreps,                        // in : Breps to add to new brepArray
-  SdfPath              & rUsdBrepArrayPath,             // out: path for new brepArray SdfPrim
+  std::string            sBrepName,                // in : PrelimBrep name used in new brep SdfPrimSpecHandle
+  std::vector<SmBrep*>   sBreps,                        // in : Breps to add to new brep
+  SdfPath              & rUsdBrepPrimPath,             // out: path for new brep SdfPrim
   SdfPath                sRootPath = SdfPath("/World")) // in : base of all prim paths in new stage
 {
     // Set up usd stage
     UsdStageRefPtr sStage = UsdStage::CreateNew(sOutputFilename);
 
     // Create the paths to the root Xform and the Brep
-    SdfPath sBrepArrayPath = sRootPath.AppendPath(SdfPath(sBrepArrayName));
+    SdfPath sBrepPath = sRootPath.AppendPath(SdfPath(sBrepName));
 
     // Define a root GeomXform prim in stage(sOutputFilename) with path = sRootPath
     UsdGeomXform      sRootXform       = UsdGeomXform::Define(sStage, sRootPath);
     SdfLayerHandle    sRootLayerHandle = sStage->GetRootLayer();
     SdfPrimSpecHandle sRootXformHandle = sRootLayerHandle->GetPrimAtPath(sRootXform.GetPath());
 
-    // Define a UsdBrepArray child of the GeomXform prim
-  // GWC:REPLACED  SdfPrimSpecHandle sUsdBrepArraySpecHandle = SdfPrimSpec::New(sRootXformHandle, sBrepArrayName, SdfSpecifierDef, "BrepArray");
-  // GWC:REPLACED  pxr::UsdPrim      sUsdBrepArray            = sStage->GetPrimAtPath(sBrepArrayPath);
-    pxr::UsdPrim sUsdBrepArray = sStage->DefinePrim(sBrepArrayPath, TfToken("BrepArray")) ;
+    // Define a UsdBrepPrim child of the GeomXform prim
+  // GWC:REPLACED  SdfPrimSpecHandle sUsdBrepPrimSpecHandle = SdfPrimSpec::New(sRootXformHandle, sBrepName, SdfSpecifierDef, "PrelimBrep");
+  // GWC:REPLACED  pxr::UsdPrim      sUsdBrepPrim            = sStage->GetPrimAtPath(sBrepPath);
+    pxr::UsdPrim sUsdBrepPrim = sStage->DefinePrim(sBrepPath, TfToken("PrelimBrep")) ;
 
-    // add input Breps to the BrepArray
-    SE(SMU_BrepConvert::BrepAppend_SMLibToUsd(sBreps, sUsdBrepArray));
+    // add input Breps to the PrelimBrep
+    SE(SMU_BrepConvert::BrepAppend_SMLibToUsd(sBreps, sUsdBrepPrim));
 
-    // write BrepArray to file as part of its stage
+    // write PrelimBrep to file as part of its stage
     sStage->Save();
 
     // set output
-    rUsdBrepArrayPath = sUsdBrepArray.GetPath();
+    rUsdBrepPrimPath = sUsdBrepPrim.GetPath();
 
 #ifdef SM_DEBUG_CODE
 // ULONG GWC_CHANGE_NEXT_LINE_TO_FALSE_BEFORE_RELEASE ;
 SmBoolean bDebugMe = FALSE ;
-    if (bDebugMe) // StremToOutput(UsdBrepArray => UsdBrepArrayData)
+    if (bDebugMe) // StremToOutput(UsdBrepPrim => UsdBrepPrimData)
       {
-        UsdGeomGprim     sUsdBrepArrayGPrim = UsdGeomGprim(sStage->GetPrimAtPath(rUsdBrepArrayPath));
-        UsdBrepData::UsdBrepArrayData sDbgArrays ;
+        UsdGeomGprim     sUsdBrepPrimGPrim = UsdGeomGprim(sStage->GetPrimAtPath(rUsdBrepPrimPath));
+        UsdBrepData::UsdBrepPrimData sDbgArrays ;
 
-        UsdBrepData::Dump_PrimProperties(sUsdBrepArrayGPrim.GetPrim());
-        bool moveResult = BrepReadFromUsdStage(sUsdBrepArray, sDbgArrays);
+        UsdBrepData::Dump_PrimProperties(sUsdBrepPrimGPrim.GetPrim());
+        bool moveResult = BrepReadFromUsdStage(sUsdBrepPrim, sDbgArrays);
         if (!moveResult)
         {
-            std::string sstring = "Error: Failed to move UsdBrepArray to UsdBrepArrayData in debug dump\n";
+            std::string sstring = "Error: Failed to move UsdBrepPrim to UsdBrepPrimData in debug dump\n";
             usdBrep_WriteString(sstring);
         }
-        Dump_BrepArrayData(sDbgArrays, TRUE); // TRUE  = also dump array data values, FALSE = dump only Topology obj counts
+        Dump_BrepData(sDbgArrays, TRUE); // TRUE  = also dump array data values, FALSE = dump only Topology obj counts
       }
 #endif // SM_DEBUG_CODE
 
     return sStage;
 
-} // end my_BuildStageAndBrepArrayFromSmBrep
+} // end my_BuildStageAndBrepFromSmBrep
 
 /***********************************************************************
-PURPOSE --- Test UsdBrepArray->UsdBrepArrayData->UsdBrepArray round trip
+PURPOSE --- Test UsdBrepPrim->UsdBrepPrimData->UsdBrepPrim round trip
 
 NOTES --- 1. Open the input USD stage from sInputFilename.
-          2. Find the first BrepArray prim in the stage.
-          3. Move the BrepArray prim data to a UsdBrepArrayData object.
-          4. Optionally dump the UsdBrepArrayData for debugging.
-          5. Move the UsdBrepArrayData back to a new BrepArray UsdPrim in a new stage.
+          2. Find the first PrelimBrep prim in the stage.
+          3. Move the PrelimBrep prim data to a UsdBrepPrimData object.
+          4. Optionally dump the UsdBrepPrimData for debugging.
+          5. Move the UsdBrepPrimData back to a new PrelimBrep UsdPrim in a new stage.
           6. Save the new stage to sOutputFilename.
           7. Return true
 
@@ -631,7 +631,7 @@ RETURNS --- true = ok
 ***********************************************************************/
 bool my_TestUsdArrayRoundtrip
  (std::string sInputFilename, // in : stage name and output file name
-  std::string sOutputFilename) // out: path for new brepArray SdfPrim
+  std::string sOutputFilename) // out: path for new brep SdfPrim
 {
    // Open the input USD stage
     UsdStageRefPtr sStage = UsdStage::Open(sInputFilename);
@@ -640,38 +640,38 @@ bool my_TestUsdArrayRoundtrip
         return false;
     }
 
-    // Find the first BrepArray prim in the stage
+    // Find the first PrelimBrep prim in the stage
     UsdPrim sUsdPrim;
-    SdfPath brepArrayPath;
+    SdfPath brepPath;
     for (auto iter = sStage->Traverse().begin(); iter != sStage->Traverse().end(); ++iter) {
-        if (iter->GetTypeName() == TfToken("BrepArray")) {
+        if (iter->GetTypeName() == TfToken("PrelimBrep")) {
             sUsdPrim = *iter;
-            brepArrayPath = iter->GetPath();
+            brepPath = iter->GetPath();
             break;
         }
     }
     if (!sUsdPrim.IsValid()) {
-        usdBrep_WriteString("Error: No BrepArray prim found in input USD file.\n");
+        usdBrep_WriteString("Error: No PrelimBrep prim found in input USD file.\n");
         return false;
     }
 
-    // Move to UsdBrepArrayData
-    UsdBrepArrayData sUsdBrepArrays;
-    if (!BrepReadFromUsdStage(sUsdPrim, sUsdBrepArrays)) {
+    // Move to UsdBrepPrimData
+    UsdBrepPrimData sUsdBrepPrims;
+    if (!BrepReadFromUsdStage(sUsdPrim, sUsdBrepPrims)) {
         usdBrep_WriteString("Error: BrepReadFromUsdStage failed.\n");
         return false;
     }
 
-    // Move back to UsdBrepArray prim in a new stage
+    // Move back to UsdBrepPrim prim in a new stage
     UsdStageRefPtr sOutStage = UsdStage::CreateNew(sOutputFilename);
     if (!sOutStage) {
         usdBrep_WriteString("Error: Failed to create output USD file: " + sOutputFilename + "\n");
         return false;
     }
 
-    // Create a new BrepArray prim at the same path as the original
-    UsdPrim sOutUsdPrim = sOutStage->DefinePrim(brepArrayPath, TfToken("BrepArray"));
-    if (!BrepWriteToUsdStage(sUsdBrepArrays, sOutUsdPrim)) {
+    // Create a new PrelimBrep prim at the same path as the original
+    UsdPrim sOutUsdPrim = sOutStage->DefinePrim(brepPath, TfToken("PrelimBrep"));
+    if (!BrepWriteToUsdStage(sUsdBrepPrims, sOutUsdPrim)) {
         usdBrep_WriteString("Error: BrepWriteToUsdStage failed.\n");
         return false;
     }
@@ -738,7 +738,7 @@ static SmStatus usdBrep_TestEdgeuseUvCurveWriteOrientation()
     SER(pSourceData->FromBrep(*pBrep, sAttributes));
 
     std::vector<SmBrep*> sBreps = { pBrep };
-    UsdBrepArrayData sArrays;
+    UsdBrepPrimData sArrays;
     SER(SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(sBreps, sArrays, nullptr));
 
     const auto bNearlyEqual = [](double dA, double dB)
@@ -900,7 +900,7 @@ static SmStatus usdBrep_TestBrepToleranceUsesMaximumTopologyTolerance()
         }
 
         std::vector<SmBrep*> sBreps = { pBrep };
-        UsdBrepArrayData sArrays;
+        UsdBrepPrimData sArrays;
         SER(SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(sBreps, sArrays, nullptr));
 
         if (sArrays.m_sBrepXSectTol3dArray.size() != 1)
@@ -927,7 +927,7 @@ static SmStatus usdBrep_TestBrepToleranceUsesMaximumTopologyTolerance()
         SmContext sImportedContext;
         SmBrep* pImportedBrep = nullptr;
         SmObjDelete sImportedClean(pImportedBrep);
-        UsdBrepArraySpans sSpans;
+        UsdBrepPrimSpans sSpans;
         SmStatus sImportStatus = SMU_BrepConvert::BrepMove_OneUsdBrepToSMLib(
             sImportedContext, sArrays, sSpans, 0, pImportedBrep, FALSE);
         sImportedClean.SetObj(pImportedBrep);
@@ -985,7 +985,7 @@ static SmStatus usdBrep_TestAnalyticUvCurvesAreOmitted()
     }
 
     std::vector<SmBrep*> sBreps = { pBrep };
-    UsdBrepArrayData sArrays;
+    UsdBrepPrimData sArrays;
     SER(SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(sBreps, sArrays, nullptr));
 
     if (sArrays.m_sFaceSurfaceTypeArray.empty())
@@ -1026,20 +1026,20 @@ static SmStatus usdBrep_TestAnalyticUvCurvesAreOmitted()
     }
 
     UsdStageRefPtr stage = UsdStage::CreateInMemory();
-    UsdPrim brepArrayPrim = stage->DefinePrim(SdfPath("/World/brepArray"), TfToken("BrepArray"));
-    if (!BrepWriteToUsdStage(sArrays, brepArrayPrim))
+    UsdPrim brepPrim = stage->DefinePrim(SdfPath("/World/brep"), TfToken("PrelimBrep"));
+    if (!BrepWriteToUsdStage(sArrays, brepPrim))
     {
         usdBrep_WriteString("Error: BrepWriteToUsdStage failed in analytic UV omission test.\n");
         return SM_ERR;
     }
-    if (brepArrayPrim.HasAPI(UsdBrepCurveTokens->brepCurveUvNurbAPI))
+    if (brepPrim.HasAPI(UsdBrepCurveTokens->brepCurveUvNurbAPI))
     {
         usdBrep_WriteString("Error: Analytic-only export authored BrepCurveUvNurbAPI.\n");
         return SM_ERR;
     }
 
-    UsdBrepArrayData sRoundTripArrays;
-    if (!BrepReadFromUsdStage(brepArrayPrim, sRoundTripArrays))
+    UsdBrepPrimData sRoundTripArrays;
+    if (!BrepReadFromUsdStage(brepPrim, sRoundTripArrays))
     {
         usdBrep_WriteString("Error: BrepReadFromUsdStage failed in analytic UV omission test.\n");
         return SM_ERR;
@@ -1047,7 +1047,7 @@ static SmStatus usdBrep_TestAnalyticUvCurvesAreOmitted()
     // Inspect imported data before healing can generate derived UV curves.
     SmContext              sRoundTripContext;
     SmBrepData            *pRoundTripData = nullptr;
-    UsdBrepArraySpans       sSpans;
+    UsdBrepPrimSpans       sSpans;
     SmTArray<SmAttribute*>  sAttributes;
     SER(SMU_BrepConvert::BrepMove_OneUsdBrepToSMLibData(
         sRoundTripContext, // in : context for the imported data
@@ -1121,7 +1121,7 @@ static SmStatus usdBrep_CheckAnalyticFaceRoundTrip(SmBrep* pBrep, const char* pN
     }
 
     std::vector<SmBrep*> sBreps = { pBrep };
-    UsdBrepArrayData sArrays;
+    UsdBrepPrimData sArrays;
     SER(SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(sBreps, sArrays, nullptr));
 
     if (!usdBrep_IsValidLevel2(pBrep, TfStringPrintf("Error: exporting the %s left the source Brep invalid.\n", pName)))
@@ -1139,7 +1139,7 @@ static SmStatus usdBrep_CheckAnalyticFaceRoundTrip(SmBrep* pBrep, const char* pN
 
     SmContext sImportContext;
     SmBrep* pImported = nullptr;
-    UsdBrepArraySpans sSpans;
+    UsdBrepPrimSpans sSpans;
     SER(SMU_BrepConvert::BrepMove_OneUsdBrepToSMLib(sImportContext, sArrays, sSpans, 0, pImported, FALSE));
     SmObjDelete sImportedClean(pImported);
     if (!usdBrep_IsValidLevel2(pImported, TfStringPrintf("Error: %s re-imported from USD is invalid.\n", pName)))
@@ -1303,7 +1303,7 @@ static SmStatus usdBrep_TestSwappedAnalyticFaceRoundTrip()
 static SmStatus usdBrep_TestEmptyAppendIsRejected()
 {
     UsdStageRefPtr sStage = UsdStage::CreateInMemory();
-    UsdPrim sPrim = sStage->DefinePrim(SdfPath("/World/EmptyBrep"), TfToken("BrepArray"));
+    UsdPrim sPrim = sStage->DefinePrim(SdfPath("/World/EmptyBrep"), TfToken("PrelimBrep"));
     std::vector<SmBrep*> sEmptyBreps;
     const SmStatus sStatus = SMU_BrepConvert::BrepAppend_SMLibToUsd(sEmptyBreps, sPrim);
     if (sStatus != SM_ERR_INVALID_INPUT)
@@ -1353,10 +1353,10 @@ static SmStatus usdBrep_TestExtentEnclosesBrep()
     }
 
     std::vector<SmBrep*> sBreps = { pBrep };
-    UsdBrepArrayData sArrays;
+    UsdBrepPrimData sArrays;
     SER(SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(sBreps, sArrays, nullptr));
     UsdStageRefPtr sStage = UsdStage::CreateInMemory();
-    UsdPrim sPrim = sStage->DefinePrim(SdfPath("/World/Brep0"), TfToken("BrepArray"));
+    UsdPrim sPrim = sStage->DefinePrim(SdfPath("/World/Brep0"), TfToken("PrelimBrep"));
     VtArray<GfVec3f> aExtent;
     if (!BrepWriteToUsdStage(sArrays, sPrim) || !sPrim.GetAttribute(UsdGeomTokens->extent).Get(&aExtent) || aExtent.size() != 2 ||
         !encloses(aExtent[0], aExtent[1], sDMin, sDMax))
@@ -1365,12 +1365,75 @@ static SmStatus usdBrep_TestExtentEnclosesBrep()
         return SM_ERR;
     }
 
+    // Data read from a prim without extent has an empty box: the writer leaves extent unauthored, removing an old one.
+    const GfRange3f sWrittenBox = sArrays.m_sBrep_BBox;
+    sArrays.m_sBrep_BBox = GfRange3f();
+    if (!BrepWriteToUsdStage(sArrays, sPrim) || sPrim.GetAttribute(UsdGeomTokens->extent).HasAuthoredValue())
+    {
+        usdBrep_WriteString("Error: writer left or authored extent for an empty box.\n");
+        return SM_ERR;
+    }
+
+    // A rewrite replaces the old extent as a unit, at the default time and at t=1.
+    const VtArray<GfVec3f> aStale = { GfVec3f(-9.0f), GfVec3f(9.0f) };
+    const UsdTimeCode sTimes[] = { UsdTimeCode::Default(), UsdTimeCode(1.0) };
+    {
+        // An old root sample at t=1 must not outlive a new static box.
+        UsdAttribute sExtentAttr = sPrim.CreateAttribute(UsdGeomTokens->extent, SdfValueTypeNames->Float3Array);
+        sArrays.m_sBrep_BBox = sWrittenBox;
+        if (!sExtentAttr.Set(aStale, UsdTimeCode(1.0)) || !BrepWriteToUsdStage(sArrays, sPrim))
+        {
+            usdBrep_WriteString("Error: could not rewrite extent over a time-sampled root extent.\n");
+            return SM_ERR;
+        }
+        for (const UsdTimeCode& rTime : sTimes)
+        {
+            VtArray<GfVec3f> aRead;
+            if (!sExtentAttr.Get(&aRead, rTime) || aRead.size() != 2 || aRead[0] != sWrittenBox.GetMin() || aRead[1] != sWrittenBox.GetMax())
+            {
+                usdBrep_WriteString(TfStringPrintf("Error: an old root extent sample shows through a rewrite at time %s.\n", TfStringify(rTime).c_str()));
+                return SM_ERR;
+            }
+        }
+    }
+    {
+        // An extent only in a sublayer must be blocked by an empty-box write, whether a default or a sample.
+        SdfLayerRefPtr sSubLayer = SdfLayer::CreateAnonymous();
+        UsdStageRefPtr sLayeredStage = UsdStage::CreateInMemory();
+        sLayeredStage->GetRootLayer()->InsertSubLayerPath(sSubLayer->GetIdentifier());
+        UsdPrim sLayeredPrim = sLayeredStage->DefinePrim(SdfPath("/World/Brep0"), TfToken("PrelimBrep"));
+        {
+            UsdEditContext sSubLayerEdits(sLayeredStage, sSubLayer);
+            UsdAttribute sSubExtent = sLayeredPrim.CreateAttribute(UsdGeomTokens->extent, SdfValueTypeNames->Float3Array);
+            if (!sSubExtent.Set(aStale) || !sSubExtent.Set(aStale, UsdTimeCode(1.0)))
+            {
+                usdBrep_WriteString("Error: could not author a sublayer extent.\n");
+                return SM_ERR;
+            }
+        }
+        sArrays.m_sBrep_BBox = GfRange3f();
+        if (!BrepWriteToUsdStage(sArrays, sLayeredPrim))
+        {
+            usdBrep_WriteString("Error: could not write an empty box over a sublayer extent.\n");
+            return SM_ERR;
+        }
+        for (const UsdTimeCode& rTime : sTimes)
+        {
+            VtArray<GfVec3f> aRead;
+            if (sLayeredPrim.GetAttribute(UsdGeomTokens->extent).Get(&aRead, rTime))
+            {
+                usdBrep_WriteString(TfStringPrintf("Error: a sublayer extent shows through an empty-box write at time %s.\n", TfStringify(rTime).c_str()));
+                return SM_ERR;
+            }
+        }
+    }
+
     // UsdBrepBuilder path (OCCT import)
-    UsdBrepArrayData sBuilderArrays;
-    UsdBrepArraySpans sBuilderSpans;
+    UsdBrepPrimData sBuilderArrays;
+    UsdBrepPrimSpans sBuilderSpans;
     UsdBrepBuilder sBuilder(sBuilderArrays, sBuilderSpans);
     if (!sBuilder.BeginBrep(1.0e-6, GfRange3d(sDMin, sDMax), 2) ||
-        !encloses(sBuilderArrays.m_sBrepArray_BBox.GetMin(), sBuilderArrays.m_sBrepArray_BBox.GetMax(), sDMin, sDMax))
+        !encloses(sBuilderArrays.m_sBrep_BBox.GetMin(), sBuilderArrays.m_sBrep_BBox.GetMax(), sDMin, sDMax))
     {
         usdBrep_WriteString("Error: UsdBrepBuilder extent is not the tightest float box enclosing the Brep.\n");
         return SM_ERR;
@@ -1468,11 +1531,11 @@ SmStatus my_test_edgeuse_uvcurves()
         return SM_ERR;
     }
 
-    // Convert to UsdBrepArrayData.
+    // Convert to UsdBrepPrimData.
     //      SMLib_Brep pBrep
     //         \_ UsdBrep sArrays
     std::vector<SmBrep*> sBreps = { pBrep };
-    UsdBrepArrayData sArrays;
+    UsdBrepPrimData sArrays;
     SER(SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(sBreps, sArrays, nullptr));
 
     // VertexCount and Order carry one record per edgeuse. Missing curves must be
@@ -1512,20 +1575,20 @@ SmStatus my_test_edgeuse_uvcurves()
 
     // Move through USD and back to UsdBrep to exercise IO.
 
-    // build USD stage with a BrepPrim containing the UsdBrepArrayData
+    // build USD stage with a BrepPrim containing the UsdBrepPrimData
     //      USDStage stage                 SMLib_Brep pBrep
-    //         \_ USD empty brepArrayPrim     \_ UsdBrep sArrays
-    //              \_______________________________\_ USD populated BrepArrayPrim
+    //         \_ USD empty brepPrim     \_ UsdBrep sArrays
+    //              \_______________________________\_ USD populated BrepPrim
     // UsdStageRefPtr stage = UsdStage::CreateInMemory();
     std::string sOutputFilename = "OutputFiles/EdgeuseUVCurves_Roundtrip.usda";
     UsdStageRefPtr stage = UsdStage::CreateNew(sOutputFilename);
-    UsdPrim brepArrayPrim = stage->DefinePrim(SdfPath("/World/brepArray"), TfToken("BrepArray"));
-    if (!BrepWriteToUsdStage(sArrays, brepArrayPrim))
+    UsdPrim brepPrim = stage->DefinePrim(SdfPath("/World/brep"), TfToken("PrelimBrep"));
+    if (!BrepWriteToUsdStage(sArrays, brepPrim))
     {
         usdBrep_WriteString("Error: BrepWriteToUsdStage failed in UV curve test.\n");
         return SM_ERR;
     }
-    if (!brepArrayPrim.HasAPI(UsdBrepCurveTokens->brepCurveUvNurbAPI))
+    if (!brepPrim.HasAPI(UsdBrepCurveTokens->brepCurveUvNurbAPI))
     {
         usdBrep_WriteString("Error: Sparse UV curves did not apply BrepCurveUvNurbAPI.\n");
         return SM_ERR;
@@ -1534,16 +1597,16 @@ SmStatus my_test_edgeuse_uvcurves()
     // write stage to file
     //      SMLib_Brep pBrep
     //         \_ UsdBrep sArrays
-    //               \_ USD populated BrepArrayPrim
+    //               \_ USD populated BrepPrim
     //                    \_ file "OutputFiles/EdgeuseUVCurves_Roundtrip.usda"
     stage->Save();
 
-    // Read back the BrepArray prim from the stage and convert to UsdBrepArrayData.
+    // Read back the PrelimBrep prim from the stage and convert to UsdBrepPrimData.
     //      SMLib_Brep pBrep
     //         \_ UsdBrep sArrays                  UsdBrep sRoundTripArrays
-    //               \_ USD populated BrepArrayPrim _/
-    UsdBrepArrayData sRoundTripArrays;
-    if (!BrepReadFromUsdStage(brepArrayPrim, sRoundTripArrays))
+    //               \_ USD populated BrepPrim _/
+    UsdBrepPrimData sRoundTripArrays;
+    if (!BrepReadFromUsdStage(brepPrim, sRoundTripArrays))
     {
         usdBrep_WriteString("Error: BrepReadFromUsdStage failed in UV curve test.\n");
         return SM_ERR;
@@ -1561,17 +1624,17 @@ SmStatus my_test_edgeuse_uvcurves()
     // Convert back to SmBrep and verify the available NURBS-face curves survive.
     //      SMLib_Brep pBrep                            SMLib_Brep pRoundTripBrep
     //         \_ UsdBrep sArrays                  UsdBrep sRoundTripArrays _/
-    //               \_ USD populated BrepArrayPrim _/
+    //               \_ USD populated BrepPrim _/
     SmContext sRoundTripContext;
     SmBrep* pRoundTripBrep = NULL;
-    UsdBrepArraySpans sSpans;
+    UsdBrepPrimSpans sSpans;
     SER(SMU_BrepConvert::BrepMove_OneUsdBrepToSMLib(sRoundTripContext, sRoundTripArrays, sSpans, 0, pRoundTripBrep));
     SmObjDelete sRoundTripClean(pRoundTripBrep);
 
     // Re-export the imported SMLib topology. Comparing the packed curves here exercises the
     // USD-to-SMLib edgeuse mapping and reversal path, not just USD attribute serialization.
     std::vector<SmBrep*> sKernelRoundTripBreps = { pRoundTripBrep };
-    UsdBrepArrayData sKernelRoundTripArrays;
+    UsdBrepPrimData sKernelRoundTripArrays;
     SER(SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(sKernelRoundTripBreps, sKernelRoundTripArrays, nullptr));
     if (sKernelRoundTripArrays.m_sEdgeuse_CurveNurb_VertexCountArray != sArrays.m_sEdgeuse_CurveNurb_VertexCountArray ||
         sKernelRoundTripArrays.m_sEdgeuse_CurveNurb_OrderArray != sArrays.m_sEdgeuse_CurveNurb_OrderArray ||
@@ -1603,19 +1666,19 @@ SmStatus my_test_edgeuse_uvcurves()
 
     // Verify the new export toggle: when disabled, no UV curve data should be authored to USD.
     //      USDStage noUvStage              SMLib_Brep pBrep    
-    //         \_ USD empty noUvBrepArrayPrim  \_ UsdBrep sArrays   
-    //              \_______________________________\_ USD populated noUvBrepArrayPrim          
+    //         \_ USD empty noUvBrepPrim  \_ UsdBrep sArrays   
+    //              \_______________________________\_ USD populated noUvBrepPrim          
     //                                                        \_ file "OutputFiles/EdgeuseUVCurves_NoExport.usda"
     {
         std::string sNoUvOutputFilename = "OutputFiles/EdgeuseUVCurves_NoExport.usda";
         UsdStageRefPtr noUvStage = UsdStage::CreateNew(sNoUvOutputFilename);
-        UsdPrim noUvBrepArrayPrim = noUvStage->DefinePrim(SdfPath("/World/brepArray"), TfToken("BrepArray"));
+        UsdPrim noUvBrepPrim = noUvStage->DefinePrim(SdfPath("/World/brep"), TfToken("PrelimBrep"));
 
-        SER(SMU_BrepConvert::BrepAppend_SMLibToUsd(sBreps, noUvBrepArrayPrim, /*bExportUVCurves=*/false));
+        SER(SMU_BrepConvert::BrepAppend_SMLibToUsd(sBreps, noUvBrepPrim, /*bExportUVCurves=*/false));
         noUvStage->Save();
 
         // If UVCurves export is disabled, these attributes should not exist on the prim.
-        if (noUvBrepArrayPrim.HasAPI(UsdBrepCurveTokens->brepCurveUvNurbAPI))
+        if (noUvBrepPrim.HasAPI(UsdBrepCurveTokens->brepCurveUvNurbAPI))
         {
             usdBrep_WriteString("Error: UVCurve export disablement failed (UV vertexCount attribute was authored).\n");
             return SM_ERR;
@@ -1733,7 +1796,7 @@ SmStatus my_test_sphere_nurbs_import()
 
 } // end my_test_sphere_nurbs_import
 
-static SmStatus createBoxBrepArrayStage(UsdStageRefPtr& rStage, UsdPrim& rBrepArrayPrim, UsdBrepArrayData& rArrays)
+static SmStatus createBoxBrepStage(UsdStageRefPtr& rStage, UsdPrim& rBrepPrim, UsdBrepPrimData& rArrays)
 {
     SmContext sContext;
     SmBrep* pBrep = new (sContext) SmBrep();
@@ -1753,21 +1816,21 @@ static SmStatus createBoxBrepArrayStage(UsdStageRefPtr& rStage, UsdPrim& rBrepAr
         return SM_ERR;
     }
 
-    rBrepArrayPrim = rStage->DefinePrim(SdfPath("/World/brepArray"), TfToken("BrepArray"));
-    if (!rBrepArrayPrim || !BrepWriteToUsdStage(rArrays, rBrepArrayPrim))
+    rBrepPrim = rStage->DefinePrim(SdfPath("/World/brep"), TfToken("PrelimBrep"));
+    if (!rBrepPrim || !BrepWriteToUsdStage(rArrays, rBrepPrim))
     {
-        usdBrep_WriteString("  FAIL: could not author box BrepArray\n");
+        usdBrep_WriteString("  FAIL: could not author box PrelimBrep\n");
         return SM_ERR;
     }
 
     return SM_SUCCESS;
 }
 
-static SmStatus createSphereBrepArrayStage(
+static SmStatus createSphereBrepStage(
     size_t lBrepCount,
     UsdStageRefPtr& rStage,
-    UsdPrim& rBrepArrayPrim,
-    UsdBrepArrayData& rArrays)
+    UsdPrim& rBrepPrim,
+    UsdBrepPrimData& rArrays)
 {
     if (lBrepCount == 0)
     {
@@ -1803,7 +1866,7 @@ static SmStatus createSphereBrepArrayStage(
     if (rArrays.TotalBrepCount() != lBrepCount || rArrays.m_sFace_SurfaceSphere_RadiusArray.empty())
     {
         usdBrep_WriteString(
-            "  FAIL: writer-produced sphere BrepArray did not contain the requested Breps and sphere surfaces\n");
+            "  FAIL: writer-produced sphere PrelimBrep did not contain the requested Breps and sphere surfaces\n");
         return SM_ERR;
     }
 
@@ -1814,19 +1877,20 @@ static SmStatus createSphereBrepArrayStage(
         return SM_ERR;
     }
 
-    rBrepArrayPrim = rStage->DefinePrim(SdfPath("/World/brepArray"), TfToken("BrepArray"));
-    if (!rBrepArrayPrim || !BrepWriteToUsdStage(rArrays, rBrepArrayPrim))
+    // A PrelimBrep prim holds one Brep: several stay in memory only, and the prim is left empty.
+    rBrepPrim = rStage->DefinePrim(SdfPath("/World/brep"), TfToken("PrelimBrep"));
+    if (!rBrepPrim || (lBrepCount == 1 && !BrepWriteToUsdStage(rArrays, rBrepPrim)))
     {
-        usdBrep_WriteString("  FAIL: could not author sphere BrepArray\n");
+        usdBrep_WriteString("  FAIL: could not author sphere PrelimBrep\n");
         return SM_ERR;
     }
 
     return SM_SUCCESS;
 }
 
-static bool setFirstPackedSphereRadius(UsdBrepArrayData& rArrays, size_t lBrepIndex, double dRadius)
+static bool setFirstPackedSphereRadius(UsdBrepPrimData& rArrays, size_t lBrepIndex, double dRadius)
 {
-    UsdBrepArraySpans sSpans;
+    UsdBrepPrimSpans sSpans;
     if (!sSpans.SetStartsAndCountsForBrepIndex(rArrays, static_cast<uint32_t>(lBrepIndex), TRUE, TRUE) ||
         sSpans.m_lFaceSphereSurface_Count == 0 ||
         sSpans.m_lFaceSphereSurface_StartIndex >= rArrays.m_sFace_SurfaceSphere_RadiusArray.size())
@@ -1874,7 +1938,7 @@ static bool removeAppliedSchema(const UsdPrim& rPrim, const TfToken& rSchema)
 
 /***********************************************************************
 PURPOSE --- Regression: geometry type tokens require their matching applied
-            geometry APIs before BrepArray data reaches the SMLib converter.
+            geometry APIs before PrelimBrep data reaches the SMLib converter.
 
 NOTES --- Builds a valid analytic box with the current writer, then edits only
           apiSchemas or one packed discriminator. This covers required API
@@ -1893,9 +1957,9 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
     // geometry families must therefore remain valid.
     {
         UsdStageRefPtr sStage;
-        UsdPrim sBrepArrayPrim;
-        UsdBrepArrayData sSourceArrays;
-        SER(createBoxBrepArrayStage(sStage, sBrepArrayPrim, sSourceArrays));
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sSourceArrays;
+        SER(createBoxBrepStage(sStage, sBrepPrim, sSourceArrays));
 
         const bool bAllFacesArePlanes = !sSourceArrays.m_sFaceSurfaceTypeArray.empty() &&
                                         std::all_of(
@@ -1906,19 +1970,19 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
                                                 return rType == UsdBrepSurfaceTokens->brepSurfacePlaneAPI;
                                             }
                                         );
-        if (!bAllFacesArePlanes || !sBrepArrayPrim.HasAPI(UsdBrepSurfaceTokens->brepSurfacePlaneAPI))
+        if (!bAllFacesArePlanes || !sBrepPrim.HasAPI(UsdBrepSurfaceTokens->brepSurfacePlaneAPI))
         {
             usdBrep_WriteString("  FAIL: writer-produced box did not use the required plane API\n");
             return SM_ERR;
         }
-        if (sBrepArrayPrim.HasAPI(UsdBrepSurfaceTokens->brepSurfaceSphereAPI) || sBrepArrayPrim.HasAPI(UsdBrepCurveTokens->brepCurveUvNurbAPI))
+        if (sBrepPrim.HasAPI(UsdBrepSurfaceTokens->brepSurfaceSphereAPI) || sBrepPrim.HasAPI(UsdBrepCurveTokens->brepCurveUvNurbAPI))
         {
             usdBrep_WriteString("  FAIL: writer-produced box unexpectedly authored an unused geometry API\n");
             return SM_ERR;
         }
 
-        UsdBrepArrayData sReadArrays;
-        if (!BrepReadFromUsdStage(sBrepArrayPrim, sReadArrays))
+        UsdBrepPrimData sReadArrays;
+        if (!BrepReadFromUsdStage(sBrepPrim, sReadArrays))
         {
             usdBrep_WriteString("  FAIL: reader rejected missing APIs with no matching geometry occurrence\n");
             return SM_ERR;
@@ -1943,18 +2007,18 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
     // attempting a partial conversion or crashing on the absent plane arrays.
     {
         UsdStageRefPtr sStage;
-        UsdPrim sBrepArrayPrim;
-        UsdBrepArrayData sSourceArrays;
-        SER(createBoxBrepArrayStage(sStage, sBrepArrayPrim, sSourceArrays));
-        if (!removeAppliedSchema(sBrepArrayPrim, UsdBrepSurfaceTokens->brepSurfacePlaneAPI) ||
-            sBrepArrayPrim.HasAPI(UsdBrepSurfaceTokens->brepSurfacePlaneAPI))
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sSourceArrays;
+        SER(createBoxBrepStage(sStage, sBrepPrim, sSourceArrays));
+        if (!removeAppliedSchema(sBrepPrim, UsdBrepSurfaceTokens->brepSurfacePlaneAPI) ||
+            sBrepPrim.HasAPI(UsdBrepSurfaceTokens->brepSurfacePlaneAPI))
         {
             usdBrep_WriteString("  FAIL: could not remove BrepSurfacePlaneAPI from test stage\n");
             return SM_ERR;
         }
 
-        UsdBrepArrayData sReadArrays;
-        if (BrepReadFromUsdStage(sBrepArrayPrim, sReadArrays))
+        UsdBrepPrimData sReadArrays;
+        if (BrepReadFromUsdStage(sBrepPrim, sReadArrays))
         {
             usdBrep_WriteString("  FAIL: reader accepted a plane occurrence without BrepSurfacePlaneAPI\n");
             return SM_ERR;
@@ -1965,10 +2029,10 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
         // or consume caller-owned entries in its result container.
         SmBrep* pExistingBrep = new (sContext) SmBrep();
         std::vector<SmBrep*> sBreps(1, pExistingBrep);
-        const SmStatus sMoveStatus = SMU_BrepConvert::BrepMove_UsdToSMLib(sContext, UsdGeomGprim(sBrepArrayPrim), sBreps, FALSE /*bHealerIsEnabled*/);
+        const SmStatus sMoveStatus = SMU_BrepConvert::BrepMove_UsdToSMLib(sContext, UsdGeomGprim(sBrepPrim), sBreps, FALSE /*bHealerIsEnabled*/);
         if (sMoveStatus == SM_SUCCESS || sBreps.size() != 1 || sBreps[0] != pExistingBrep)
         {
-            usdBrep_WriteString("  FAIL: converter did not reject the malformed BrepArray cleanly\n");
+            usdBrep_WriteString("  FAIL: converter did not reject the malformed PrelimBrep cleanly\n");
             sm_CleanupSmBrepVector(sBreps);
             return SM_ERR;
         }
@@ -1979,17 +2043,17 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
     // the box still contains vertex, edge-curve, and face-surface occurrences.
     {
         UsdStageRefPtr sStage;
-        UsdPrim sBrepArrayPrim;
-        UsdBrepArrayData sSourceArrays;
-        SER(createBoxBrepArrayStage(sStage, sBrepArrayPrim, sSourceArrays));
-        if (!setExplicitAppliedSchemas(sBrepArrayPrim, TfTokenVector()) || !sBrepArrayPrim.GetAppliedSchemas().empty())
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sSourceArrays;
+        SER(createBoxBrepStage(sStage, sBrepPrim, sSourceArrays));
+        if (!setExplicitAppliedSchemas(sBrepPrim, TfTokenVector()) || !sBrepPrim.GetAppliedSchemas().empty())
         {
             usdBrep_WriteString("  FAIL: could not remove all applied APIs from test stage\n");
             return SM_ERR;
         }
 
-        UsdBrepArrayData sReadArrays;
-        if (BrepReadFromUsdStage(sBrepArrayPrim, sReadArrays))
+        UsdBrepPrimData sReadArrays;
+        if (BrepReadFromUsdStage(sBrepPrim, sReadArrays))
         {
             usdBrep_WriteString("  FAIL: reader accepted geometry occurrences with all required APIs omitted\n");
             return SM_ERR;
@@ -2001,9 +2065,9 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
     // fail; that failure must also propagate through the one-Brep converter.
     {
         UsdStageRefPtr sStage;
-        UsdPrim sBrepArrayPrim;
-        UsdBrepArrayData sMalformedArrays;
-        SER(createBoxBrepArrayStage(sStage, sBrepArrayPrim, sMalformedArrays));
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sMalformedArrays;
+        SER(createBoxBrepStage(sStage, sBrepPrim, sMalformedArrays));
         if (sMalformedArrays.m_sFaceSurfaceTypeArray.empty() || !sMalformedArrays.m_sFace_SurfaceNurb_UVertexCountArray.empty() ||
             !sMalformedArrays.m_sFace_SurfaceNurb_VVertexCountArray.empty() || !sMalformedArrays.m_sFace_SurfaceNurb_UOrderArray.empty() ||
             !sMalformedArrays.m_sFace_SurfaceNurb_VOrderArray.empty())
@@ -2013,7 +2077,7 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
         }
         sMalformedArrays.m_sFaceSurfaceTypeArray[0] = UsdBrepSurfaceTokens->brepSurfaceNurbAPI;
 
-        UsdBrepArraySpans sDirectSpans;
+        UsdBrepPrimSpans sDirectSpans;
         if (sDirectSpans.SetStartsAndCountsForBrepIndex(sMalformedArrays, 0, FALSE, TRUE))
         {
             usdBrep_WriteString("  FAIL: packed spans accepted truncated NURBS surface metadata\n");
@@ -2021,7 +2085,7 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
         }
 
         SmContext sContext;
-        UsdBrepArraySpans sConverterSpans;
+        UsdBrepPrimSpans sConverterSpans;
         SmBrep* pBrep = nullptr;
         const SmStatus sMoveStatus =
             SMU_BrepConvert::BrepMove_OneUsdBrepToSMLib(sContext, sMalformedArrays, sConverterSpans, 0, pBrep, FALSE /*bHealerIsEnabled*/);
@@ -2041,10 +2105,10 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
     // and no partially constructed Brep.
     {
         UsdStageRefPtr sStage;
-        UsdPrim sBrepArrayPrim;
-        UsdBrepArrayData sMalformedArrays;
-        SER(createSphereBrepArrayStage(2, sStage, sBrepArrayPrim, sMalformedArrays));
-        if (sMalformedArrays.m_sFaceSurfaceTypeArray.size() != 2 ||
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sMalformedArrays;
+        SER(createSphereBrepStage(1, sStage, sBrepPrim, sMalformedArrays));
+        if (sMalformedArrays.m_sFaceSurfaceTypeArray.size() != 1 ||
             !sMalformedArrays.m_sFace_SurfaceNurb_UVertexCountArray.empty())
         {
             usdBrep_WriteString("  FAIL: sphere arrays are unsuitable for packed-span result test\n");
@@ -2057,7 +2121,7 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
         // metadata empty so the reader succeeds but packed-span validation
         // rejects the first member before its offsets can be trusted.
         sMalformedArrays.m_sFace_SurfaceNurb_ControlVerticesArray.push_back(GfVec3d(0.0));
-        if (!BrepWriteToUsdStage(sMalformedArrays, sBrepArrayPrim))
+        if (!BrepWriteToUsdStage(sMalformedArrays, sBrepPrim))
         {
             usdBrep_WriteString("  FAIL: could not author malformed packed-span result stage\n");
             return SM_ERR;
@@ -2067,15 +2131,14 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
         std::vector<SMU_BrepConvert::BrepImportResult> sResults;
         const SmStatus sMoveStatus = SMU_BrepConvert::BrepMove_UsdToSMLibWithResults(
             sContext,
-            UsdGeomGprim(sBrepArrayPrim),
+            UsdGeomGprim(sBrepPrim),
             sResults,
             FALSE /*bHealerIsEnabled*/);
         const bool bReportedSafely =
             sMoveStatus == SM_SUCCESS && sResults.size() == 1 &&
             sResults[0].iPackedBrepIndex == 0 &&
             sResults[0].status == SM_ERR_INVALID_INPUT &&
-            sResults[0].pBrep == nullptr &&
-            sResults[0].bRemainingMembersSkipped;
+            sResults[0].pBrep == nullptr;
         for (SMU_BrepConvert::BrepImportResult& rResult : sResults)
         {
             delete rResult.pBrep;
@@ -2088,7 +2151,7 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
         }
     }
 
-    // BrepArray material binding and per-Brep subsets written for two spheres
+    // PrelimBrep material binding and per-Brep subsets written for a sphere
     {
         const SdfPath sArrayMaterial("/World/Looks/Array");
         const SdfPath sBrepMaterial("/World/Looks/Brep");
@@ -2102,21 +2165,20 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
             bool bExpectSubset;
         };
         const Case aCases[] = {
-            { "BrepArray material, no per-Brep entries", sArrayMaterial, SdfPath(), {}, { sArrayMaterial }, false },
-            { "BrepArray material, entry covering Brep 0 only", sArrayMaterial, sBrepMaterial, { 0 }, { sArrayMaterial }, true },
-            { "indices {1, 0} cover both Breps", SdfPath(), sBrepMaterial, { 1, 0 }, { sBrepMaterial }, false },
-            { "duplicate indices {0, 0} do not cover Brep 1", SdfPath(), sBrepMaterial, { 0, 0 }, {}, true },
-            { "out-of-range index does not cover Brep 1", SdfPath(), sBrepMaterial, { 0, 2 }, {}, true },
-            { "empty-path entry covering both keeps the BrepArray material", sArrayMaterial, SdfPath(), { 0, 1 }, { sArrayMaterial }, false },
-            { "empty-path entry covering Brep 0 writes no subset", SdfPath(), SdfPath(), { 0 }, {}, false },
+            { "PrelimBrep material, no per-Brep entries", sArrayMaterial, SdfPath(), {}, { sArrayMaterial }, false },
+            { "entry covering the Brep binds the prim", sArrayMaterial, sBrepMaterial, { 0 }, { sBrepMaterial }, false },
+            { "duplicate indices {0, 0} cover the Brep", SdfPath(), sBrepMaterial, { 0, 0 }, { sBrepMaterial }, false },
+            { "out-of-range index does not cover the Brep", SdfPath(), sBrepMaterial, { 1 }, {}, true },
+            { "empty-path entry keeps the PrelimBrep material", sArrayMaterial, SdfPath(), { 0 }, { sArrayMaterial }, false },
+            { "empty-path entry writes no subset", SdfPath(), SdfPath(), { 0 }, {}, false },
         };
         for (const Case& crCase : aCases)
         {
             UsdStageRefPtr sStage;
-            UsdPrim sBrepArrayPrim;
-            UsdBrepArrayData sArrays;
-            SER(createSphereBrepArrayStage(2, sStage, sBrepArrayPrim, sArrays));
-            sArrays.m_sBrepArray_MaterialPath = crCase.sArrayPath;
+            UsdPrim sBrepPrim;
+            UsdBrepPrimData sArrays;
+            SER(createSphereBrepStage(1, sStage, sBrepPrim, sArrays));
+            sArrays.m_sBrep_MaterialPath = crCase.sArrayPath;
             sArrays.m_sBrepMaterial_BrepPathArray.clear();
             sArrays.m_sBrepMaterial_BrepIndexArray.clear();
             if (!crCase.sIndices.empty())
@@ -2125,17 +2187,17 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
                 sArrays.m_sBrepMaterial_BrepIndexArray.push_back(crCase.sIndices);
             }
             SdfPathVector sTargets;
-            const bool bWritten = BrepWriteToUsdStage(sArrays, sBrepArrayPrim);
-            sBrepArrayPrim.GetRelationship(UsdShadeTokens->materialBinding).GetTargets(&sTargets);
-            const bool bSubset = sStage->GetPrimAtPath(sBrepArrayPrim.GetPath().AppendChild(TfToken("subset_0"))).IsValid();
+            const bool bWritten = BrepWriteToUsdStage(sArrays, sBrepPrim);
+            sBrepPrim.GetRelationship(UsdShadeTokens->materialBinding).GetTargets(&sTargets);
+            const bool bSubset = sStage->GetPrimAtPath(sBrepPrim.GetPath().AppendChild(TfToken("subset_0"))).IsValid();
             // the binding resolves with legacy bindings off, which needs MaterialBindingAPI applied
             for (const SdfPath& crPath : crCase.sExpectedTargets)
                 UsdShadeMaterial::Define(sStage, crPath);
-            const UsdShadeMaterial sBound = UsdShadeMaterialBindingAPI(sBrepArrayPrim).ComputeBoundMaterial(UsdShadeTokens->allPurpose, nullptr, false);
+            const UsdShadeMaterial sBound = UsdShadeMaterialBindingAPI(sBrepPrim).ComputeBoundMaterial(UsdShadeTokens->allPurpose, nullptr, false);
             const SdfPathVector sBoundPaths = sBound ? SdfPathVector{ sBound.GetPath() } : SdfPathVector();
             if (!bWritten || sTargets != crCase.sExpectedTargets || bSubset != crCase.bExpectSubset || sBoundPaths != crCase.sExpectedTargets)
             {
-                usdBrep_WriteString(std::string("  FAIL: BrepArray material binding: ") + crCase.pName + "\n");
+                usdBrep_WriteString(std::string("  FAIL: PrelimBrep material binding: ") + crCase.pName + "\n");
                 return SM_ERR;
             }
         }
@@ -2144,15 +2206,15 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
         for (bool bFace : { false, true })
         {
             UsdStageRefPtr sStage;
-            UsdPrim sBrepArrayPrim;
-            UsdBrepArrayData sArrays;
-            SER(createSphereBrepArrayStage(2, sStage, sBrepArrayPrim, sArrays));
+            UsdPrim sBrepPrim;
+            UsdBrepPrimData sArrays;
+            SER(createSphereBrepStage(1, sStage, sBrepPrim, sArrays));
             sArrays.m_sBrepMaterial_BrepPathArray.clear();
             sArrays.m_sBrepMaterial_BrepIndexArray.clear();
             sArrays.m_sFaceMaterial_FacePathArray.clear();
             sArrays.m_sFaceMaterial_FaceIndexArray.clear();
             (bFace ? sArrays.m_sFaceMaterial_FacePathArray : sArrays.m_sBrepMaterial_BrepPathArray).push_back(sBrepMaterial);
-            if (BrepWriteToUsdStage(sArrays, sBrepArrayPrim))
+            if (BrepWriteToUsdStage(sArrays, sBrepPrim))
             {
                 usdBrep_WriteString(bFace ? "  FAIL: writer accepted unpaired face material arrays\n"
                                           : "  FAIL: writer accepted unpaired Brep material arrays\n");
@@ -2163,21 +2225,21 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
         // A skipped per-Brep entry must not leave a subset name that a face subset then reuses.
         {
             UsdStageRefPtr sStage;
-            UsdPrim sBrepArrayPrim;
-            UsdBrepArrayData sArrays;
-            SER(createSphereBrepArrayStage(2, sStage, sBrepArrayPrim, sArrays));
-            sArrays.m_sBrepArray_MaterialPath = SdfPath();
+            UsdPrim sBrepPrim;
+            UsdBrepPrimData sArrays;
+            SER(createSphereBrepStage(1, sStage, sBrepPrim, sArrays));
+            sArrays.m_sBrep_MaterialPath = SdfPath();
             sArrays.m_sBrepMaterial_BrepPathArray = { SdfPath(), sBrepMaterial };
-            sArrays.m_sBrepMaterial_BrepIndexArray = { VtIntArray{ 0 }, VtIntArray{ 1 } };
+            sArrays.m_sBrepMaterial_BrepIndexArray = { VtIntArray{ 0 }, VtIntArray{ 0 } };
             sArrays.m_sFaceMaterial_FacePathArray = { sArrayMaterial };
             sArrays.m_sFaceMaterial_FaceIndexArray = { VtIntArray{ 0 } };
             auto elementType = [&](const char* pName)
             {
                 TfToken sType;
-                UsdPrim sSubset = sStage->GetPrimAtPath(sBrepArrayPrim.GetPath().AppendChild(TfToken(pName)));
+                UsdPrim sSubset = sStage->GetPrimAtPath(sBrepPrim.GetPath().AppendChild(TfToken(pName)));
                 return sSubset && sSubset.GetAttribute(UsdGeomTokens->elementType).Get(&sType) ? sType : TfToken();
             };
-            if (!BrepWriteToUsdStage(sArrays, sBrepArrayPrim) || elementType("subset_0") != UsdBrepSolidTokens->brep ||
+            if (!BrepWriteToUsdStage(sArrays, sBrepPrim) || elementType("subset_0") != UsdBrepSolidTokens->brep ||
                 elementType("subset_1") != UsdBrepSolidTokens->face)
             {
                 usdBrep_WriteString("  FAIL: Brep and face material subsets do not get distinct names\n");
@@ -2191,10 +2253,10 @@ static SmStatus usdBrep_TestRequiredGeometryApis()
 }
 
 // Material paths bound to each imported Brep of crArrays; empty when unbound.
-static SmStatus usdBrep_ImportBrepMaterials(const UsdBrepArrayData& crArrays, std::vector<SdfPathVector>& rMaterials)
+static SmStatus usdBrep_ImportBrepMaterials(const UsdBrepPrimData& crArrays, std::vector<SdfPathVector>& rMaterials)
 {
     SmContext sContext;
-    UsdBrepArraySpans sSpans;
+    UsdBrepPrimSpans sSpans;
     rMaterials.clear();
     for (uint32_t ii = 0; ii < crArrays.TotalBrepCount(); ++ii)
     {
@@ -2209,49 +2271,49 @@ static SmStatus usdBrep_ImportBrepMaterials(const UsdBrepArrayData& crArrays, st
 
 /***********************************************************************
 PURPOSE --- Regression: a Brep that no per-Brep material subset covers
-            takes the BrepArray material, and an empty BrepArray material
+            takes the PrelimBrep material, and an empty PrelimBrep material
             path leaves the Brep unbound rather than bound to nothing.
 ***********************************************************************/
 static SmStatus usdBrep_TestBrepMaterialImportFallback()
 {
     usdBrep_WriteString("\n\n***************************************************************************************************\n");
-    usdBrep_WriteString("Test, usdBrep_TestBrepMaterialImportFallback: BrepArray material fallback on import\n");
+    usdBrep_WriteString("Test, usdBrep_TestBrepMaterialImportFallback: PrelimBrep material fallback on import\n");
     usdBrep_WriteString("***************************************************************************************************\n");
 
     // Two Breps; a per-Brep subset covers only Brep 0.
     {
         UsdStageRefPtr sStage;
-        UsdPrim sBrepArrayPrim;
-        UsdBrepArrayData sArrays;
-        SER(createSphereBrepArrayStage(2, sStage, sBrepArrayPrim, sArrays));
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sArrays;
+        SER(createSphereBrepStage(2, sStage, sBrepPrim, sArrays));
         const SdfPath sArrayMaterial("/World/Looks/Array");
         const SdfPath sBrep0Material("/World/Looks/Brep0");
-        sArrays.m_sBrepArray_MaterialPath = sArrayMaterial;
+        sArrays.m_sBrep_MaterialPath = sArrayMaterial;
         sArrays.m_sBrepMaterial_BrepPathArray = { sBrep0Material };
         sArrays.m_sBrepMaterial_BrepIndexArray = { VtIntArray{ 0 } };
         std::vector<SdfPathVector> sMaterials;
         SER(usdBrep_ImportBrepMaterials(sArrays, sMaterials));
         if (sMaterials.size() != 2 || sMaterials[0] != SdfPathVector{ sBrep0Material } || sMaterials[1] != SdfPathVector{ sArrayMaterial })
         {
-            usdBrep_WriteString("  FAIL: a Brep outside every per-Brep subset did not take the BrepArray material\n");
+            usdBrep_WriteString("  FAIL: a Brep outside every per-Brep subset did not take the PrelimBrep material\n");
             return SM_ERR;
         }
     }
 
-    // No per-Brep subsets and no BrepArray material.
+    // No per-Brep subsets and no PrelimBrep material.
     {
         UsdStageRefPtr sStage;
-        UsdPrim sBrepArrayPrim;
-        UsdBrepArrayData sArrays;
-        SER(createBoxBrepArrayStage(sStage, sBrepArrayPrim, sArrays));
-        sArrays.m_sBrepArray_MaterialPath = SdfPath();
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sArrays;
+        SER(createBoxBrepStage(sStage, sBrepPrim, sArrays));
+        sArrays.m_sBrep_MaterialPath = SdfPath();
         sArrays.m_sBrepMaterial_BrepPathArray.clear();
         sArrays.m_sBrepMaterial_BrepIndexArray.clear();
         std::vector<SdfPathVector> sMaterials;
         SER(usdBrep_ImportBrepMaterials(sArrays, sMaterials));
         if (sMaterials.size() != 1 || !sMaterials[0].empty())
         {
-            usdBrep_WriteString("  FAIL: an empty BrepArray material path produced a material binding\n");
+            usdBrep_WriteString("  FAIL: an empty PrelimBrep material path produced a material binding\n");
             return SM_ERR;
         }
     }
@@ -2288,6 +2350,32 @@ static SmStatus usdBrep_TestUsdCylinderPrimIsSmCylinder()
 } // end usdBrep_TestUsdCylinderPrimIsSmCylinder
 
 /***********************************************************************
+PURPOSE --- The reader rejects a BrepArray prim, the type earlier versions
+            wrote, even when its data has the current layout.
+***********************************************************************/
+static SmStatus usdBrep_TestReaderRejectsBrepArrayType()
+{
+    UsdStageRefPtr sStage;
+    UsdPrim sBrepPrim;
+    UsdBrepPrimData sSourceArrays;
+    SER(createBoxBrepStage(sStage, sBrepPrim, sSourceArrays));
+
+    UsdBrepPrimData sReadArrays;
+    if (!BrepReadFromUsdStage(sBrepPrim, sReadArrays))
+    {
+        usdBrep_WriteString("  FAIL: reader rejected the valid PrelimBrep box\n");
+        return SM_ERR;
+    }
+    sBrepPrim.SetTypeName(TfToken("BrepArray"));
+    if (BrepReadFromUsdStage(sBrepPrim, sReadArrays))
+    {
+        usdBrep_WriteString("  FAIL: reader accepted a BrepArray prim\n");
+        return SM_ERR;
+    }
+    return SM_SUCCESS;
+} // end usdBrep_TestReaderRejectsBrepArrayType
+
+/***********************************************************************
 PURPOSE --- Regression: shell-point geometry is packed only for shells
             with no faceuses, no wire edges, and BrepPointAPI point type.
 
@@ -2306,9 +2394,9 @@ static SmStatus usdBrep_TestPointShellOccurrencePacking()
     // the shellPoint applied API or a packed shell-point position.
     {
         UsdStageRefPtr sStage;
-        UsdPrim sBrepArrayPrim;
-        UsdBrepArrayData sArrays;
-        SER(createBoxBrepArrayStage(sStage, sBrepArrayPrim, sArrays));
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sArrays;
+        SER(createBoxBrepStage(sStage, sBrepPrim, sArrays));
 
         size_t lFaceShellIndex = sArrays.m_sShellFaceuseCountArray.size();
         for (size_t ii = 0; ii < sArrays.m_sShellFaceuseCountArray.size(); ++ii)
@@ -2327,15 +2415,15 @@ static SmStatus usdBrep_TestPointShellOccurrencePacking()
 
         sArrays.m_sShellPointTypeArray[lFaceShellIndex] = UsdBrepSolidTokens->brepPointAPI;
         if (sArrays.IsBrepPointShell(static_cast<uint32_t>(lFaceShellIndex)) || sArrays.TotalShellVertexCount() != 0 ||
-            !sArrays.m_sShell_PointPositionArray.empty() || !BrepWriteToUsdStage(sArrays, sBrepArrayPrim) ||
-            sBrepArrayPrim.HasAPI(UsdBrepSolidTokens->brepPointAPI, UsdBrepSolidTokens->shellPoint))
+            !sArrays.m_sShell_PointPositionArray.empty() || !BrepWriteToUsdStage(sArrays, sBrepPrim) ||
+            sBrepPrim.HasAPI(UsdBrepSolidTokens->brepPointAPI, UsdBrepSolidTokens->shellPoint))
         {
             usdBrep_WriteString("  FAIL: ignored face-shell point token was treated as shell-point geometry\n");
             return SM_ERR;
         }
 
-        UsdBrepArrayData sReadArrays;
-        if (!BrepReadFromUsdStage(sBrepArrayPrim, sReadArrays) || sReadArrays.TotalShellVertexCount() != 0)
+        UsdBrepPrimData sReadArrays;
+        if (!BrepReadFromUsdStage(sBrepPrim, sReadArrays) || sReadArrays.TotalShellVertexCount() != 0)
         {
             usdBrep_WriteString("  FAIL: reader required shellPoint API for an ignored face-shell token\n");
             return SM_ERR;
@@ -2373,7 +2461,7 @@ static SmStatus usdBrep_TestPointShellOccurrencePacking()
         SER(pPointBrep->MakeShellVertex(pPointBrep->GetInfiniteRegion(), sExpectedPoint, pPointShell, pPointVertex));
 
         std::vector<SmBrep*> sBreps = { pFaceBrep, pWireBrep, pPointBrep };
-        UsdBrepArrayData sArrays;
+        UsdBrepPrimData sArrays;
         SER(SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(sBreps, sArrays, nullptr, false /*bExportUVCurves*/));
 
         size_t lFaceShellIndex = sArrays.m_sShellPointTypeArray.size();
@@ -2415,7 +2503,7 @@ static SmStatus usdBrep_TestPointShellOccurrencePacking()
             return SM_ERR;
         }
 
-        UsdBrepArraySpans sSpans;
+        UsdBrepPrimSpans sSpans;
         if (!sSpans.SetStartsAndCountsForBrepIndex(sArrays, 2, TRUE, TRUE) ||
             sSpans.m_lShellVertexStartIndex != 0 || sSpans.m_lShellVertexCount != 1 ||
             sSpans.m_lShellPointPosition_StartIndex != 0 || sSpans.m_lShellPointPosition_Count != 1)
@@ -2432,7 +2520,7 @@ static SmStatus usdBrep_TestPointShellOccurrencePacking()
         }
 
         SmContext sImportContext;
-        UsdBrepArraySpans sImportSpans;
+        UsdBrepPrimSpans sImportSpans;
         SmBrep* pImportedBrep = nullptr;
         const SmStatus sImportStatus = SMU_BrepConvert::BrepMove_OneUsdBrepToSMLib(
             sImportContext,
@@ -2464,7 +2552,7 @@ static SmStatus usdBrep_TestPointShellOccurrencePacking()
         // unchecked position-array access in the converter.
         sArrays.m_sShell_PointPositionArray.clear();
 
-        UsdBrepArraySpans sMalformedSpans;
+        UsdBrepPrimSpans sMalformedSpans;
         if (sMalformedSpans.SetStartsAndCountsForBrepIndex(sArrays, 2, TRUE, TRUE))
         {
             usdBrep_WriteString("  FAIL: packed spans accepted a point shell without its position\n");
@@ -2472,7 +2560,7 @@ static SmStatus usdBrep_TestPointShellOccurrencePacking()
         }
 
         SmContext sMalformedImportContext;
-        UsdBrepArraySpans sMalformedImportSpans;
+        UsdBrepPrimSpans sMalformedImportSpans;
         SmBrep* pMalformedBrep = nullptr;
         const SmStatus sMalformedImportStatus = SMU_BrepConvert::BrepMove_OneUsdBrepToSMLib(
             sMalformedImportContext,
@@ -2493,7 +2581,7 @@ static SmStatus usdBrep_TestPointShellOccurrencePacking()
     return SM_SUCCESS;
 }
 
-// Every count or index in packed BrepArray data that runs past its arrays must be
+// Every count or index in packed PrelimBrep data that runs past its arrays must be
 // rejected by span setup and by the one-Brep converter.
 static SmStatus usdBrep_TestPackedSpansRejectOutOfRangeData()
 {
@@ -2514,9 +2602,9 @@ static SmStatus usdBrep_TestPackedSpansRejectOutOfRangeData()
     for (size_t lCase = 0; lCase < sizeof(cpCases) / sizeof(cpCases[0]); lCase++)
     {
         UsdStageRefPtr sStage;
-        UsdPrim sBrepArrayPrim;
-        UsdBrepArrayData sArrays;
-        SER(createBoxBrepArrayStage(sStage, sBrepArrayPrim, sArrays));
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sArrays;
+        SER(createBoxBrepStage(sStage, sBrepPrim, sArrays));
         switch (lCase)
         {
             case 0: sArrays.m_sFaceLoopCountArray[0] = 1000; break;
@@ -2537,9 +2625,9 @@ static SmStatus usdBrep_TestPackedSpansRejectOutOfRangeData()
             case 15: sArrays.m_sVertexPointTypeArray.clear(); break;
         }
 
-        UsdBrepArraySpans sSpans;
+        UsdBrepPrimSpans sSpans;
         SmContext sContext;
-        UsdBrepArraySpans sConverterSpans;
+        UsdBrepPrimSpans sConverterSpans;
         SmBrep* pBrep = nullptr;
         if (   sSpans.SetStartsAndCountsForBrepIndex(sArrays, 0, TRUE, TRUE)
             || SMU_BrepConvert::BrepMove_OneUsdBrepToSMLib(sContext, sArrays, sConverterSpans, 0, pBrep, FALSE) != SM_ERR_INVALID_INPUT
@@ -2569,16 +2657,16 @@ static SmStatus usdBrep_TestPackedSpansRejectOutOfRangeData()
         SER(pBrep->MakeWireEdgeVertex(sRegions.GetLast(), sVertices[0], pLine, SmExtent1d(0, 1), SM_OT_SAME, sEnd, pNewEdge, pNewVertex));
 
         std::vector<SmBrep*> sBreps = { pBrep };
-        UsdBrepArrayData sArrays;
+        UsdBrepPrimData sArrays;
         SER(SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(sBreps, sArrays, nullptr, false /*bExportUVCurves*/));
-        UsdBrepArraySpans sSpans;
+        UsdBrepPrimSpans sSpans;
         if (sArrays.m_sWireEdgeVertexIndicesArray.size() != 1 || !sSpans.SetStartsAndCountsForBrepIndex(sArrays, 0, TRUE, TRUE))
         {
             usdBrep_WriteString("  FAIL: wire edge box arrays are unsuitable for the out-of-range test\n");
             return SM_ERR;
         }
         sArrays.m_sWireEdgeVertexIndicesArray[0] = GfVec2i(1000, 0);
-        UsdBrepArraySpans sMalformedSpans;
+        UsdBrepPrimSpans sMalformedSpans;
         if (sMalformedSpans.SetStartsAndCountsForBrepIndex(sArrays, 0, TRUE, TRUE))
         {
             usdBrep_WriteString("  FAIL: out-of-range wireEdge:vertexIndices was accepted\n");
@@ -2589,7 +2677,7 @@ static SmStatus usdBrep_TestPackedSpansRejectOutOfRangeData()
 }
 
 /***********************************************************************
-PURPOSE --- Regression: a BrepArray import must fail atomically when any
+PURPOSE --- Regression: a PrelimBrep import must fail atomically when any
             packed Brep cannot be converted to SMLib.
 
 NOTES --- Uses writer-produced analytic spheres, then changes one packed
@@ -2600,29 +2688,114 @@ NOTES --- Uses writer-produced analytic spheres, then changes one packed
 static SmStatus usdBrep_TestConversionFailurePropagation()
 {
     usdBrep_WriteString("\n\n***************************************************************************************************\n");
-    usdBrep_WriteString("Test, usdBrep_TestConversionFailurePropagation: atomic BrepArray import failure\n");
+    usdBrep_WriteString("Test, usdBrep_TestConversionFailurePropagation: atomic PrelimBrep import failure\n");
     usdBrep_WriteString("***************************************************************************************************\n");
 
-    // A valid multi-member BrepArray must still import every member.
+    // A PrelimBrep prim holds one Brep: the writer rejects two.
     {
         UsdStageRefPtr sStage;
-        UsdPrim sBrepArrayPrim;
-        UsdBrepArrayData sArrays;
-        SER(createSphereBrepArrayStage(2, sStage, sBrepArrayPrim, sArrays));
-
-        const SdfPath sBrepMaterialPaths[] = {
-            SdfPath("/World/Looks/Brep0"),
-            SdfPath("/World/Looks/Brep1")};
-        const SdfPath sFaceMaterialPaths[] = {
-            SdfPath("/World/Looks/Face0"),
-            SdfPath("/World/Looks/Face1")};
-        sArrays.m_sBrepMaterial_BrepPathArray = {sBrepMaterialPaths[0], sBrepMaterialPaths[1]};
-        sArrays.m_sBrepMaterial_BrepIndexArray = {VtIntArray{0}, VtIntArray{1}};
-        sArrays.m_sFaceMaterial_FacePathArray = {sFaceMaterialPaths[0], sFaceMaterialPaths[1]};
-        sArrays.m_sFaceMaterial_FaceIndexArray = {VtIntArray{0}, VtIntArray{1}};
-        if (!BrepWriteToUsdStage(sArrays, sBrepArrayPrim))
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sArrays;
+        SER(createSphereBrepStage(2, sStage, sBrepPrim, sArrays));
+        if (BrepWriteToUsdStage(sArrays, sBrepPrim))
         {
-            usdBrep_WriteString("  FAIL: could not author material bindings for valid packed Breps\n");
+            usdBrep_WriteString("  FAIL: writer accepted two Breps for one PrelimBrep prim\n");
+            return SM_ERR;
+        }
+    }
+    // region:type gives the region count: the reader and writer reject a region:shellCount with an entry too many or too few.
+    for (const int iExtra : { 1, -1 })
+    {
+        UsdStageRefPtr sStage;
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sArrays;
+        SER(createSphereBrepStage(1, sStage, sBrepPrim, sArrays));
+        VtArray<uint32_t> sShellCounts = sArrays.m_sRegionShellCountArray;
+        if (iExtra > 0)
+        {
+            sShellCounts.push_back(1);
+        }
+        else
+        {
+            sShellCounts.pop_back();
+        }
+        const std::string sCase = iExtra > 0 ? "an extra" : "a missing";
+        UsdBrepPrimData sReadArrays;
+        if (!sBrepPrim.GetAttribute(UsdBrepSolidTokens->regionShellCount).Set(sShellCounts) ||
+            BrepReadFromUsdStage(sBrepPrim, sReadArrays))
+        {
+            usdBrep_WriteString(("  FAIL: reader accepted a PrelimBrep prim with " + sCase + " region:shellCount entry\n").c_str());
+            return SM_ERR;
+        }
+        sArrays.m_sRegionShellCountArray = sShellCounts;
+        if (BrepWriteToUsdStage(sArrays, sBrepPrim))
+        {
+            usdBrep_WriteString(("  FAIL: writer accepted a Brep with " + sCase + " region:shellCount entry\n").c_str());
+            return SM_ERR;
+        }
+    }
+    // Appending Breps to a prim that holds one fails before it is split into child prims.
+    {
+        UsdStageRefPtr sStage;
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sArrays;
+        SER(createSphereBrepStage(1, sStage, sBrepPrim, sArrays));
+        SmContext sContext;
+        std::vector<SmBrep*> sBreps;
+        for (int ii = 0; ii < 2; ++ii)
+        {
+            sBreps.push_back(new (sContext) SmBrep());
+            SmPrimitiveCreation(sBreps.back()->GetInfiniteRegion()).CreateSphere(1.0, 0.0, 360.0, SmAxis2Placement());
+        }
+        const SmStatus sAppendStatus = SMU_BrepConvert::BrepAppend_SMLibToUsd(sBreps, sBrepPrim);
+        sm_CleanupSmBrepVector(sBreps);
+        if (sAppendStatus == SM_SUCCESS || sBrepPrim.GetTypeName() != TfToken("PrelimBrep"))
+        {
+            usdBrep_WriteString("  FAIL: appending two Breps replaced the Brep a PrelimBrep prim held\n");
+            return SM_ERR;
+        }
+    }
+    // Any prim at a Brep_<ii> child path, such as a Mesh, blocks the split; nothing is written.
+    {
+        UsdStageRefPtr sStage;
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sArrays;
+        SER(createSphereBrepStage(2, sStage, sBrepPrim, sArrays));
+        UsdGeomMesh sMesh = UsdGeomMesh::Define(sStage, sBrepPrim.GetPath().AppendChild(TfToken("Brep_1")));
+        sMesh.CreatePointsAttr(VtValue(VtVec3fArray{ GfVec3f(0.0f) }));
+        SmContext sContext;
+        std::vector<SmBrep*> sBreps;
+        for (int ii = 0; ii < 2; ++ii)
+        {
+            sBreps.push_back(new (sContext) SmBrep());
+            SmPrimitiveCreation(sBreps.back()->GetInfiniteRegion()).CreateSphere(1.0, 0.0, 360.0, SmAxis2Placement());
+        }
+        const SmStatus sAppendStatus = SMU_BrepConvert::BrepAppend_SMLibToUsd(sBreps, sBrepPrim);
+        sm_CleanupSmBrepVector(sBreps);
+        if (sAppendStatus == SM_SUCCESS || sMesh.GetPrim().GetTypeName() != TfToken("Mesh") ||
+            sStage->GetPrimAtPath(sBrepPrim.GetPath().AppendChild(TfToken("Brep_0"))))
+        {
+            usdBrep_WriteString("  FAIL: appending two Breps overwrote a Mesh at a Brep_<ii> path\n");
+            return SM_ERR;
+        }
+    }
+
+    // A valid PrelimBrep imports its Brep with its Brep and face materials.
+    {
+        UsdStageRefPtr sStage;
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sArrays;
+        SER(createSphereBrepStage(1, sStage, sBrepPrim, sArrays));
+
+        const SdfPath sBrepMaterialPath("/World/Looks/Brep0");
+        const SdfPath sFaceMaterialPath("/World/Looks/Face0");
+        sArrays.m_sBrepMaterial_BrepPathArray = {sBrepMaterialPath};
+        sArrays.m_sBrepMaterial_BrepIndexArray = {VtIntArray{0}};
+        sArrays.m_sFaceMaterial_FacePathArray = {sFaceMaterialPath};
+        sArrays.m_sFaceMaterial_FaceIndexArray = {VtIntArray{0}};
+        if (!BrepWriteToUsdStage(sArrays, sBrepPrim))
+        {
+            usdBrep_WriteString("  FAIL: could not author material bindings for a valid Brep\n");
             return SM_ERR;
         }
 
@@ -2631,45 +2804,34 @@ static SmStatus usdBrep_TestConversionFailurePropagation()
         std::vector<SmBrep*> sBreps = {pExistingBrep};
         const SmStatus sMoveStatus = SMU_BrepConvert::BrepMove_UsdToSMLib(
             sContext,
-            UsdGeomGprim(sBrepArrayPrim),
+            UsdGeomGprim(sBrepPrim),
             sBreps,
             FALSE /*bHealerIsEnabled*/);
-        const bool bEveryBrepIsPresent = sBreps.size() == 3 && sBreps[0] == pExistingBrep &&
-                                         std::all_of(
-                                             sBreps.begin() + 1,
-                                             sBreps.end(),
-                                             [](const SmBrep* pBrep)
-                                             {
-                                                 return pBrep != nullptr;
-                                             });
-        if (sMoveStatus != SM_SUCCESS || !bEveryBrepIsPresent)
+        if (sMoveStatus != SM_SUCCESS || sBreps.size() != 2 || sBreps[0] != pExistingBrep || sBreps[1] == nullptr)
         {
-            usdBrep_WriteString("  FAIL: valid two-member BrepArray did not import two non-null Breps\n");
+            usdBrep_WriteString("  FAIL: valid PrelimBrep did not import one non-null Brep\n");
             sm_CleanupSmBrepVector(sBreps);
             return SM_ERR;
         }
 
-        for (size_t ii = 0; ii < 2; ++ii)
+        SmBrep* pImportedBrep = sBreps[1];
+        SmSdfPathAttribute* pBrepMaterial =
+            SM_CAST_PTR(SmSdfPathAttribute, pImportedBrep->FindAttribute(SM_AI_MATERIAL_BINDING));
+        SmTArray<SmFace*> sFaces;
+        pImportedBrep->GetFaces(sFaces);
+        SmSdfPathAttribute* pFaceMaterial = sFaces.GetSize() == 1
+                                               ? SM_CAST_PTR(
+                                                     SmSdfPathAttribute,
+                                                     sFaces[0]->FindAttribute(SM_AI_MATERIAL_BINDING))
+                                               : nullptr;
+        if (pBrepMaterial == nullptr || pBrepMaterial->GetMaterialPaths()->size() != 1 ||
+            pBrepMaterial->GetMaterialPaths()->front() != sBrepMaterialPath ||
+            pFaceMaterial == nullptr || pFaceMaterial->GetMaterialPaths()->size() != 1 ||
+            pFaceMaterial->GetMaterialPaths()->front() != sFaceMaterialPath)
         {
-            SmBrep* pImportedBrep = sBreps[ii + 1];
-            SmSdfPathAttribute* pBrepMaterial =
-                SM_CAST_PTR(SmSdfPathAttribute, pImportedBrep->FindAttribute(SM_AI_MATERIAL_BINDING));
-            SmTArray<SmFace*> sFaces;
-            pImportedBrep->GetFaces(sFaces);
-            SmSdfPathAttribute* pFaceMaterial = sFaces.GetSize() == 1
-                                                   ? SM_CAST_PTR(
-                                                         SmSdfPathAttribute,
-                                                         sFaces[0]->FindAttribute(SM_AI_MATERIAL_BINDING))
-                                                   : nullptr;
-            if (pBrepMaterial == nullptr || pBrepMaterial->GetMaterialPaths()->size() != 1 ||
-                pBrepMaterial->GetMaterialPaths()->front() != sBrepMaterialPaths[ii] ||
-                pFaceMaterial == nullptr || pFaceMaterial->GetMaterialPaths()->size() != 1 ||
-                pFaceMaterial->GetMaterialPaths()->front() != sFaceMaterialPaths[ii])
-            {
-                usdBrep_WriteString("  FAIL: packed Brep or face material binding was assigned to the wrong member\n");
-                sm_CleanupSmBrepVector(sBreps);
-                return SM_ERR;
-            }
+            usdBrep_WriteString("  FAIL: Brep or face material binding was not imported\n");
+            sm_CleanupSmBrepVector(sBreps);
+            return SM_ERR;
         }
         sm_CleanupSmBrepVector(sBreps);
     }
@@ -2678,15 +2840,15 @@ static SmStatus usdBrep_TestConversionFailurePropagation()
     // return failure without publishing the partially constructed Brep.
     {
         UsdStageRefPtr sStage;
-        UsdPrim sBrepArrayPrim;
-        UsdBrepArrayData sArrays;
-        SER(createSphereBrepArrayStage(1, sStage, sBrepArrayPrim, sArrays));
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sArrays;
+        SER(createSphereBrepStage(1, sStage, sBrepPrim, sArrays));
         sArrays.m_sShellFaceuseCountArray[0] = 0;
         sArrays.m_sShellWireEdgeCountArray[0] = 0;
         sArrays.m_sShellPointTypeArray[0] = UsdBrepSolidTokens->none;
 
         SmContext sContext;
-        UsdBrepArraySpans sSpans;
+        UsdBrepPrimSpans sSpans;
         SmBrep* pBrep = nullptr;
         const SmStatus sMoveStatus = SMU_BrepConvert::BrepMove_OneUsdBrepToSMLib(
             sContext,
@@ -2702,7 +2864,7 @@ static SmStatus usdBrep_TestConversionFailurePropagation()
             return SM_ERR;
         }
 
-        if (!BrepWriteToUsdStage(sArrays, sBrepArrayPrim))
+        if (!BrepWriteToUsdStage(sArrays, sBrepPrim))
         {
             usdBrep_WriteString("  FAIL: could not author unsupported shell encoding\n");
             return SM_ERR;
@@ -2712,7 +2874,7 @@ static SmStatus usdBrep_TestConversionFailurePropagation()
         std::vector<SmBrep*> sBreps = {pExistingBrep};
         const SmStatus sAggregateMoveStatus = SMU_BrepConvert::BrepMove_UsdToSMLib(
             sContext,
-            UsdGeomGprim(sBrepArrayPrim),
+            UsdGeomGprim(sBrepPrim),
             sBreps,
             FALSE /*bHealerIsEnabled*/);
         if (sAggregateMoveStatus == SM_SUCCESS || sBreps.size() != 1 || sBreps[0] != pExistingBrep)
@@ -2727,13 +2889,13 @@ static SmStatus usdBrep_TestConversionFailurePropagation()
     // A missing per-Brep tolerance entry must be rejected before indexed access.
     {
         UsdStageRefPtr sStage;
-        UsdPrim sBrepArrayPrim;
-        UsdBrepArrayData sArrays;
-        SER(createSphereBrepArrayStage(2, sStage, sBrepArrayPrim, sArrays));
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sArrays;
+        SER(createSphereBrepStage(2, sStage, sBrepPrim, sArrays));
         sArrays.m_sBrepXSectTol3dArray.resize(1);
 
         SmContext sContext;
-        UsdBrepArraySpans sSpans;
+        UsdBrepPrimSpans sSpans;
         SmBrep* pBrep = nullptr;
         const SmStatus sMoveStatus = SMU_BrepConvert::BrepMove_OneUsdBrepToSMLib(
             sContext,
@@ -2753,56 +2915,19 @@ static SmStatus usdBrep_TestConversionFailurePropagation()
     // A single semantically invalid member must fail without publishing output.
     {
         UsdStageRefPtr sStage;
-        UsdPrim sBrepArrayPrim;
-        UsdBrepArrayData sArrays;
-        SER(createSphereBrepArrayStage(1, sStage, sBrepArrayPrim, sArrays));
-        if (!setFirstPackedSphereRadius(sArrays, 0, 0.0) || !BrepWriteToUsdStage(sArrays, sBrepArrayPrim))
+        UsdPrim sBrepPrim;
+        UsdBrepPrimData sArrays;
+        SER(createSphereBrepStage(1, sStage, sBrepPrim, sArrays));
+        if (!setFirstPackedSphereRadius(sArrays, 0, 0.0) || !BrepWriteToUsdStage(sArrays, sBrepPrim))
         {
-            usdBrep_WriteString("  FAIL: could not author zero-radius single-member BrepArray\n");
+            usdBrep_WriteString("  FAIL: could not author zero-radius single-member PrelimBrep\n");
             return SM_ERR;
         }
 
-        UsdBrepArrayData sReadArrays;
-        if (!BrepReadFromUsdStage(sBrepArrayPrim, sReadArrays))
+        UsdBrepPrimData sReadArrays;
+        if (!BrepReadFromUsdStage(sBrepPrim, sReadArrays))
         {
-            usdBrep_WriteString("  FAIL: reader rejected the complete zero-radius BrepArray before conversion\n");
-            return SM_ERR;
-        }
-
-        SmContext sContext;
-        std::vector<SmBrep*> sBreps;
-        const SmStatus sMoveStatus = SMU_BrepConvert::BrepMove_UsdToSMLib(
-            sContext,
-            UsdGeomGprim(sBrepArrayPrim),
-            sBreps,
-            FALSE /*bHealerIsEnabled*/);
-        if (sMoveStatus == SM_SUCCESS || !sBreps.empty())
-        {
-            usdBrep_WriteString("  FAIL: malformed single-member BrepArray did not fail with empty output\n");
-            sm_CleanupSmBrepVector(sBreps);
-            return SM_ERR;
-        }
-    }
-
-    // Put the failure first, in the middle and last, so a failure cannot retain an earlier
-    // success or be hidden by a later one, and each Brep after it reads its own geometry.
-    for (size_t lInvalidBrepIndex = 0; lInvalidBrepIndex < 3; ++lInvalidBrepIndex)
-    {
-        UsdStageRefPtr sStage;
-        UsdPrim sBrepArrayPrim;
-        UsdBrepArrayData sArrays;
-        SER(createSphereBrepArrayStage(3, sStage, sBrepArrayPrim, sArrays));
-        if (!setFirstPackedSphereRadius(sArrays, lInvalidBrepIndex, 0.0) ||
-            !BrepWriteToUsdStage(sArrays, sBrepArrayPrim))
-        {
-            usdBrep_WriteString("  FAIL: could not author mixed zero-radius BrepArray\n");
-            return SM_ERR;
-        }
-
-        UsdBrepArrayData sReadArrays;
-        if (!BrepReadFromUsdStage(sBrepArrayPrim, sReadArrays))
-        {
-            usdBrep_WriteString("  FAIL: reader rejected a complete mixed BrepArray before conversion\n");
+            usdBrep_WriteString("  FAIL: reader rejected the complete zero-radius PrelimBrep before conversion\n");
             return SM_ERR;
         }
 
@@ -2810,78 +2935,26 @@ static SmStatus usdBrep_TestConversionFailurePropagation()
         std::vector<SmBrep*> sBreps;
         const SmStatus sMoveStatus = SMU_BrepConvert::BrepMove_UsdToSMLib(
             sContext,
-            UsdGeomGprim(sBrepArrayPrim),
+            UsdGeomGprim(sBrepPrim),
             sBreps,
             FALSE /*bHealerIsEnabled*/);
         if (sMoveStatus == SM_SUCCESS || !sBreps.empty())
         {
-            usdBrep_WriteString(
-                TfStringPrintf(
-                    "  FAIL: mixed BrepArray with invalid member %zu did not fail with empty output\n",
-                    lInvalidBrepIndex));
+            usdBrep_WriteString("  FAIL: malformed single-member PrelimBrep did not fail with empty output\n");
             sm_CleanupSmBrepVector(sBreps);
-            return SM_ERR;
-        }
-
-        std::vector<SMU_BrepConvert::BrepImportResult> sResults;
-        const SmStatus sResultsStatus = SMU_BrepConvert::BrepMove_UsdToSMLibWithResults(
-            sContext,
-            UsdGeomGprim(sBrepArrayPrim),
-            sResults,
-            FALSE /*bHealerIsEnabled*/);
-        bool bResultsAreCorrect = sResultsStatus == SM_SUCCESS && sResults.size() == 3;
-        for (size_t ii = 0; bResultsAreCorrect && ii < sResults.size(); ++ii)
-        {
-            const SMU_BrepConvert::BrepImportResult& rResult = sResults[ii];
-            bResultsAreCorrect = rResult.iPackedBrepIndex == ii && !rResult.bRemainingMembersSkipped;
-            if (ii == lInvalidBrepIndex)
-            {
-                bResultsAreCorrect = bResultsAreCorrect && rResult.status == SM_ERR && rResult.pBrep == nullptr;
-                continue;
-            }
-            // Brep ii is a sphere of radius ii + 1
-            bResultsAreCorrect = bResultsAreCorrect && rResult.status == SM_SUCCESS && rResult.pBrep != nullptr;
-            SmTArray<SmFace*> sFaces;
-            if (bResultsAreCorrect)
-            {
-                rResult.pBrep->GetFaces(sFaces);
-            }
-            bResultsAreCorrect = sFaces.GetSize() > 0;
-            for (ULONG jj = 0; bResultsAreCorrect && jj < sFaces.GetSize(); ++jj)
-            {
-                const SmSurface* pSurface = sFaces[jj]->GetSurface();
-                bResultsAreCorrect = pSurface->GetType() == SmSphere_TYPE &&
-                                     std::abs(static_cast<const SmSphere*>(pSurface)->GetRadius() - (ii + 1.0)) < 1e-9;
-            }
-        }
-
-        for (SMU_BrepConvert::BrepImportResult& rResult : sResults)
-        {
-            delete rResult.pBrep;
-            rResult.pBrep = nullptr;
-        }
-
-        if (!bResultsAreCorrect)
-        {
-            usdBrep_WriteString(
-                TfStringPrintf(
-                    "  FAIL: result import did not preserve the valid packed sibling for invalid member %zu\n",
-                    lInvalidBrepIndex));
             return SM_ERR;
         }
     }
 
-    usdBrep_WriteString(
-        "  OK: strict BrepArray conversion is atomic and result import preserves valid packed "
-        "members\n");
+    usdBrep_WriteString("  OK: PrelimBrep conversion is atomic and a PrelimBrep prim holds one Brep\n");
     return SM_SUCCESS;
 }
 
-static bool findFirstBrepArrayPrim(const UsdStageRefPtr& stage, UsdPrim& rOutPrim)
+static bool findFirstBrepPrim(const UsdStageRefPtr& stage, UsdPrim& rOutPrim)
 {
     for (const UsdPrim& prim : stage->Traverse())
     {
-        if (prim.GetTypeName() == TfToken("BrepArray"))
+        if (prim.GetTypeName() == TfToken("PrelimBrep"))
         {
             rOutPrim = prim;
             return true;
@@ -2890,9 +2963,9 @@ static bool findFirstBrepArrayPrim(const UsdStageRefPtr& stage, UsdPrim& rOutPri
     return false;
 }
 
-static SmStatus readBrepArrayFixture(
+static SmStatus readBrepFixture(
     const std::string& sFixturePath,
-    bool (*validateArrays)(const UsdBrepArrayData&),
+    bool (*validateArrays)(const UsdBrepPrimData&),
     const char* pcSuccessMessage)
 {
     if (!std::filesystem::exists(sFixturePath))
@@ -2908,15 +2981,15 @@ static SmStatus readBrepArrayFixture(
         return SM_ERR;
     }
 
-    UsdPrim brepArrayPrim;
-    if (!findFirstBrepArrayPrim(stage, brepArrayPrim))
+    UsdPrim brepPrim;
+    if (!findFirstBrepPrim(stage, brepPrim))
     {
-        usdBrep_WriteString("  FAIL: no BrepArray prim found in fixture\n");
+        usdBrep_WriteString("  FAIL: no PrelimBrep prim found in fixture\n");
         return SM_ERR;
     }
 
-    UsdBrepArrayData arrays;
-    if (!BrepReadFromUsdStage(brepArrayPrim, arrays))
+    UsdBrepPrimData arrays;
+    if (!BrepReadFromUsdStage(brepPrim, arrays))
     {
         usdBrep_WriteString("  FAIL: BrepReadFromUsdStage failed\n");
         return SM_ERR;
@@ -2924,7 +2997,7 @@ static SmStatus readBrepArrayFixture(
 
     if (validateArrays && !validateArrays(arrays))
     {
-        usdBrep_WriteString("  FAIL: unexpected UsdBrepArrayData after read\n");
+        usdBrep_WriteString("  FAIL: unexpected UsdBrepPrimData after read\n");
         return SM_ERR;
     }
 
@@ -2933,7 +3006,7 @@ static SmStatus readBrepArrayFixture(
     return SM_SUCCESS;
 }
 
-static bool validateWireEdgeTopologyAbsent(const UsdBrepArrayData& rArrays)
+static bool validateWireEdgeTopologyAbsent(const UsdBrepPrimData& rArrays)
 {
     if (!rArrays.m_sWireEdgeCurveTypeArray.empty() || !rArrays.m_sWireEdgeRangeArray.empty() ||
         !rArrays.m_sWireEdgeVertexIndicesArray.empty())
@@ -3022,7 +3095,7 @@ SmStatus my_test_optional_wireedge_topology_read()
     usdBrep_WriteString("Test, my_test_optional_wireedge_topology_read: absent wire-edge topology read\n");
     usdBrep_WriteString("***************************************************************************************************\n");
 
-    return readBrepArrayFixture(
+    return readBrepFixture(
         "../../TestFiles/usd_TestFiles/test_wireEdgeTopology_absent.usda",
         validateWireEdgeTopologyAbsent,
         "  OK: wire-edge topology arrays absent after read");
@@ -3030,9 +3103,9 @@ SmStatus my_test_optional_wireedge_topology_read()
 
 /***********************************************************************
 PURPOSE --- Regression: the SMLib B-rep healer must never crash while importing
-            a BrepArray, even on poor geometry.
+            a PrelimBrep, even on poor geometry.
 
-NOTES --- Imports a real Revit wall BrepArray (known to have crashed the healer
+NOTES --- Imports a real Revit wall PrelimBrep (known to have crashed the healer
           through the Fix_CoinVertices / Fix_DegenFaces use-after-frees) with the
           healer ENABLED. The healer runs inside BrepMove_UsdToSMLib, so this
           exercises it end-to-end via the normal import path. Passing means only
@@ -3044,7 +3117,7 @@ NOTES --- Imports a real Revit wall BrepArray (known to have crashed the healer
 SmStatus my_test_healer_no_crash()
 {
     usdBrep_WriteString("\n\n***************************************************************************************************\n");
-    usdBrep_WriteString("Test, my_test_healer_no_crash: B-rep healer must not crash while importing a BrepArray\n");
+    usdBrep_WriteString("Test, my_test_healer_no_crash: B-rep healer must not crash while importing a PrelimBrep\n");
     usdBrep_WriteString("***************************************************************************************************\n");
 
     // Reliable path from the usd_test run directory (tests/usd_test): ../../ is the repo root.
@@ -3063,11 +3136,11 @@ SmStatus my_test_healer_no_crash()
         return SM_ERR;
     }
 
-    // Find the BrepArray prim in the fixture.
+    // Find the PrelimBrep prim in the fixture.
     UsdGeomGprim sGprim;
     for (const UsdPrim& sPrim : sStage->Traverse())
     {
-        if (sPrim.GetTypeName() == TfToken("BrepArray"))
+        if (sPrim.GetTypeName() == TfToken("PrelimBrep"))
         {
             sGprim = UsdGeomGprim(sPrim);
             break;
@@ -3075,7 +3148,7 @@ SmStatus my_test_healer_no_crash()
     }
     if (!sGprim.GetPrim().IsValid())
     {
-        usdBrep_WriteString("  FAIL: no BrepArray prim found in fixture\n");
+        usdBrep_WriteString("  FAIL: no PrelimBrep prim found in fixture\n");
         return SM_ERR;
     }
 
@@ -3101,13 +3174,13 @@ SmStatus my_test_healer_no_crash()
 } // end my_test_healer_no_crash
 
 /***********************************************************************
-PURPOSE --- Main USD<->UsdBrepArrayData<->UsdBrepObjectData<->SmBrep test routine
+PURPOSE --- Main USD<->UsdBrepPrimData<->UsdBrepObjectData<->SmBrep test routine
 
 NOTES --- todo: pass all build USD breps to the USD brep validator
 ***********************************************************************/
 SmStatus my_test_usd()
 {  
-    // Register the 'omniSolid/resources' plugin. Required prior to Adding or using AppliedAPIs for BrepArray shape definitions. 
+    // Register the 'omniSolid/resources' plugin. Required prior to Adding or using AppliedAPIs for PrelimBrep shape definitions. 
     if(false == RegisterOmniSolidResourcesPlugin())
       { 
         return SM_ERR; // no msg here - already done in RegisterOmniSolidResourcesPlugin()
@@ -3167,7 +3240,7 @@ SmStatus my_test_usd()
     lTest = 0;
     while ( bDoTest )
     {
-        sStat = my_test_brep_array(lTest); 
+        sStat = my_test_brep(lTest); 
         ++lTest;
 
         if (SM_ERR_INVALID_INPUT == sStat)
@@ -3175,7 +3248,7 @@ SmStatus my_test_usd()
         else if (sStat != SM_SUCCESS)
         {
             sRtn = sStat;
-            usdBrep_WriteString("Failed: my_test_brep_array\n\n");
+            usdBrep_WriteString("Failed: my_test_brep\n\n");
         }
     }
 
@@ -3203,7 +3276,7 @@ SmStatus my_test_usd()
         usdBrep_WriteString("Failed: my_test_edgeuse_uvcurves\n\n");
     }
 
-    // test UsdBrepArray->UsdBrepArrayData->UsdBrepArray roundtrip
+    // test UsdBrepPrim->UsdBrepPrimData->UsdBrepPrim roundtrip
     std::string sInputFilename = "../usd_test/OutputFiles/Cube.usda" ;
     std::string sOutputFilename = "../usd_test/OutputFiles/Cube_Roundtrip.usda";
     bool bRtn = my_TestUsdArrayRoundtrip(sInputFilename, sOutputFilename) ;
@@ -3277,7 +3350,14 @@ SmStatus my_test_usd()
         usdBrep_WriteString("Failed: usdBrep_TestUsdCylinderPrimIsSmCylinder\n\n");
     }
 
-    // Regression: the B-rep healer must not crash while importing a BrepArray.
+    sStat = usdBrep_TestReaderRejectsBrepArrayType();
+    if (sStat != SM_SUCCESS)
+    {
+        sRtn = sStat;
+        usdBrep_WriteString("Failed: usdBrep_TestReaderRejectsBrepArrayType\n\n");
+    }
+
+    // Regression: the B-rep healer must not crash while importing a PrelimBrep.
     // Run last: a healer regression would crash the process, so keep it from
     // masking the results of the other cases above.
     sStat = my_test_healer_no_crash();
@@ -3314,7 +3394,7 @@ SmStatus my_test_brep_IO(ULONG lTest)
     sBreps.Add(pBrep);
 
     // usd locals
-    std::string sBrepArrayName;
+    std::string sBrepName;
 
     // Load or build SmBrep
     switch (lTest)
@@ -3325,7 +3405,7 @@ SmStatus my_test_brep_IO(ULONG lTest)
           sPC.CreateBox(1., 1, 1, SmAxis2Placement());
       
           sOutputFilename = "../usd_test/OutputFiles/Cube.usda";
-          sBrepArrayName  = "Cube";
+          sBrepName  = "Cube";
         } break;
       
       case 1: // mouse - manifold
@@ -3333,7 +3413,7 @@ SmStatus my_test_brep_IO(ULONG lTest)
           TCHAR sInFile[SM_TBLOCK_SIZE];
           smos_sprintf(sInFile, _T("%s"), _T("../../TestFiles/pt_TestFiles/Mouse.smb"));
           sOutputFilename = "../usd_test/OutputFiles/mouse.usda";
-          sBrepArrayName  = "mouse";
+          sBrepName  = "mouse";
       
           pBrep->ReadFromFile(sContext, sInFile);
         } break;
@@ -3352,7 +3432,7 @@ SmStatus my_test_brep_IO(ULONG lTest)
           sMerge.NonManifoldBoolean(SM_BO_MERGE, pBrep);
       
           sOutputFilename = "../usd_test/OutputFiles/nonManifoldCubes.usda";
-          sBrepArrayName  = "nonManifoldCubes";
+          sBrepName  = "nonManifoldCubes";
         } break;
       
       case 3: // sphere inside cube - manifold
@@ -3369,42 +3449,42 @@ SmStatus my_test_brep_IO(ULONG lTest)
           sMerge.NonManifoldBoolean(SM_BO_DIFFERENCE, pBrep);
       
           sOutputFilename = "../usd_test/OutputFiles/cubeWithVoid.usda";
-          sBrepArrayName  = "cubeWithVoid";
+          sBrepName  = "cubeWithVoid";
         } break;
 
       case 4: // cone from TestFilesSmb
         {
           pBrep->ReadFromFile(sContext, _T("../../TestFilesSmb/cone_0.smb"), SM_ASCII);
           sOutputFilename = "../usd_test/OutputFiles/cone_0.usda";
-          sBrepArrayName  = "cone";
+          sBrepName  = "cone";
         } break;
 
       case 5: // cylinder from TestFilesSmb
         {
           pBrep->ReadFromFile(sContext, _T("../../TestFilesSmb/cylinder_0.smb"), SM_ASCII);
           sOutputFilename = "../usd_test/OutputFiles/cylinder_0.usda";
-          sBrepArrayName  = "cylinder";
+          sBrepName  = "cylinder";
         } break;
 
       case 6: // torus from TestFilesSmb
         {
           pBrep->ReadFromFile(sContext, _T("../../TestFilesSmb/torus_0.smb"), SM_ASCII);
           sOutputFilename = "../usd_test/OutputFiles/torus_0.usda";
-          sBrepArrayName  = "torus";
+          sBrepName  = "torus";
         } break;
 
       case 7: // plane from TestFilesSmb
         {
           pBrep->ReadFromFile(sContext, _T("../../TestFilesSmb/plane_0.smb"), SM_ASCII);
           sOutputFilename = "../usd_test/OutputFiles/plane_0.usda";
-          sBrepArrayName  = "plane";
+          sBrepName  = "plane";
         } break;
 
       case 8: // cube (all planes) from TestFilesSmb
         {
           pBrep->ReadFromFile(sContext, _T("../../TestFilesSmb/cube_0.smb"), SM_ASCII);
           sOutputFilename = "../usd_test/OutputFiles/cube_0.usda";
-          sBrepArrayName  = "cube";
+          sBrepName  = "cube";
         } break;
 
       default:
@@ -3428,14 +3508,14 @@ SmStatus my_test_brep_IO(ULONG lTest)
     // debug locals
     SmBrep                         * pDbgBrep_Start = pBrep ;
     SmBrep                           sDbgBrep_FromSMRoundTrip(SM_USE_DEFAULT, SM_USE_DEFAULT, &sContext) ;
-    SmBrep                         * pDbgBrep_FromBrepArrayData = NULL ;
+    SmBrep                         * pDbgBrep_FromBrepData = NULL ;
 
-    UsdBrepData::UsdBrepArrayData   sDbgUsdBrepArrayData_FromStartUsdBrepArray ; 
-    UsdBrepData::UsdBrepArraySpans  sDbgAfterOffsets ; 
+    UsdBrepData::UsdBrepPrimData   sDbgUsdBrepPrimData_FromStartUsdBrepPrim ; 
+    UsdBrepData::UsdBrepPrimSpans  sDbgAfterOffsets ; 
 
     SmBrepData                       sDbgBrepData_FromStartBrep ;    sDbgBrepData_FromStartBrep.SetContext(&sContext) ;
     SmBrepData                       sDbgBrepData_FromSMRoundTripBrep ; sDbgBrepData_FromSMRoundTripBrep.SetContext(&sContext) ; 
-    SmBrepData                       sDbgBrepData_FromBrepArrayData ;     sDbgBrepData_FromBrepArrayData.SetContext(&sContext) ;
+    SmBrepData                       sDbgBrepData_FromBrepData ;     sDbgBrepData_FromBrepData.SetContext(&sContext) ;
 
     SmTArray<SmAttribute*>           sAllAttributes ;
 
@@ -3484,51 +3564,51 @@ SmStatus my_test_brep_IO(ULONG lTest)
     SmAssertArray sAssertBefore ;
     SmBoolean bValidBefore = pBrep->AssertValid(&sAssertBefore) ;
 
-    // create a new UsdStage with a new UsdBrepArraySpec loaded with the input array of SmBrep data
-    SdfPath sDbgUsdBrepArrayPath;
-    UsdStageRefPtr sStage = my_BuildStageAndBrepArrayFromSmBrep(sOutputFilename,        // in : stage name and output file name
-                                                          sBrepArrayName,         // in : new UsdBrepArray name
-                                                          {pBrep},                // in : Array of SmBrep pointers to add to new UsdBrepArray
-                                                          sDbgUsdBrepArrayPath);  // out: path to new "BrepArray" UsdBrepArraySpec
+    // create a new UsdStage with a new UsdBrepPrimSpec loaded with the input array of SmBrep data
+    SdfPath sDbgUsdBrepPrimPath;
+    UsdStageRefPtr sStage = my_BuildStageAndBrepFromSmBrep(sOutputFilename,        // in : stage name and output file name
+                                                          sBrepName,         // in : new UsdBrepPrim name
+                                                          {pBrep},                // in : Array of SmBrep pointers to add to new UsdBrepPrim
+                                                          sDbgUsdBrepPrimPath);  // out: path to new "PrelimBrep" UsdBrepPrimSpec
                                                                                   // in : root path to contain the Brep - also contains the Brep's Xform
                                                                                   //      defaults to:["/World"]
-    // UsdGeomPrim from BrepArray path in the new stage
-    UsdGeomGprim sDbgUsdBrepArray = UsdGeomGprim(sStage->GetPrimAtPath(sDbgUsdBrepArrayPath));
+    // UsdGeomPrim from PrelimBrep path in the new stage
+    UsdGeomGprim sDbgUsdBrepPrim = UsdGeomGprim(sStage->GetPrimAtPath(sDbgUsdBrepPrimPath));
 
 #ifdef SM_DEBUG_CODE
-    if (bDebugMe) // move sDbgUsdBrepArray to UsdBrepArrayData formats for debugging
+    if (bDebugMe) // move sDbgUsdBrepPrim to UsdBrepPrimData formats for debugging
       {
-        // move primSpec data to sDbgUsdBrepArrayData_FromStartUsdBrepArray and back again, and dump to output stream
-        bool moveResult = BrepReadFromUsdStage(sDbgUsdBrepArray.GetPrim(), sDbgUsdBrepArrayData_FromStartUsdBrepArray);
+        // move primSpec data to sDbgUsdBrepPrimData_FromStartUsdBrepPrim and back again, and dump to output stream
+        bool moveResult = BrepReadFromUsdStage(sDbgUsdBrepPrim.GetPrim(), sDbgUsdBrepPrimData_FromStartUsdBrepPrim);
         if (!moveResult)
         {
-            usdBrep_WriteString("Error: Failed to move UsdBrepArray to UsdBrepArrayData in debug dump\n");
+            usdBrep_WriteString("Error: Failed to move UsdBrepPrim to UsdBrepPrimData in debug dump\n");
         }
 
         // Dump prim path and PrimProperties
-        sstring = TfStringPrintf("\nprim = %s", sDbgUsdBrepArrayPath.GetAsString().c_str());
+        sstring = TfStringPrintf("\nprim = %s", sDbgUsdBrepPrimPath.GetAsString().c_str());
         usdBrep_WriteString(sstring);
 
-        UsdBrepData::Dump_PrimProperties(sDbgUsdBrepArray.GetPrim());
+        UsdBrepData::Dump_PrimProperties(sDbgUsdBrepPrim.GetPrim());
 
-        // Dump UsdBrepArrayData <-from- StartUsdBrepArray
-        Dump_BrepArrayData(sDbgUsdBrepArrayData_FromStartUsdBrepArray, TRUE); // FALSE = dump only Topology obj counts, TRUE = also dump array data values
+        // Dump UsdBrepPrimData <-from- StartUsdBrepPrim
+        Dump_BrepData(sDbgUsdBrepPrimData_FromStartUsdBrepPrim, TRUE); // FALSE = dump only Topology obj counts, TRUE = also dump array data values
 
-        // move 1st Brep in BrepArrayData_FromStartUsdBrepArray to SmBrep and SmBrepData
-        SMU_BrepConvert::BrepMove_OneUsdBrepToSMLib(sContext, sDbgUsdBrepArrayData_FromStartUsdBrepArray, sDbgAfterOffsets, 0, pDbgBrep_FromBrepArrayData);
-        sDbgBrepData_FromBrepArrayData.FromBrep(*pDbgBrep_FromBrepArrayData, sAllAttributes);
-        SmObjDelete sClear(pDbgBrep_FromBrepArrayData) ; 
+        // move 1st Brep in BrepData_FromStartUsdBrepPrim to SmBrep and SmBrepData
+        SMU_BrepConvert::BrepMove_OneUsdBrepToSMLib(sContext, sDbgUsdBrepPrimData_FromStartUsdBrepPrim, sDbgAfterOffsets, 0, pDbgBrep_FromBrepData);
+        sDbgBrepData_FromBrepData.FromBrep(*pDbgBrep_FromBrepData, sAllAttributes);
+        SmObjDelete sClear(pDbgBrep_FromBrepData) ; 
 
-        // write to file: BrepData_From <-from- SmBrep <-from- UsdBrepArrayData <-from- UsdBrepArray
+        // write to file: BrepData_From <-from- SmBrep <-from- UsdBrepPrimData <-from- UsdBrepPrim
         if (usdBrep_CreateOutputFiles())
           {
             // write out before SmBrepData object
             std::stringstream sFileStream;
-            sFileStream << "OutputFiles/BrepData_FromBrepArrayData_FromUsdBrepArrayGprim_" << 0 << ".smb";
+            sFileStream << "OutputFiles/BrepData_FromBrepData_FromUsdBrepPrimGprim_" << 0 << ".smb";
             std::string str = sFileStream.str();
-            sDbgBrepData_FromBrepArrayData.WriteToFile(str, SM_ASCII, TRUE);
+            sDbgBrepData_FromBrepData.WriteToFile(str, SM_ASCII, TRUE);
 
-            sstring = TfStringPrintf("\n\n  FILE_WRITE: my_test_brep_IO() wrote USD RoundTrip test pBrepData_ii:[0] into file:[BrepData_FromBrepArrayData_FromUsdBrepArrayGprim_0.smb ");
+            sstring = TfStringPrintf("\n\n  FILE_WRITE: my_test_brep_IO() wrote USD RoundTrip test pBrepData_ii:[0] into file:[BrepData_FromBrepData_FromUsdBrepPrimGprim_0.smb ");
             usdBrep_WriteString(sstring);
           }
 
@@ -3536,7 +3616,7 @@ SmStatus my_test_brep_IO(ULONG lTest)
         smgfx_Erase() ;
         smgfx_SetLook(1,2, 0,0,1); if(pDbgBrep_Start)             pDbgBrep_Start->Draw(TRUE); sm_GraphicsLoop();
         smgfx_SetLook(3,4, 0,1,0);                                sDbgBrep_FromSMRoundTrip.Draw(TRUE); sm_GraphicsLoop();
-        smgfx_SetLook(5,6, 1,0,0); if(pDbgBrep_FromBrepArrayData) pDbgBrep_FromBrepArrayData->Draw(TRUE); sm_GraphicsLoop();
+        smgfx_SetLook(5,6, 1,0,0); if(pDbgBrep_FromBrepData) pDbgBrep_FromBrepData->Draw(TRUE); sm_GraphicsLoop();
         sm_GraphicsLoop();
       }
 #endif // SM_DEBUG_CODE
@@ -3544,41 +3624,41 @@ SmStatus my_test_brep_IO(ULONG lTest)
     // convert back to SmBrep
 
     // Get the usd brep
-    if (!sDbgUsdBrepArray.GetPrim().IsValid())
+    if (!sDbgUsdBrepPrim.GetPrim().IsValid())
     { SER(SM_ERR); }
 
     // Convert to SmBreps
     std::vector<SmBrep*> sBrepsFromUsd;
-    SmStatus sImportStat = SMU_BrepConvert::BrepMove_UsdToSMLib(sContext, sDbgUsdBrepArray, sBrepsFromUsd, FALSE /*bHealerIsEnabled - disabled pending Fix_CoinVertices investigation*/);
+    SmStatus sImportStat = SMU_BrepConvert::BrepMove_UsdToSMLib(sContext, sDbgUsdBrepPrim, sBrepsFromUsd, FALSE /*bHealerIsEnabled - disabled pending Fix_CoinVertices investigation*/);
 
     if(sImportStat != SM_SUCCESS)
       { SE(sImportStat) ; }
 
     // inform the public of problems
     if(sBrepsFromUsd.size() != 1)
-      { SER_MSG(SM_ERR, _T("Failed to create an SmBrep from a sDbgUsdBrepArray")); }
+      { SER_MSG(SM_ERR, _T("Failed to create an SmBrep from a sDbgUsdBrepPrim")); }
 
 #ifdef SM_DEBUG_CODE
-    // Make sure this example has exactly 1 Brep in the BrepArray
+    // Make sure this example has exactly 1 Brep in the PrelimBrep
     SM_ASSERT(sBrepsFromUsd.size()==1);
 
     if (bDebugMe)
     {
         // dbg locals
-        pDbgBrep_FromBrepArrayData = (sBrepsFromUsd.size() > 0) ? sBrepsFromUsd[0] : NULL ;
+        pDbgBrep_FromBrepData = (sBrepsFromUsd.size() > 0) ? sBrepsFromUsd[0] : NULL ;
         
         // Add pDbgBrep to list for deletion by sClean (via sBreps)
-        sBreps.Add(pDbgBrep_FromBrepArrayData);
+        sBreps.Add(pDbgBrep_FromBrepData);
         
         // Clear sBrepsFromUsd to prevent double-free: ownership transferred to sBreps
         sBrepsFromUsd.clear();
 
         SM_ASSERT_VALID_AND_DEBUGME_DUMP(pBrep, bDebugMe);
-        SM_ASSERT_VALID_AND_DEBUGME_DUMP(pDbgBrep_FromBrepArrayData, bDebugMe);
+        SM_ASSERT_VALID_AND_DEBUGME_DUMP(pDbgBrep_FromBrepData, bDebugMe);
 
         smgfx_Erase() ;
         smgfx_SetLook(1,2, 0,0,1); if(pBrep) pBrep->Draw(TRUE) ; sm_GraphicsLoop();
-        smgfx_SetLook(5,6, 1,0,0); if(pDbgBrep_FromBrepArrayData) pDbgBrep_FromBrepArrayData->Draw(TRUE); sm_GraphicsLoop();
+        smgfx_SetLook(5,6, 1,0,0); if(pDbgBrep_FromBrepData) pDbgBrep_FromBrepData->Draw(TRUE); sm_GraphicsLoop();
         sm_GraphicsLoop();
     }
 #endif // SM_DEBUG_CODE 
@@ -3696,25 +3776,25 @@ SmStatus my_test_brep_attributes()
         for (ULONG ii = 0; ii < sVertices.GetSize(); ++ii, ++lId)
         { sVertices[ii]->SetUserIndex1(lId); }
     }
-    std::string sBrepArrayName = "CubeIds";
+    std::string sBrepName = "CubeIds";
 
-    SdfPath sDbgUsdBrepArrayPath;
-    UsdStageRefPtr sStage = my_BuildStageAndBrepArrayFromSmBrep(sOutputFilename,           // in : stage name and output file name
-                                                          sBrepArrayName,            // in : new UsdBrepArray name
-                                                          {pBrep},                   // in : Array of SmBrep pointers to add to new UsdBrepArray
-                                                          sDbgUsdBrepArrayPath);     // out: path to new "BrepArray" UsdBrepArraySpec
+    SdfPath sDbgUsdBrepPrimPath;
+    UsdStageRefPtr sStage = my_BuildStageAndBrepFromSmBrep(sOutputFilename,           // in : stage name and output file name
+                                                          sBrepName,            // in : new UsdBrepPrim name
+                                                          {pBrep},                   // in : Array of SmBrep pointers to add to new UsdBrepPrim
+                                                          sDbgUsdBrepPrimPath);     // out: path to new "PrelimBrep" UsdBrepPrimSpec
                                                                                      // in : root path to contain the Brep - also contains the Brep's Xform
                                                                                      //      defaults to:["/World"]
 
-    UsdGeomGprim sDbgUsdBrepArray = UsdGeomGprim(sStage->GetPrimAtPath(sDbgUsdBrepArrayPath));
+    UsdGeomGprim sDbgUsdBrepPrim = UsdGeomGprim(sStage->GetPrimAtPath(sDbgUsdBrepPrimPath));
 
     // Get the usd brep
-    if (!sDbgUsdBrepArray.GetPrim().IsValid())
+    if (!sDbgUsdBrepPrim.GetPrim().IsValid())
     { SER(SM_ERR); }
 
-    // Convert sDbgUsdBrepArray to SmBrep
+    // Convert sDbgUsdBrepPrim to SmBrep
     std::vector<SmBrep*> sBrepsFromUsd;
-    SER(SMU_BrepConvert::BrepMove_UsdToSMLib(sContext, sDbgUsdBrepArray, sBrepsFromUsd));
+    SER(SMU_BrepConvert::BrepMove_UsdToSMLib(sContext, sDbgUsdBrepPrim, sBrepsFromUsd));
 
     // Make sure this example has exactly 1
     SM_ASSERT(sBrepsFromUsd.size()==1);
@@ -3729,7 +3809,7 @@ SmStatus my_test_brep_attributes()
       }
     else
       {
-        SER_MSG(SM_ERR, _T("Failed to create an SmBrep from a sDbgUsdBrepArray"));
+        SER_MSG(SM_ERR, _T("Failed to create an SmBrep from a sDbgUsdBrepPrim"));
       }
 
     // check that the imported brep has faces (basic round-trip validation)
@@ -3753,7 +3833,7 @@ PURPOSE --- SmLib/USD roundtrips for 2 boxes with materials
 NOTES --- called by my_test_usd()
           lTest == 0: only case supported
 ***********************************************************************/
-SmStatus my_test_brep_array(ULONG lTest)
+SmStatus my_test_brep(ULONG lTest)
 {
     
     std::string matFilename = kMaterialsAsset;
@@ -3803,7 +3883,7 @@ SmStatus my_test_brep_array(ULONG lTest)
           // Brep0 gets brown mat, Brep1 gets green mat
         pBrep0->AddAttribute(pBrownMat);
         pBrep1->AddAttribute(pGreenMat);
-        sOutputFilename = "../usd_test/OutputFiles/CubeBrepArray.usda";
+        sOutputFilename = "../usd_test/OutputFiles/CubeBrep.usda";
         } break ;
     default:
         return SM_ERR_INVALID_INPUT;
@@ -3815,23 +3895,23 @@ SmStatus my_test_brep_array(ULONG lTest)
     usdBrep_WriteString(
         "\n\n***************************************************************************************************\n");
 
-    sstring = TfStringPrintf("Starting my_test_brep_array, output file: %s \n", sOutputFilename.c_str());
+    sstring = TfStringPrintf("Starting my_test_brep, output file: %s \n", sOutputFilename.c_str());
     usdBrep_WriteString(sstring);
 
     usdBrep_WriteString(
         "****************************************************************************************************\n");
 
 
-    // make stage with a new UsdBrepArray containing pBrep0 and pBrep1
-    SdfPath sDbgUsdBrepArrayPath;
-    UsdStageRefPtr sStage = my_BuildStageAndBrepArrayFromSmBrep(sOutputFilename,          // in : stage name and output file name
-                                                          "brepArray",              // in : new UsdBrepArray name
-                                                          {pBrep0, pBrep1 },        // in : Array of SmBrep pointers to add to new UsdBrepArray
-                                                          sDbgUsdBrepArrayPath,     // out: path to new "BrepArray" UsdBrepArraySpec
+    // make stage with a new UsdBrepPrim containing pBrep0 and pBrep1
+    SdfPath sDbgUsdBrepPrimPath;
+    UsdStageRefPtr sStage = my_BuildStageAndBrepFromSmBrep(sOutputFilename,          // in : stage name and output file name
+                                                          "brep",              // in : new UsdBrepPrim name
+                                                          {pBrep0, pBrep1 },        // in : Array of SmBrep pointers to add to new UsdBrepPrim
+                                                          sDbgUsdBrepPrimPath,     // out: path to new "PrelimBrep" UsdBrepPrimSpec
                                                           sRootPath);               // in : root path to contain the Brep - also contains the Brep's Xform
                                                                                     //      defaults to:["/World"]
                                                                                
-    UsdGeomGprim sDbgUsdBrepArray = UsdGeomGprim(sStage->GetPrimAtPath(sDbgUsdBrepArrayPath));
+    UsdGeomGprim sDbgUsdBrepPrim = UsdGeomGprim(sStage->GetPrimAtPath(sDbgUsdBrepPrimPath));
 
     // add 2 usd materials to stage and load with matFilename name 
     UsdShadeMaterial brownMat = UsdShadeMaterial::Define(sStage, sBrownMatPath);
@@ -3839,8 +3919,8 @@ SmStatus my_test_brep_array(ULONG lTest)
     brownMat.GetPrim().GetReferences().AddReference(matFilename, sBrownMatPath);
     greenMat.GetPrim().GetReferences().AddReference(matFilename, sGreenMatPath);
 
-    // check state - valid sDbgUsdBrepArray
-    if (!sDbgUsdBrepArray.GetPrim().IsValid())
+    // check state - valid sDbgUsdBrepPrim
+    if (!sDbgUsdBrepPrim.GetPrim().IsValid())
     { SER(SM_ERR); }
 
     // Add 2 usd mesh objects to stage - and populate them with the tessellations of pBrep0 and pBrep1
@@ -3863,28 +3943,28 @@ SmStatus my_test_brep_array(ULONG lTest)
 
 #ifdef SM_DEBUG_CODE
     // debug locals
-    UsdBrepData::UsdBrepArrayData                sDbgArrays ; 
+    UsdBrepData::UsdBrepPrimData                sDbgArrays ; 
 
 // ULONG GWC_CHANGE_NEXT_LINE_TO_FALSE_BEFORE_RELEASE ;
 SmBoolean bDebugMe = FALSE;
     if (bDebugMe) // dump, assertValid, and draw test Brep
       {
-        // move primSpec data to UsdBrepArrayData format 
-        bool moveToArrayResult = BrepReadFromUsdStage(sDbgUsdBrepArray.GetPrim(), sDbgArrays);
+        // move primSpec data to UsdBrepPrimData format 
+        bool moveToArrayResult = BrepReadFromUsdStage(sDbgUsdBrepPrim.GetPrim(), sDbgArrays);
         if (!moveToArrayResult)
         {
-            usdBrep_WriteString("Error: Failed to move UsdBrepArray to UsdBrepArrayData in debug dump\n");
+            usdBrep_WriteString("Error: Failed to move UsdBrepPrim to UsdBrepPrimData in debug dump\n");
         }
 
         SM_DUMP_AND_ASSERT_VALID(pBrep0);
         SM_DUMP_AND_ASSERT_VALID(pBrep1);
 
         // Dump prim path and DbgArrays
-        sstring = TfStringPrintf("\nprim = %s", sDbgUsdBrepArrayPath.GetAsString().c_str());
+        sstring = TfStringPrintf("\nprim = %s", sDbgUsdBrepPrimPath.GetAsString().c_str());
         usdBrep_WriteString(sstring);
 
-        UsdBrepData::Dump_PrimProperties(sDbgUsdBrepArray.GetPrim());
-        Dump_BrepArrayData(sDbgArrays, TRUE); // in : FALSE = dump only Topology obj counts
+        UsdBrepData::Dump_PrimProperties(sDbgUsdBrepPrim.GetPrim());
+        Dump_BrepData(sDbgArrays, TRUE); // in : FALSE = dump only Topology obj counts
                                               //      TRUE  = also dump sArray data values
 
         smgfx_Erase() ;
@@ -3897,8 +3977,22 @@ SmBoolean bDebugMe = FALSE;
     // translate locals
     std::vector<SmBrep*> sBrepsFromUsd;
 
-    // move UsdBrepArray brep data to vector of SmBreps
-    SER(SMU_BrepConvert::BrepMove_UsdToSMLib(sContext0, sDbgUsdBrepArray, sBrepsFromUsd));
+    // multi-Brep export turns sDbgUsdBrepPrimPath into an Xform with child Brep_<ii> prims
+    for (int ii = 0; ii < 2; ++ii)
+      {
+        UsdGeomGprim sChildPrim(sStage->GetPrimAtPath(sDbgUsdBrepPrimPath.AppendChild(TfToken("Brep_" + std::to_string(ii)))));
+        std::vector<SmBrep*> sChildBreps;
+        SmStatus sMoveStat = sChildPrim.GetPrim().IsValid()
+            ? SMU_BrepConvert::BrepMove_UsdToSMLib(sContext0, sChildPrim, sChildBreps)
+            : SM_ERR;
+        if (sMoveStat != SM_SUCCESS || sChildBreps.size() != 1)
+          {
+            for (SmBrep* pBrep : sChildBreps) { delete pBrep; }
+            for (SmBrep* pBrep : sBrepsFromUsd) { delete pBrep; }
+            return (sMoveStat != SM_SUCCESS) ? sMoveStat : SM_ERR;
+          }
+        sBrepsFromUsd.push_back(sChildBreps[0]);
+      }
 
     // check state - 2 Breps were created
     if(sBrepsFromUsd.size() != 2)
@@ -3912,13 +4006,13 @@ SmBoolean bDebugMe = FALSE;
     if(pNewBrep0)
       { SM_ASSERT_VALID_AND_DEBUGME_DUMP(pNewBrep0, bDebugMe); }
     else          
-      { SER_MSG(SM_ERR, _T("Failed to create an SmBrep0 from a sDbgUsdBrepArray containing 2 Breps")); }
+      { SER_MSG(SM_ERR, _T("Failed to create an SmBrep0 from a sDbgUsdBrepPrim containing 2 Breps")); }
 
     // check result - pBrep1 is valid
     if(pNewBrep1) 
       { SM_ASSERT_VALID_AND_DEBUGME_DUMP(pNewBrep1, bDebugMe); }
     else          
-      { SER_MSG(SM_ERR, _T("Failed to create an SmBrep1 from a sDbgUsdBrepArray containing 2 Breps")); }
+      { SER_MSG(SM_ERR, _T("Failed to create an SmBrep1 from a sDbgUsdBrepPrim containing 2 Breps")); }
 
     // arrive here when test is working - need to check SM_ASSERT_VALID_AND_DUMP outputs manually
     SmStatus sStat = SM_SUCCESS;
@@ -3930,7 +4024,7 @@ SmBoolean bDebugMe = FALSE;
     // all done
     return sStat;
 
-} // end my_test_brep_array
+} // end my_test_brep
 
 /***********************************************************************
 PURPOSE --- Brep SmLib/USD roundtrip for Brep with materials
@@ -3954,8 +4048,8 @@ SmStatus my_test_brep_materials(ULONG lTest)
     sPC.CreateBox(1., 1, 1, SmAxis2Placement());
 
     // Define a root prim
-    std::string sBrepArrayName = "CubeMats";
-    std::string sArray("brepArray");
+    std::string sBrepName = "CubeMats";
+    std::string sArray("brep");
     std::string sMesh("Mesh");
     SdfPath sRootPath      = SdfPath("/World");
     SdfPath sLooksPath     = sRootPath.AppendPath(SdfPath("Looks"));
@@ -4031,15 +4125,15 @@ SmStatus my_test_brep_materials(ULONG lTest)
     usdBrep_WriteString(sstring);
     usdBrep_WriteString("***************************************************************************************************\n");
 
-    SdfPath sDbgUsdBrepArrayPath;
-    UsdStageRefPtr sStage = my_BuildStageAndBrepArrayFromSmBrep(sOutputFilename,     // in : stage name and output file name
-                                                         sBrepArrayName,       // in : new UsdBrepArray name
-                                                         {pBrep},              // in : Array of SmBrep pointers to add to new UsdBrepArray
-                                                         sDbgUsdBrepArrayPath, // out: path to new "BrepArray" UsdBrepArraySpec
+    SdfPath sDbgUsdBrepPrimPath;
+    UsdStageRefPtr sStage = my_BuildStageAndBrepFromSmBrep(sOutputFilename,     // in : stage name and output file name
+                                                         sBrepName,       // in : new UsdBrepPrim name
+                                                         {pBrep},              // in : Array of SmBrep pointers to add to new UsdBrepPrim
+                                                         sDbgUsdBrepPrimPath, // out: path to new "PrelimBrep" UsdBrepPrimSpec
                                                          sRootPath);           // in : root path to contain the Brep - also contains the Brep's Xform
                                                                                //      defaults to:["/World"]
                                                               
-    UsdGeomGprim sDbgUsdBrepArray = UsdGeomGprim(sStage->GetPrimAtPath(sDbgUsdBrepArrayPath));
+    UsdGeomGprim sDbgUsdBrepPrim = UsdGeomGprim(sStage->GetPrimAtPath(sDbgUsdBrepPrimPath));
 
     UsdShadeMaterial brownMat = UsdShadeMaterial::Define(sStage, sBrownMatPath);
     UsdShadeMaterial greenMat = UsdShadeMaterial::Define(sStage, sGreenMatPath);
@@ -4057,12 +4151,12 @@ SmStatus my_test_brep_materials(ULONG lTest)
     sStage->Save();
 
     // Get the usd brep
-    if (!sDbgUsdBrepArray.GetPrim().IsValid())
+    if (!sDbgUsdBrepPrim.GetPrim().IsValid())
     { SER(SM_ERR); }
 
     // Convert the Usd Brep to SmBreps
     std::vector<SmBrep*> sBrepsFromUsd;
-    SER(SMU_BrepConvert::BrepMove_UsdToSMLib(sContext, sDbgUsdBrepArray, sBrepsFromUsd));
+    SER(SMU_BrepConvert::BrepMove_UsdToSMLib(sContext, sDbgUsdBrepPrim, sBrepsFromUsd));
 
     // Make sure this example has only 1
     SM_ASSERT(sBrepsFromUsd.size() == 1);
@@ -4071,7 +4165,7 @@ SmStatus my_test_brep_materials(ULONG lTest)
     if (pNewBrep)
       { SM_ASSERT_VALID_AND_DEBUGME_DUMP(pBrep, bDebugMe); }
     else
-      { SER_MSG(SM_ERR, _T("Failed to create an SmBrep from a sDbgUsdBrepArray")); }
+      { SER_MSG(SM_ERR, _T("Failed to create an SmBrep from a sDbgUsdBrepPrim")); }
 
     SmStatus sStat = SM_SUCCESS;
 
@@ -4138,14 +4232,14 @@ SmStatus my_test_polybrep_IO()
     auto sStage = UsdStage::CreateNew(sOutputFilename);
 
     // Paths for the rooth and the mesh
-    std::string sBrepArrayName     = "Mouse";
+    std::string sBrepName     = "Mouse";
     SdfPath     sRootPath = SdfPath("/World");
-    SdfPath     sMeshPath = sRootPath.AppendPath(SdfPath(sBrepArrayName));
+    SdfPath     sMeshPath = sRootPath.AppendPath(SdfPath(sBrepName));
 
     // Define a root prim
     UsdGeomXform      sRootXform = UsdGeomXform::Define(sStage, sRootPath);
     SdfPrimSpecHandle sRootXformHandle = sStage->GetRootLayer()->GetPrimAtPath(sRootPath);
-    SdfPrimSpecHandle sMeshPrimSpecHandle = SdfPrimSpec::New(sRootXformHandle, sBrepArrayName, SdfSpecifierDef, "Mesh");
+    SdfPrimSpecHandle sMeshPrimSpecHandle = SdfPrimSpec::New(sRootXformHandle, sBrepName, SdfSpecifierDef, "Mesh");
 
     // tessellate mouse and save as UsdMesh
     SmPolyBrep* pPolyBrep = NULL;

@@ -213,7 +213,7 @@ files = [
     ["_build/$${platform}/$${config}/libBREP_STAGING*", "lib"],
     ["_build/$${platform}/$${config}/libOCCT_BREP_IMPORT*", "lib"],
     ["_build/$${platform}/$${config}/libOCCT_BREP_EXPORT*", "lib"],
-    # hdUsdBrep Hydra plugin: BrepArray display in usdview / Storm. plugInfo.json loads the
+    # hdUsdBrep Hydra plugin: PrelimBrep display in usdview / Storm. plugInfo.json loads the
     # library from ../../, so the manifest sits two levels below it, in lib/plugins/hdUsdBrep.
     # HYDRA_USD_BREP[.-]* matches the plugin library but not HYDRA_USD_BREP_test*.
     ["_build/$${platform}/$${config}/HYDRA_USD_BREP[.-]*", "lib"],
@@ -274,7 +274,7 @@ files = [
     ["source/BREP_STAGING/inc/*.h","include/BREP_STAGING"],
     ["source/OCCT_BREP_IMPORT/inc/*.h","include/OCCT_BREP_IMPORT"],
     ["source/OCCT_BREP_EXPORT/inc/*.h","include/OCCT_BREP_EXPORT"],
-    # brep_usdschema_validator: importable BrepArray schema-validation tooling (core lib, CLI, tests, fixtures).
+    # brep_usdschema_validator: importable PrelimBrep schema-validation tooling (core lib, CLI, tests, fixtures).
     # Folded in here so usd_brep publishes a single package; ships in every config (Python is config-agnostic).
     ["tools/brep_usdschema_validator/*", "brep_usdschema_validator"],
     ["tools/brep_usdschema_validator_cli/*", "brep_usdschema_validator_cli"],
@@ -282,13 +282,17 @@ files = [
     ["tools/brep_usdschema_validator_test/utils/*", "brep_usdschema_validator_test/utils"],
     ["TestFiles/usd_validator_TestFiles/*", "TestFiles/usd_validator_TestFiles"],
     ["TestFiles/usd_validator_TestFiles/coverage_limits/*", "TestFiles/usd_validator_TestFiles/coverage_limits"],
+    # brep_schema_convert: converts BrepArray (before 2.0.0) files to PrelimBrep and back.
+    ["tools/brep_schema_convert/*", "brep_schema_convert"],
+    ["tools/brep_schema_convert_test/*", "brep_schema_convert_test"],
+    ["TestFiles/usd_TestFiles/test_wireEdgeTopology_absent.usda", "TestFiles/usd_TestFiles"],
     # Agent skills/docs/operations/commands, so package consumers get the same guidance as the repo.
     [".agents/**", ".agents"],
     # Runnable examples referenced by the operation guides and skills.
     ["Examples/**", "Examples"],
     ["_build/$${platform}/$${config}/sm_api_boolean_bounds_example*", "bin"],
     ["_build/$${platform}/$${config}/smlib_step_derivatives_example*", "bin"],
-    # Vendored UsdSolid proposal and provenance: design context for BrepArray schema guidance.
+    # Vendored UsdSolid proposal and provenance: design context for PrelimBrep schema guidance.
     ["proposals/README.md", "proposals"],
     ["proposals/NOTICE", "proposals"],
     ["proposals/UsdSolid/**", "proposals/UsdSolid"],

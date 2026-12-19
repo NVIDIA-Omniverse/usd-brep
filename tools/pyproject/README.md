@@ -44,7 +44,7 @@ package as usd-exchange, so whichever is installed second overwrites the other's
 
 `pip install "usd-brep[validation]"` adds
 [usd-validation-nvidia](https://pypi.org/project/usd-validation-nvidia/), running on
-the same usd-exchange OpenUSD, and registers the BrepArray schema rules (`BrepUsdSchemaValidator`)
+the same usd-exchange OpenUSD, and registers the PrelimBrep schema rules (`BrepUsdSchemaValidator`)
 with it, so they run with the standard rules:
 
 ```bash
@@ -58,13 +58,13 @@ use `brep_usdschema_validator.usdschema_validate_file()`.
 
 ## Healing
 
-`usd-brep-heal input.usda output.usda` heals the BrepArray prims in a scene and writes the
+`usd-brep-heal input.usda output.usda` heals the PrelimBrep prims in a scene and writes the
 result to a new file; it runs `usd_brep.usd.heal_file`.
 
 ## Geometry validation
 
 `usd_brep.usd.validate_geometry_file` runs the kernel's `SmBrep::AssertValid` on the Breps
-of each BrepArray prim (geometry and topology); prims that share instanced geometry are checked once. It does not check the BrepArray schema rules
+of each PrelimBrep prim (geometry and topology); prims that share instanced geometry are checked once. It does not check the PrelimBrep schema rules
 that `brep_usdschema_validator` checks. An invalid Brep is returned as a result (`ok` is `False`), not raised.
 
 ```python

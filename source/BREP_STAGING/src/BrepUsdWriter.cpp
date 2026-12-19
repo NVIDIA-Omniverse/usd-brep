@@ -3,9 +3,9 @@
 
 #include "BrepUsdWriter.h"
 
-#include "UsdBrepArrayData.h"
 #include "UsdBrepBuilder.h"
 #include "UsdBrepDiagnostics.h"
+#include "UsdBrepPrimData.h"
 #include "UsdBrepTokens.h"
 #include "UsdBrepUtilities.h"
 #include "UsdBrepWrite.h"
@@ -912,7 +912,7 @@ BrepStatus StagedBrepUsdWriter::BuildUsdBrepFromStagedData(UsdBrepData::UsdBrepB
     return BrepStatusSuccess;
 }
 
-BrepStatus StagedBrepUsdWriter::WriteBrepArrayPrim(
+BrepStatus StagedBrepUsdWriter::WriteBrepPrim(
     const pxr::UsdStageRefPtr& rStage,
     const pxr::SdfPath& rRootPath,
     const std::string& rSource,
@@ -927,25 +927,25 @@ BrepStatus StagedBrepUsdWriter::WriteBrepArrayPrim(
     {
         if (pError)
         {
-            *pError = "Invalid USD stage passed to WriteBrepArrayPrim";
+            *pError = "Invalid USD stage passed to WriteBrepPrim";
         }
         return BrepStatusError;
     }
 
-    // Create the BrepArray prim at the specified root path with a unique name. Multiple brep bodies may share the
-    // same parent path, so find the next available index to avoid overwriting a previously written BrepArray prim.
-    int iBrepArrayIndex = 0;
-    std::string sBrepArrayName;
-    pxr::SdfPath sBrepArrayPath;
+    // Create the PrelimBrep prim at the specified root path with a unique name. Multiple brep bodies may share the
+    // same parent path, so find the next available index to avoid overwriting a previously written PrelimBrep prim.
+    int iBrepIndex = 0;
+    std::string sBrepName;
+    pxr::SdfPath sBrepPath;
     do
     {
-        sBrepArrayName = "brepArray" + std::to_string(iBrepArrayIndex);
-        sBrepArrayPath = rRootPath.AppendPath(pxr::SdfPath(sBrepArrayName));
-        iBrepArrayIndex++;
-    } while (rStage->GetPrimAtPath(sBrepArrayPath).IsValid());
-    pxr::UsdPrim sBrepArrayPrim = rStage->DefinePrim(sBrepArrayPath, pxr::TfToken("BrepArray"));
+        sBrepName = "brep" + std::to_string(iBrepIndex);
+        sBrepPath = rRootPath.AppendPath(pxr::SdfPath(sBrepName));
+        iBrepIndex++;
+    } while (rStage->GetPrimAtPath(sBrepPath).IsValid());
+    pxr::UsdPrim sBrepPrim = rStage->DefinePrim(sBrepPath, pxr::TfToken("PrelimBrep"));
 
-    // Build the UsdBrep arrays from the staged model, then serialize them to the USD BrepArray prim.
+    // Build the UsdBrep arrays from the staged model, then serialize them to the USD PrelimBrep prim.
     UsdBrepData::UsdBrepBuilder sUsdBrepBuilder;
     const BrepStatus sBuildStatus = BuildUsdBrepFromStagedData(sUsdBrepBuilder);
     if (!IsBrepStatusSuccess(sBuildStatus))
@@ -958,23 +958,23 @@ BrepStatus StagedBrepUsdWriter::WriteBrepArrayPrim(
     }
 
     // Tag the prim with its source provenance. This is authored by BrepWriteToUsdStage below as the
-    // BrepArray "source" customData; set it here (after the build, which resets the array data) so the
+    // PrelimBrep "source" customData; set it here (after the build, which resets the array data) so the
     // value survives instead of being overwritten with an empty string.
     sUsdBrepBuilder.Arrays().m_sCADSource = rSource;
 
-    if (!UsdBrepData::BrepWriteToUsdStage(sUsdBrepBuilder.Arrays(), sBrepArrayPrim))
+    if (!UsdBrepData::BrepWriteToUsdStage(sUsdBrepBuilder.Arrays(), sBrepPrim))
     {
         if (pError)
         {
-            *pError = "Failed to move UsdBrep brep data to USD BrepArray prim";
+            *pError = "Failed to move UsdBrep brep data to USD PrelimBrep prim";
         }
         return BrepStatusError;
     }
 
-    // Only publish the path once the BrepArray is fully authored.
+    // Only publish the path once the PrelimBrep is fully authored.
     if (pOutPath)
     {
-        *pOutPath = sBrepArrayPath;
+        *pOutPath = sBrepPath;
     }
 
     return BrepStatusSuccess;

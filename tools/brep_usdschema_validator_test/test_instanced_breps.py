@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Breps inside instances: validated once per prototype, by usdschema_validate_file and brep_array_handler.py."""
+"""Breps inside instances: validated once per prototype, by usdschema_validate_file and brep_handler.py."""
 
 import subprocess
 import sys
@@ -19,7 +19,7 @@ except ImportError:
 from brep_usdschema_validator import validate  # noqa: E402
 from pxr import Usd  # noqa: E402
 
-HANDLER = TEST_ROOT.parent / "brep_usdschema_validator_cli" / "brep_array_handler.py"
+HANDLER = TEST_ROOT.parent / "brep_usdschema_validator_cli" / "brep_handler.py"
 
 
 class InstancedBrepTestCase(BrepUsdSchemaValidatorBaseTestCase):
@@ -39,10 +39,10 @@ class InstancedBrepTestCase(BrepUsdSchemaValidatorBaseTestCase):
     def test_brep_inside_instances_is_validated_once(self):
         path = self.instancing_stage("DefectiveCube.usda")
         stage = Usd.Stage.Open(str(path))
-        self.assertEqual(validate.brep_array_prim_paths(stage), ["/Root/Inst_A/DefectiveCube"])
+        self.assertEqual(validate.brep_prim_paths(stage), ["/Root/Inst_A/DefectiveCube"])
 
         result = validate.usdschema_validate_file(str(path), workers=2, brep_only=True)
-        self.assertEqual(result.brep_array_count, 1)
+        self.assertEqual(result.brep_count, 1)
         self.assertFalse(result.passed)
         expected = "faceuse:faceIndex contains invalid index 99 in block #0. Expected to be in range [0, 6). @ /Root/Inst_A/DefectiveCube"
         self.assertTrue(any(message.endswith(expected) for message in result.messages), result.messages)
@@ -50,6 +50,6 @@ class InstancedBrepTestCase(BrepUsdSchemaValidatorBaseTestCase):
     def test_handler_validates_a_brep_inside_an_instance(self):
         path = self.instancing_stage("DefectiveCube.usda")
         result = subprocess.run([sys.executable, str(HANDLER), str(path)], capture_output=True, text=True, timeout=300)
-        self.assertIn("Validating BrepArray at prim path: /Root/Inst_A/DefectiveCube", result.stdout)
+        self.assertIn("Validating PrelimBrep at prim path: /Root/Inst_A/DefectiveCube", result.stdout)
         self.assertIn("Requirement: BA.115", result.stdout)
-        self.assertNotIn("No BrepArray prims found", result.stdout)
+        self.assertNotIn("No PrelimBrep prims found", result.stdout)

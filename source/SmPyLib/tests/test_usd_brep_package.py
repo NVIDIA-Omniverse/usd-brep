@@ -75,7 +75,7 @@ class TestUsdBrepPackage(unittest.TestCase):
         self.assertEqual(sphere.face_count(), 1)
 
     def test_usd_round_trip(self):
-        """The schema resolves far enough to write and read back a BrepArray."""
+        """The schema resolves far enough to write and read back a PrelimBrep."""
         usd_brep.usd.ensure_plugin_registered()
         sphere = usd_brep.primitives.create_sphere((0.0, 0.0, 0.0), 1.0)
         with tempfile.TemporaryDirectory() as tmp:

@@ -2,7 +2,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 -- CLI tool for the standalone OCCT `.brep` exporter:
---   usd_to_occt  — convert a USD file's BrepArray prims into OCCT-format `.brep` files.
+--   usd_to_occt  — convert a USD file's PrelimBrep prims into OCCT-format `.brep` files.
 
 local occt_includes = {
     root.."/source/OCCT_BREP_EXPORT/inc",

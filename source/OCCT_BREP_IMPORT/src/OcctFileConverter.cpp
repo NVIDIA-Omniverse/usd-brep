@@ -20,7 +20,7 @@ namespace occt
 namespace
 {
 
-// Resolve a parsed model into a BrepArray prim under rRootPath of rStage. Shared by the ASCII and
+// Resolve a parsed model into a PrelimBrep prim under rRootPath of rStage. Shared by the ASCII and
 // binary entry points.
 bool ConvertModelToUsd(const SOcctModel& rModel, const pxr::UsdStageRefPtr& rStage, const pxr::SdfPath& rRootPath, std::string& rError)
 {
@@ -40,7 +40,7 @@ bool ConvertModelToUsd(const SOcctModel& rModel, const pxr::UsdStageRefPtr& rSta
     }
 
     std::string sWriteError;
-    const BrepStatus sStatus = StagedBrepUsdWriter(sState).WriteBrepArrayPrim(rStage, rRootPath, "OCCT", &sWriteError, nullptr);
+    const BrepStatus sStatus = StagedBrepUsdWriter(sState).WriteBrepPrim(rStage, rRootPath, "OCCT", &sWriteError, nullptr);
     if (!IsBrepStatusSuccess(sStatus))
     {
         rError = "USD write failed: " + sWriteError;

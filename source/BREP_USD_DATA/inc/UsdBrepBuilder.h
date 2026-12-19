@@ -4,8 +4,8 @@
 #ifndef _USD_BREP_BUILDER_H_
 #define _USD_BREP_BUILDER_H_
 
-#include "UsdBrepArrayData.h"
 #include "UsdBrepConfig.h"
+#include "UsdBrepPrimData.h"
 
 #include <pxr/base/gf/range1d.h>
 #include <pxr/base/gf/range2d.h>
@@ -19,17 +19,17 @@ class USDBREP_EXPORT UsdBrepBuilder final
 public:
 
     UsdBrepBuilder() = default;
-    UsdBrepBuilder(UsdBrepArrayData& rArrays, UsdBrepArraySpans& rSpans);
+    UsdBrepBuilder(UsdBrepPrimData& rArrays, UsdBrepPrimSpans& rSpans);
     ~UsdBrepBuilder() noexcept = default;
 
     UsdBrepBuilder(const UsdBrepBuilder&) = delete;
     UsdBrepBuilder& operator=(const UsdBrepBuilder&) = delete;
 
-    UsdBrepArrayData& Arrays();
-    const UsdBrepArrayData& Arrays() const;
+    UsdBrepPrimData& Arrays();
+    const UsdBrepPrimData& Arrays() const;
 
-    UsdBrepArraySpans& Spans();
-    const UsdBrepArraySpans& Spans() const;
+    UsdBrepPrimSpans& Spans();
+    const UsdBrepPrimSpans& Spans() const;
 
     void Reset();
 
@@ -150,10 +150,10 @@ private:
         rTarget.reserve(rTarget.size() + uiAdditionalCount);
     }
 
-    UsdBrepArrayData m_sOwnedArrays;
-    UsdBrepArraySpans m_sOwnedSpans;
-    UsdBrepArrayData* m_pArrays = &m_sOwnedArrays;
-    UsdBrepArraySpans* m_pSpans = &m_sOwnedSpans;
+    UsdBrepPrimData m_sOwnedArrays;
+    UsdBrepPrimSpans m_sOwnedSpans;
+    UsdBrepPrimData* m_pArrays = &m_sOwnedArrays;
+    UsdBrepPrimSpans* m_pSpans = &m_sOwnedSpans;
 };
 
 } // namespace UsdBrepData

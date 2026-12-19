@@ -25,7 +25,7 @@ API_USD_TEST_EXPORT SmStatus TestSmApiUsdExportBreps();
 API_USD_TEST_EXPORT SmStatus TestSmApiUsdImportBreps();
 API_USD_TEST_EXPORT SmStatus TestSmApiUsdImportBrep();
 API_USD_TEST_EXPORT SmStatus TestSmApiUsdImportRejectsMixedValidInvalidBreps();
-API_USD_TEST_EXPORT SmStatus TestSmApiUsdImportRejectsEmptyBrepArray();
+API_USD_TEST_EXPORT SmStatus TestSmApiUsdImportRejectsEmptyBrep();
 API_USD_TEST_EXPORT SmStatus TestSmApiUsdImportRejectsSingularWorldTransform();
 API_USD_TEST_EXPORT SmStatus TestSmApiUsdRoundtrip();
 API_USD_TEST_EXPORT SmStatus TestSmApiUsdAppendBreps();

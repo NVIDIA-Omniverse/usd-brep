@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Heal BrepArray definitions in the current USD composition's layers.
+"""Heal PrelimBrep definitions in the current USD composition's layers.
 
 Calls usd_brep.usd.heal_file. External layers used only by unselected variants
 remain referenced but are not healed.

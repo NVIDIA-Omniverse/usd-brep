@@ -150,19 +150,19 @@ In the SMLib kernel, `SmHCR::ComputeGlobalVisibility` returns wrong visible curv
 
 ## USD import and validation
 
-### Malformed BrepArray topology can crash import
+### Malformed PrelimBrep topology can crash import
 
-Reading a BrepArray whose topology counts or indices disagree with its array sizes can read out of bounds and crash the process. Such files fail BrepArray validation.
+Reading a PrelimBrep whose topology counts or indices disagree with its array sizes can read out of bounds and crash the process. Such files fail PrelimBrep validation.
 
 **Workaround:** validate files before importing them, for example with `brep_usdschema_validator_cli/validate_usd.sh --brep-only` or `nvidia_usd_validate`.
 
-### BrepArrays with UV trim curves from other exporters
+### PrelimBreps with UV trim curves from other exporters
 
-Some BrepArrays written by other exporters, such as OCCT-based UsdSolid exporters, carry UV trim curves that import does not convert correctly. Their faces can tessellate incorrectly, or the Brep can be skipped. BrepArrays written by USD BRep are not affected.
+Some PrelimBreps written by other exporters, such as OCCT-based UsdSolid exporters, carry UV trim curves that import does not convert correctly. Their faces can tessellate incorrectly, or the Brep can be skipped. PrelimBreps written by USD BRep are not affected.
 
 ### An orphan edge makes the validator report unrelated failures
 
-When a BrepArray contains an edge that no edgeuse refers to (BA.582), the BrepArray validator can no longer tell which edges and vertices belong to which Brep. It then reports unrelated failures, such as BA.175, BA.205, BA.225, BA.265, BA.310, BA.320, BA.365 and BA.465, for later Breps.
+When a PrelimBrep contains an edge that no edgeuse refers to (BA.582), the PrelimBrep validator can no longer tell which edges and vertices belong to which Brep. It then reports unrelated failures, such as BA.175, BA.205, BA.225, BA.265, BA.310, BA.320, BA.365 and BA.465, for later Breps.
 
 **Workaround:** fix the BA.582 failure first, then validate again.
 

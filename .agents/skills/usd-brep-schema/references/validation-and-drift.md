@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved. -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# BrepArray Validation and Drift
+# PrelimBrep Validation and Drift
 
 ## Contents
 
@@ -20,7 +20,7 @@
 Keep these gates separate:
 
 1. **Layer syntax**: USD can parse the layer.
-2. **Schema registration**: the plugin recognizes `BrepArray` and its applied APIs.
+2. **Schema registration**: the plugin recognizes `PrelimBrep` and its applied APIs.
 3. **Authored structural contract**: property types, allowed tokens, counts, packing, and indices follow `schema.usda`.
 4. **Geometry/topology contract**: equations, endpoint agreement, loop/radial semantics, and watertight representation follow explicit or derived rules.
 5. **Implementation policy**: the asset satisfies additional consumer or validator restrictions.
@@ -40,7 +40,7 @@ git log -1 --format='%H %cs %s' -- source/schema/omniSolid/resources/schema.usda
 
 Confirm `source/schema/omniSolid/resources/schema.usda` exists at the checked-out revision. If network freshness is required, fetch only after checking local work.
 
-In a source checkout, the validator wrappers expect built USD and OmniSolid dependencies. `tools/brep_usdschema_validator_cli/validate_usd.sh` configures the usual repository paths. A missing plugin can make a real BrepArray appear untyped or undiscoverable.
+In a source checkout, the validator wrappers expect built USD and OmniSolid dependencies. `tools/brep_usdschema_validator_cli/validate_usd.sh` configures the usual repository paths. A missing plugin can make a real PrelimBrep appear untyped or undiscoverable.
 
 ## Compare Schema Layers
 
@@ -68,16 +68,16 @@ tools/brep_usdschema_validator_cli/validate_usd.sh path/to/asset.usda
 
 Interpret outcomes carefully:
 
-- Exit 0 with at least one discovered BrepArray and no messages means the current validator found no issue in its implemented coverage. It is not proof of complete schema compliance.
+- Exit 0 with at least one discovered PrelimBrep and no messages means the current validator found no issue in its implemented coverage. It is not proof of complete schema compliance.
 - Exit 1 means one or more asset-validator or BrepUsdSchemaValidator findings. Reclassify them against the schema.
-- "No BrepArray prims" is inconclusive. Diagnose plugin registration, population masks, inactive prims, variants, payloads, and actual type names.
+- "No PrelimBrep prims" is inconclusive. Diagnose plugin registration, population masks, inactive prims, variants, payloads, and actual type names.
 - A crash or dependency error is an environment/coverage failure, not an asset failure.
 
-`tools/brep_usdschema_validator_cli/brep_array_handler.py` runs only BrepUsdSchemaValidator. It exits 0 when the file passes, 1 when it fails validation and 2 when it cannot be validated.
+`tools/brep_usdschema_validator_cli/brep_handler.py` runs only BrepUsdSchemaValidator. It exits 0 when the file passes, 1 when it fails validation and 2 when it cannot be validated.
 
 For authored type checks, inspect `Sdf.Layer` prim/property specs. A registered schema can supply the expected type through composition, making a malformed authored property appear correctly typed through `UsdAttribute.GetTypeName()`.
 
-For every BrepArray prim:
+For every PrelimBrep prim:
 
 1. Inventory `apiSchemas`, topology arrays, and geometry arrays.
 2. Compute count/prefix-sum partitions from the authoritative contract.
@@ -113,7 +113,7 @@ For each audited rule:
 3. Identify exact authored/composed data read by the check.
 4. Map the check to `schema.usda` or mark it derived/policy.
 5. Compare boundary operators exactly: `>`, `>=`, `<`, `<=`, tolerance offsets, and accepted tokens.
-6. Determine whether the check uses per-Brep `brep:intersectTol3d` or an unrelated constant.
+6. Determine whether the check uses the prim's `brep:intersectTol3d` or an unrelated constant.
 7. Determine whether malformed prerequisite data causes a false pass, false cascade, or exception.
 8. Add a focused fixture whose only intended distinction is the audited rule.
 9. Assert both the expected issue code for invalid data and an empty issue set for schema-valid data.
@@ -129,12 +129,12 @@ These are observations against the 2026-07-14 source baseline. Recheck current c
 | NURBS order (`BA.590`, `BA.651`) | Positive order and order `<= vertexCount` | Validator adds minimum order 2 |
 | UV NURBS zero sentinel (`BA.380`, `BA.590`) | Every authored UV NURBS order is positive and bounded by `vertexCount` | Validator special-cases `order == 0` and `vertexCount == 0` as "no UV trim curve," accepting values the schema does not define |
 | Authorship (`BA.005`, `BA.070`, etc.) | Properties are declared, but the schema does not mark all as required on an empty typed prim | Validator requires broad authorship; treat this as policy unless authoritative schema documentation requires the data |
-| Per-Brep versus prim extent (`BA.040`-`BA.050`) | `brep:extent` stores one double-precision range per Brep; inherited `extent` is the standard float-precision range for the whole prim. The schema does not explicitly relate them. | `UsdBrepWrite.cpp` authors `extent` as the union of individual BRep boxes, and the validator requires every `brep:extent` to be contained by it. Treat that relationship as implementation policy. |
+| Brep extent (`BA.020`-`BA.035`, containment checks) | The optional inherited `extent`, if authored, contains the double-precision Brep | The validator checks containment only against geometry it samples (vertices, shell points, NURBS control points); analytic curves and surfaces are not bounded, so a too-small `extent` can pass |
 | Positive values | Schema says strictly positive | Several checks compare against fixed `NUMERICAL_TOLERANCE`, rejecting small positive values; decide whether this is numerical policy |
 | Angular domains (`BA.560`-`BA.571`, `BA.630`-`BA.631`, `BA.762`, `BA.765`) | Equations use radians; no primary-period or alignment rule is stated | Validator adds one-period, primary-range, and full-period alignment policies |
-| Control-point/origin containment (`BA.365`, `BA.465`, `BA.620`, `BA.750`) | Extent and parameter domains are defined, but these specific containment heuristics are not | Validator may reject valid control hulls, analytic centers, or UV control points outside evaluated bounds |
+| Origin containment (`BA.620`, `BA.750`) | Extent and parameter domains are defined, but these specific containment heuristics are not | Validator may reject valid analytic centers or UV control points outside evaluated bounds. The 3D control-point checks (`BA.365`, `BA.465`, `BA.657`) were retired for this reason |
 | Minimum topology (`BA.700`-`BA.702`) | Complete BRep prose implies topology, but an empty prim is schema-registerable and requiredness is not formalized | Validator enforces non-empty region/shell content |
-| GeomSubset policy (`BA.680`-`BA.682`) | Not declared by BrepArray-specific schema properties | Validator adds inherited/USD consumer policy |
+| GeomSubset policy (`BA.680`-`BA.682`) | Not declared by PrelimBrep-specific schema properties | Validator adds inherited/USD consumer policy |
 | Type validation | Raw authored type is a schema concern | Registered schema composition can mask a bad raw declaration unless `Sdf` specs are inspected |
 
 The current `tools/brep_usdschema_validator_test/test_brep_usdschema_validator.py` expected-valid loop asserts only that the result is a list, not that it is empty. Do not cite it as evidence that positive fixtures pass cleanly until that assertion is strengthened.
@@ -149,7 +149,6 @@ For an explicit schema rule, cover:
 - One value immediately outside each boundary.
 - Correct and incorrect raw USD property types.
 - Missing/applied API combinations where required for interpretation.
-- Single-Brep and multi-Brep packing when partition logic is involved.
 - Both edge and wire-edge multiple-apply instances for curve geometry.
 
 For drift fixes, pair fixtures:

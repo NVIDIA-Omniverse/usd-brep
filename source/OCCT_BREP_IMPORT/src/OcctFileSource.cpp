@@ -159,7 +159,7 @@ OcctFileSource::OcctFileSource(const SOcctModel& rModel) : m_rModel(rModel)
         }
     }
 
-    // BrepArray requires a usable Brep-wide tolerance even if a malformed source has none.
+    // PrelimBrep requires a usable Brep-wide tolerance even if a malformed source has none.
     if (m_dTolerance <= 0.0)
     {
         m_dTolerance = 1.0e-6;

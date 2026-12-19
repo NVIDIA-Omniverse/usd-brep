@@ -196,10 +196,10 @@ def run_roundtrip(brep_fn, out_dir, label):
     print("[3/5] USD import #1 (heal=False)", flush=True)
     stage = Usd.Stage.Open(u1)
     brep_paths = [p.GetPath().pathString for p in stage.Traverse()
-                  if p.GetTypeName() == "BrepArray"]
+                  if p.GetTypeName() == "PrelimBrep"]
     if len(brep_paths) != 1:
         raise RuntimeError(
-            f"Expected exactly 1 BrepArray prim, got {brep_paths}")
+            f"Expected exactly 1 PrelimBrep prim, got {brep_paths}")
     b_brep = sm.usd.import_brep(u1, brep_paths[0], heal=False)
     bf, be, bv = len(b_brep.faces()), len(b_brep.edges()), len(b_brep.vertices())
     match = (af, ae, av) == (bf, be, bv)

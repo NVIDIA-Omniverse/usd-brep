@@ -3,7 +3,7 @@
 
 # brep_usdschema_validator_test
 
-Test harness for the BrepArray validator library.
+Test harness for the PrelimBrep validator library.
 
 ## Contents
 
@@ -11,7 +11,7 @@ Test harness for the BrepArray validator library.
 - `test_validation_boundary.py`: Regression coverage for the data-sanity/kernel
   boundary and shifted periodic face ranges. Positive cases assert an empty issue
   set; malformed packing, indices, and ranges must still produce diagnostics.
-- `generate_test_files.py`: Generates requirement-specific USD fixtures under `TestFiles/usd_validator_TestFiles`.
+- `generate_test_files.py`: Generates requirement-specific USD fixtures from the one-cube `CubeBrep.usda` into `TestFiles/usd_validator_TestFiles`, or into `--output-dir`. Most committed `Test_*.usda` fixtures have since been edited, so regenerating them over the committed ones changes them.
 
 ## Running the suite
 

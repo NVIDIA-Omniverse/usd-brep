@@ -3,14 +3,14 @@
 
 /******************************************************************//**
 * FILE NAME --- SmApiUsdHeal.h
-* PURPOSE: Heal BrepArray prims on an open USD stage. SmApiUsdHealFile
+* PURPOSE: Heal PrelimBrep prims on an open USD stage. SmApiUsdHealFile
 *          (SmApiUsd.h) is built on these.
 **********************************************************************/
 
 #ifndef _SM_API_USD_HEAL_H_
 #define _SM_API_USD_HEAL_H_
 
-#include "SmApiUsdBrepArraySites.h"
+#include "SmApiUsdBrepSites.h"
 #include "SmApiUsdConfig.h"
 #include <SmMessages.h>
 
@@ -27,34 +27,34 @@
 
 namespace UsdBrepData
 {
-class UsdBrepArrayData;
+class UsdBrepPrimData;
 }
 
-/// The healed geometry of one BrepArray.
-struct SmApiUsdHealedBrepArray
+/// The healed geometry of one PrelimBrep.
+struct SmApiUsdHealedBrep
 {
     pxr::SdfPath                                         m_sPrimPath;
     std::string                                          m_sMessage;            ///< why it failed
     std::size_t                                          m_lBrepCount = 0;
-    std::shared_ptr<const UsdBrepData::UsdBrepArrayData> m_pArrays;             ///< for SmApiUsdWriteHealedBrepArray; null if it failed
+    std::shared_ptr<const UsdBrepData::UsdBrepPrimData> m_pArrays;             ///< for SmApiUsdWriteHealedBrep; null if it failed
 };
 
-/// Heal a BrepArray prim's Breps without changing the stage. Best effort: failed heal steps and
+/// Heal a PrelimBrep prim's Breps without changing the stage. Best effort: failed heal steps and
 /// unfixed problems are not reported. Thread-safe while the stage is not modified.
 /// @return SM_SUCCESS when every Brep imported; SM_ERR otherwise
-SM_API_USD_EXPORT SmStatus SmApiUsdHealBrepArray
+SM_API_USD_EXPORT SmStatus SmApiUsdHealBrep
 (
-    const pxr::UsdPrim                      & crBrepArray,
-    SmApiUsdHealedBrepArray                 & rHealed
+    const pxr::UsdPrim                      & crBrep,
+    SmApiUsdHealedBrep                 & rHealed
 );
 
 /// Write healed geometry at the prim's spec in the root layer, which must be the edit target.
 /// Write only sites without a problem. rMessage says why it failed.
 /// @return SM_SUCCESS; SM_ERR_NULL_POINTER for a null stage; SM_ERR_INVALID_INPUT, writing nothing,
 ///         for an unsupported scene; SM_ERR if writing fails, possibly part way
-SM_API_USD_EXPORT SmStatus SmApiUsdWriteHealedBrepArray
+SM_API_USD_EXPORT SmStatus SmApiUsdWriteHealedBrep
 (
-    const SmApiUsdHealedBrepArray           & crHealed,
+    const SmApiUsdHealedBrep           & crHealed,
     const pxr::UsdStagePtr                  & crStage,
     std::string                             & rMessage
 );

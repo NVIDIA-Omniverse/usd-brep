@@ -147,7 +147,7 @@ def _valid_omnisolid_resource_dir(path: str) -> bool:
 
 
 def brep_usd_io_available() -> bool:
-    """Return whether BRepArray USD operations can locate schema resources."""
+    """Return whether PrelimBrep USD operations can locate schema resources."""
     return bool(omnisolid_plugin_path())
 
 

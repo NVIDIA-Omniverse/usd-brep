@@ -1,13 +1,13 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Regression tests for the standalone OCCT `.brep` -> USD BrepArray converter (`occt_to_usd`).
+"""Regression tests for the standalone OCCT `.brep` -> USD PrelimBrep converter (`occt_to_usd`).
 
-Runs the `occt_to_usd` CLI on a corpus of `.brep` fixtures, then validates each emitted BrepArray
+Runs the `occt_to_usd` CLI on a corpus of `.brep` fixtures, then validates each emitted PrelimBrep
 with the same `BrepUsdSchemaValidator` the `brep_usdschema_validator_test` suite uses, asserting zero failed checks.
 
 The committed corpus additionally runs a SMLib round-trip self-consistency check: each emitted
-BrepArray is re-imported into an `SmBrep` and run through `AssertValid` (via
+PrelimBrep is re-imported into an `SmBrep` and run through `AssertValid` (via
 ``usd_test_app --assert-valid``). This catches "clearly wrong" output (broken topology/geometry)
 that still satisfies the USD schema. The check runs in a subprocess so an importer crash surfaces
 as a failing test rather than killing the runner.
@@ -181,7 +181,7 @@ class _OcctBrepConvertMixin(BrepUsdSchemaValidatorBaseTestCase):
         return out_path
 
     def _validate_schema(self, out_path: Path, brep_path: Path):
-        """USD-level validation: run BrepUsdSchemaValidator on the emitted BrepArray."""
+        """USD-level validation: run BrepUsdSchemaValidator on the emitted PrelimBrep."""
         issues = self._collect_issues(out_path)
         if issues:
             detail = "; ".join(
@@ -193,14 +193,14 @@ class _OcctBrepConvertMixin(BrepUsdSchemaValidatorBaseTestCase):
         """Importer-authored ranges must be finite, non-empty, and bounded for line edges."""
         stage = Usd.Stage.Open(str(out_path))
         self.assertIsNotNone(stage, f"Failed to open USD stage: {out_path}")
-        brep_prims = [prim for prim in stage.TraverseAll() if prim.GetTypeName() == "BrepArray"]
-        self.assertTrue(brep_prims, f"No BrepArray prims found in {out_path}")
+        brep_prims = [prim for prim in stage.TraverseAll() if prim.GetTypeName() == "PrelimBrep"]
+        self.assertTrue(brep_prims, f"No PrelimBrep prims found in {out_path}")
 
         for prim in brep_prims:
             edge_ranges = prim.GetAttribute("edge:range").Get()
             edge_curve_types = prim.GetAttribute("edge:curveType").Get()
             face_ranges = prim.GetAttribute("face:range").Get()
-            extent = prim.GetAttribute("brep:extent").Get() or prim.GetAttribute("extent").Get()
+            extent = prim.GetAttribute("extent").Get()
 
             self.assertIsNotNone(edge_ranges, msg=f"missing edge:range for {brep_path.name}")
             self.assertIsNotNone(edge_curve_types, msg=f"missing edge:curveType for {brep_path.name}")
@@ -522,7 +522,7 @@ class _OcctBrepConvertMixin(BrepUsdSchemaValidatorBaseTestCase):
         cylinder_axes = prim.GetAttribute("brep:surface:cylinder:axis").Get()
         cylinder_refs = prim.GetAttribute("brep:surface:cylinder:refDirection").Get()
         cylinder_radii = prim.GetAttribute("brep:surface:cylinder:radius").Get()
-        brep_tolerances = prim.GetAttribute("brep:intersectTol3d").Get()
+        brep_tolerance = prim.GetAttribute("brep:intersectTol3d").Get()
 
         required = (
             face_ranges,
@@ -535,23 +535,18 @@ class _OcctBrepConvertMixin(BrepUsdSchemaValidatorBaseTestCase):
             cylinder_axes,
             cylinder_refs,
             cylinder_radii,
-            brep_tolerances,
+            brep_tolerance,
         )
         self.assertTrue(
             all(value is not None for value in required),
             msg=f"missing cylinder topology data for {brep_path.name}",
         )
-        self.assertGreater(
-            len(brep_tolerances),
-            0,
-            msg=f"empty brep:intersectTol3d data for {brep_path.name}",
-        )
+        self.assertGreater(brep_tolerance, 0.0, msg=f"non-positive brep:intersectTol3d for {brep_path.name}")
 
         loop_index = 0
         edgeuse_index = 0
         cylinder_index = 0
         period = 2.0 * math.pi
-        brep_tolerance = max(float(value) for value in brep_tolerances)
         for face_index, surface_type in enumerate(face_types):
             face_edge_indices = []
             for _ in range(face_loop_counts[face_index]):
@@ -619,7 +614,7 @@ class _OcctBrepConvertMixin(BrepUsdSchemaValidatorBaseTestCase):
         )
 
     def _assert_valid(self, out_path: Path, brep_path: Path):
-        """SMLib-level validation: re-import the BrepArray to an SmBrep and run AssertValid.
+        """SMLib-level validation: re-import the PrelimBrep to an SmBrep and run AssertValid.
 
         Catches "clearly wrong" output (broken topology/geometry) that still satisfies the USD
         schema. Runs in a subprocess, so an importer crash surfaces as a non-zero return code
@@ -651,8 +646,8 @@ class _OcctBrepConvertMixin(BrepUsdSchemaValidatorBaseTestCase):
     def _single_brep_prim(self, out_path: Path):
         stage = Usd.Stage.Open(str(out_path))
         self.assertIsNotNone(stage, f"Failed to open USD stage: {out_path}")
-        brep_prims = [prim for prim in stage.TraverseAll() if prim.GetTypeName() == "BrepArray"]
-        self.assertEqual(len(brep_prims), 1, msg=f"expected one BrepArray in {out_path}")
+        brep_prims = [prim for prim in stage.TraverseAll() if prim.GetTypeName() == "PrelimBrep"]
+        self.assertEqual(len(brep_prims), 1, msg=f"expected one PrelimBrep in {out_path}")
         self._opened_stages.append(stage)
         return brep_prims[0]
 
@@ -698,23 +693,20 @@ class OcctBrepCorpusTestCase(_OcctBrepConvertMixin):
         # The ellipse reaches its major axis 0.01 radians after the start, across 2*pi.
         # In the plane's (0.6, 0, 0.8) direction it reaches +8, and the opposite semicircle reaches -2.
         # Their shared center is (1, 2, 3), and the semicircle spans ±2 along Y.
-        for attr_name, tolerance in (("brep:extent", 1e-12), ("extent", 1e-6)):
-            with self.subTest(attribute=attr_name):
-                attr = prim.GetAttribute(attr_name)
-                self.assertTrue(attr.HasAuthoredValueOpinion())
-                extent = attr.Get()
-                self.assertEqual(len(extent), 2)
-                for corner, expected in zip(extent, ((-0.2, 0.0, 1.4), (5.8, 4.0, 9.4))):
-                    for actual, coordinate in zip(corner, expected):
-                        self.assertAlmostEqual(actual, coordinate, delta=tolerance)
+        attr = prim.GetAttribute("extent")
+        self.assertTrue(attr.HasAuthoredValueOpinion())
+        extent = attr.Get()
+        self.assertEqual(len(extent), 2)
+        for corner, expected in zip(extent, ((-0.2, 0.0, 1.4), (5.8, 4.0, 9.4))):
+            for actual, coordinate in zip(corner, expected):
+                self.assertAlmostEqual(actual, coordinate, delta=1e-6)
 
     def test_source_maximum_tolerance(self):
         """The Brep-wide USD tolerance is the maximum tolerance stored in the OCCT topology."""
         brep_path = self.inputs_dir / "box.brep"
         prim = self._single_brep_prim(self._convert(brep_path))
-        tolerances = prim.GetAttribute("brep:intersectTol3d").Get()
-        self.assertEqual(len(tolerances), 1)
-        self.assertAlmostEqual(float(tolerances[0]), 1.0e-7, delta=1.0e-15)
+        tolerance = prim.GetAttribute("brep:intersectTol3d").Get()
+        self.assertAlmostEqual(tolerance, 1.0e-7, delta=1.0e-15)
 
     def test_source_pcurves_are_preserved_when_parameterizations_match(self):
         """Compatible source pcurves remain exact UV NURBS records, including sparse sets."""
@@ -1004,7 +996,7 @@ class OcctBrepCorpusTestCase(_OcctBrepConvertMixin):
                 )
                 self.assertEqual(result.returncode, 0, msg=result.stderr.strip())
                 prim = self._single_brep_prim(out_path)
-                self.assertEqual(list(prim.GetAttribute("brep:regionCount").Get()), [regions])
+                self.assertEqual(len(prim.GetAttribute("region:type").Get()), regions)
 
     def test_torus_v_seam_lowers_to_unwrapped_nurb(self):
         """A torus V seam cannot move analytically, so lower only that face to an exact NURBS patch."""
@@ -1161,7 +1153,7 @@ class OcctBrepExternalTestCase(_OcctBrepConvertMixin):
                 try:
                     result, out_path = self._run_convert(sample)
                     if self._is_non_brep_topology_error(result):
-                        self.skipTest("no Solid/Shell/Face topology for BrepArray import")
+                        self.skipTest("no Solid/Shell/Face topology for PrelimBrep import")
                     self.assertEqual(result.returncode, 0, msg=f"occt_to_usd failed for {sample}: {result.stderr.strip()}")
                     self.assertTrue(out_path.is_file(), msg=f"no output produced for {sample}")
                     self._validate_schema(out_path, sample)

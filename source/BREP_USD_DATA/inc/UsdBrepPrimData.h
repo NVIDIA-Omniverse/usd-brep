@@ -2,23 +2,23 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /*********************************************************************************************************************
- * FILE NAME --- UsdBrepArrayData.h
- * PURPOSE: UsdBrepArrayData, UsdBrepArraySpans header file for UsdBrepArray translations
+ * FILE NAME --- UsdBrepPrimData.h
+ * PURPOSE: UsdBrepPrimData, UsdBrepPrimSpans header file for UsdBrepPrim translations
  *
- * NOTES: mirrors the omniSolid USD BrepArray schema
+ * NOTES: mirrors the omniSolid USD PrelimBrep schema
  *
  * CONTAINS:
  *  namespace: UsdBrepData{ // C++ classes for translation
- *                           UsdBrepArrayData
- *                           UsdBrepArraySpans
+ *                           UsdBrepPrimData
+ *                           UsdBrepPrimSpans
  *
  *                           // simple data functions
- *                           GetUsdBrepArray_BrepCount()
+ *                           GetUsdBrepPrim_BrepCount()
  *                         }
  * ******************************************************************************************************************/
 
-#ifndef _USD_BREP_ARRAY_DATA_H_
-#define _USD_BREP_ARRAY_DATA_H_
+#ifndef _USD_BREP_DATA_H_
+#define _USD_BREP_DATA_H_
 
 #include "UsdBrepConfig.h"
 
@@ -33,14 +33,14 @@ namespace UsdBrepData
 PXR_NAMESPACE_USING_DIRECTIVE
 
 // utility
-USDBREP_EXPORT uint32_t GetUsdBrepArray_BrepCount(const pxr::UsdPrim& crUsdBrepArray);
+USDBREP_EXPORT uint32_t GetUsdBrepPrim_BrepCount(const pxr::UsdPrim& crUsdBrepPrim);
 
 /*********************************************************************************************************************
  PURPOSE: a C++ class with a one-to-one representation of the
-          data stored in the USD BrepArray class used to standardize and
+          data stored in the USD PrelimBrep class used to standardize and
           simplify writing translators that move CAD Brep data to and from USD format.
 
- NOTES: Brep Representation concepts, Translation concepts, USD BrepArray data summary.
+ NOTES: Brep Representation concepts, Translation concepts, USD PrelimBrep data summary.
 
   I: Brep representation concepts
     1. Brep shapes are represented by cyclic directed graphs in which the graph nodes
@@ -58,12 +58,11 @@ USDBREP_EXPORT uint32_t GetUsdBrepArray_BrepCount(const pxr::UsdPrim& crUsdBrepA
        files in a directory tree. Prims are addressed by unique paths.  Connections
        between prims are represented as prim:property-data storing path-names to other prims.
         - minimizing scene prim counts improves performance.
-    4. Rather than representing every Brep topology and geometry object as its own prim
-       or even representing one-Brep-per-Prim, the BrepSchema has been designed to use
-       1 prim to represent the data for a set of Breps. For example, a car model possibly
-       consisting of 30,000 Breps can be represented by 1 BrepArray prim so that
-       a scene with 100 cars can be represented with just 100 prims rather than 3 million prims.
-    5. To make a one-Prim-per-SetOfBreps BrepArray storage scheme:
+    4. Rather than representing every Brep topology and geometry object as its own prim,
+       the BrepSchema uses 1 PrelimBrep prim per Brep. Several Breps are several prims,
+       for example PrelimBrep children of an Xform. UsdBrepPrimData can hold several
+       Breps in memory, but a PrelimBrep prim holds exactly one.
+    5. To store a Brep's objects in one PrelimBrep prim:
           - pointers between objects are replaced by a table-and-indexing scheme.
           - arrays of objects are replaced by sets of object->member associated-arrays.
               > object-member associated-arrays:
@@ -80,10 +79,10 @@ USDBREP_EXPORT uint32_t GetUsdBrepArray_BrepCount(const pxr::UsdPrim& crUsdBrepA
                   example, it's possible to gather all the information for the 3rd edge
                   in the 4th Brep model knowing just those two index values.
   II: Translation concepts
-     1. The UsdBrepArrayData class is part of supporting the following pipelines for CAD Brep data translation:
+     1. The UsdBrepPrimData class is part of supporting the following pipelines for CAD Brep data translation:
 
-            import: ObjectOriented_SourceCADBrepSet -> FlatFormat -> AppendedArrayFormat -> Usd BrepArray prim
-            export: Usd BrepArray prim -> AppendedArrayFormat -> FlatFormat -> ObjectOriented_SourceCADBrepSet
+            import: ObjectOriented_SourceCADBrepSet -> FlatFormat -> AppendedArrayFormat -> Usd PrelimBrep prim
+            export: Usd PrelimBrep prim -> AppendedArrayFormat -> FlatFormat -> ObjectOriented_SourceCADBrepSet
 
       a. ObjectOriented  : Brep structure  = a graph of topology and geometry C++ class objects
          SourceCADBrepSet: Obj connections = stored run-time object-pointer addresses.
@@ -93,7 +92,7 @@ USDBREP_EXPORT uint32_t GetUsdBrepArray_BrepCount(const pxr::UsdPrim& crUsdBrepA
                      Translations to FlatFormats are commonly used to provide persistence to
                      Brep ObjectOriented models.
 
-      c. UsdBrepArrayData: Brep structure  = One Brep object with 1 member-array for every Brep::object::member type.
+      c. UsdBrepPrimData: Brep structure  = One Brep object with 1 member-array for every Brep::object::member type.
                            Obj Connections = indices into Brep's member-arrays stored as index arrays in other
                                              Brep member-arrays.
                               * The set of member values making up one object are related to the object
@@ -103,18 +102,18 @@ USDBREP_EXPORT uint32_t GetUsdBrepArray_BrepCount(const pxr::UsdPrim& crUsdBrepA
                                 and one-to-many relationships. That makes the indexing scheme a bit
                                   complicated but that's just book keeping.
 
-      d. UsdBrepArray: Brep Structure  = one BrepArray prim contains one attribute for every member-array.
+      d. UsdBrepPrim: Brep Structure  = one PrelimBrep prim contains one attribute for every member-array.
                        Multiple Breps  = The data for multiple Breps is stacked into the member-arrays.
                                          That is the data for the 1st Brep is parsed into the member-arrays
                                          and then the data for subsequent Breps gets appended to those same arrays.
                        Obj Connections = indices into the attribute member-array are stored in separate
                                          attribute index-arrays. Data for a single object can be collected
                                          from the set of member-arrays using a common object-index values.
-     2. The UsdBrepArrayData class is a one-to-one data represention of the USD BrepArray.
+     2. The UsdBrepPrimData class is a one-to-one data represention of the USD PrelimBrep.
 
-  III: USD BrepArray data summary
+  III: USD PrelimBrep data summary
      1. primSpec data usage
-        a) paths = "PrimPath.AttribTokenName" -> all attributes defined in the BrepArray schema
+        a) paths = "PrimPath.AttribTokenName" -> all attributes defined in the PrelimBrep schema
 
         b) paths = "PrimPath.AttribTokenName" -> all attributes defined in the BrepGeometry applied apis
 
@@ -122,11 +121,11 @@ USDBREP_EXPORT uint32_t GetUsdBrepArray_BrepCount(const pxr::UsdPrim& crUsdBrepA
 
         d) path  = "PrimPath.source" -> customData(token="source", value=<std::string>) = origin CAD string label
 
-        e) Display Material Properties: - DisplayMaterials can be stored per BrepArray, per Brep, and per Brep->Face
+        e) Display Material Properties: - DisplayMaterials can be stored per PrelimBrep, per Brep, and per Brep->Face
                                         - Objects without DisplayMaterials inherit them as:
                                           Face      inheritsFrom Brep
-                                          Brep      inheritsFrom BrepArray
-                                          BrepArray inheritsFrom default
+                                          Brep      inheritsFrom PrelimBrep
+                                          PrelimBrep inheritsFrom default
                                         - Display Materials stored in geomSubsets with a material path and a list of
                                            brep-or-face-indices that use that material.
 
@@ -141,7 +140,7 @@ USDBREP_EXPORT uint32_t GetUsdBrepArray_BrepCount(const pxr::UsdPrim& crUsdBrepA
               // material path to be used to render breps or faces in the indices list
 
 IV: internal references, ordering, and indexing:
-    - Region Topology in arrays:  // one entry per Region for all regions in all breps in BrepArray
+    - Region Topology in arrays:  // one entry per Region for all regions in all breps in PrelimBrep
                                   // order: in Brep blocks in order of appearance in m_sBrepRegionCountArray
                                   // sized: sum of counts in m_sBrepRegionCountArray
                                   // indexing: FirstRegion_inBrep_ii = Sum_jj(m_sRegionCountArray[jj])
@@ -151,7 +150,7 @@ IV: internal references, ordering, and indexing:
         m_sRegionShellCountArray;
         m_sRegionShellIndexArray;
 
-    - Shell Topology in arrays:   // one entry per Shell for all shells in all breps in BrepArray
+    - Shell Topology in arrays:   // one entry per Shell for all shells in all breps in PrelimBrep
                                   // order: in Region blocks in order of appearance in m_sRegionShellCountArray
                                   // sized: sum of counts in m_sBrepShellCountArray
                                   // indexing: FirstShell_inRegion_ii = Sum_jj(m_sRegionShellCountArray[jj])
@@ -172,7 +171,7 @@ IV: internal references, ordering, and indexing:
             // m_sShell_PointPositionArray
 
     - Faceuse Topology in arrays:
-            // one entry per Faceuse for all faceuses in all breps in BrepArray
+            // one entry per Faceuse for all faceuses in all breps in PrelimBrep
             // order: in Shell blocks in order of appearance in m_sShellFaceuseCountArray
             // sized: sum of counts in m_sShellFaceuseCountArray
             // indexing: FirstFaceuse_OfShell_ii = Sum_jj(m_sShellFaceuseCountArray[jj]) for jj= 0 to ii-1
@@ -181,7 +180,7 @@ IV: internal references, ordering, and indexing:
         m_sFaceuseFaceIndexArray;
         m_sFaceuseOrientationTypeArray;
 
-    - Face Topology in arrays:    // one entry per Face for all faces in all breps in BrepArray
+    - Face Topology in arrays:    // one entry per Face for all faces in all breps in PrelimBrep
                                   // order: not packed in an order defined by Faceuse entries
                                   // sized: sum of unique index values in m_sFaceuseFaceIndexArray
                                   // indexing: Face_OfFaceuse_ii = m_sFaceuseFaceIndexArray[ii]
@@ -192,7 +191,7 @@ IV: internal references, ordering, and indexing:
         m_sFaceTrimTypeArray;
         m_sFaceRangeArray; with Face geometry in:
            // one surface block per Face whose m_sFaceSurfaceTypeArray[ii] == BrepSurfaceNurbAPI
-           // for all faces in all breps in BrepArray
+           // for all faces in all breps in PrelimBrep
            // order: in order of appearance in m_sFaceSurfaceTypeArray when type == BrepSurfaceNurbAPI
            // sized: number of surface blocks =
            // sum of m_sFaceSurfaceTypeArray[ii] == UsdBrepSurfaceTokens->brepSurfaceNurbAPI values
@@ -202,10 +201,10 @@ IV: internal references, ordering, and indexing:
            // Number of SurfaceBlocks_inFace_ii = 1
            // referenced by counts in: m_sFaceSurfaceTypeArray[ii] when
            // m_sFaceSurfaceTypeArray[ii] == UsdBrepSurfaceTokens->brepSurfaceNurbAPI m_sFace_SurfaceNurb_UVertexCountArray;
-           // sized: entry per Face for all faces in all breps in BrepArray m_sFace_SurfaceNurb_VVertexCountArray;
-           // sized: entry per Face for all faces in all breps in BrepArray m_sFace_SurfaceNurb_UOrderArray;
-           // sized: entry per Face for all faces in all breps in BrepArray
-        m_sFace_SurfaceNurb_VOrderArray;          // sized: entry per Face for all faces in all breps in BrepArray
+           // sized: entry per Face for all faces in all breps in PrelimBrep m_sFace_SurfaceNurb_VVertexCountArray;
+           // sized: entry per Face for all faces in all breps in PrelimBrep m_sFace_SurfaceNurb_UOrderArray;
+           // sized: entry per Face for all faces in all breps in PrelimBrep
+        m_sFace_SurfaceNurb_VOrderArray;          // sized: entry per Face for all faces in all breps in PrelimBrep
         m_sFace_SurfaceNurb_ControlVerticesArray; // sized: sum_ii(UvertexCount[ii] * VvertexCount[ii])
         m_sFace_SurfaceNurb_UKnotsArray;          // sized: sum_ii(UvertexCount[ii] + UOrder[ii])
         m_sFace_SurfaceNurb_VKnotsArray;          // sized: sum_ii(VvertexCount[ii] + VOrder[ii])
@@ -213,7 +212,7 @@ IV: internal references, ordering, and indexing:
       - m_sFaceuseFaceIndexArray[ii] - the pointer from Faceuse[ii] to Face[index]
 
     - Loop Topology in arrays:
-        // one entry per Loop for all loops in all breps in BrepArray
+        // one entry per Loop for all loops in all breps in PrelimBrep
         // order: in Loop blocks in order of appearance in m_sFaceLoopCountArray
         // sized: sum of counts in m_sFaceLoopCountArray
         // indexing: FirstLoop_inFace_ii = Sum_jj(m_sFaceLoopCountArray[jj]) for jj= 0 to ii-1
@@ -223,7 +222,7 @@ IV: internal references, ordering, and indexing:
         m_sLoopVertexIndexArray;
 
     - Edgeuse Topology in arrays:
-        // one entry per Edgeuse for all edgeuses in all breps in BrepArray
+        // one entry per Edgeuse for all edgeuses in all breps in PrelimBrep
         // order: in Edgeuse blocks in order of appearance in m_sLoopEdgeuseCountArray
         // sized: sum of counts in m_sLoopEdgeuseCountArray
         // indexing: FirstEdgeuse_inLoop_ii = Sum_jj(m_sLoopEdgeuseCountArray[jj]) for jj= 0 to ii-1
@@ -234,7 +233,7 @@ IV: internal references, ordering, and indexing:
         m_sEdgeuseNextRadialEUIndexArray;
         m_sEdgeuseThisRadialEntryTypeArray
 
-    - Edge Topology in arrays:    // one entry per Edge for all edges in all breps in BrepArray
+    - Edge Topology in arrays:    // one entry per Edge for all edges in all breps in PrelimBrep
                                   // order: not packed in an order defined by Edgeuse entries
                                   // sized: sum of unique index values in m_sEdgeuseEdgeIndexArray
                                   // indexing: Edge_OfEdgeuse_ii = m_sEdgeuseEdgeIndexArray[ii]
@@ -244,7 +243,7 @@ IV: internal references, ordering, and indexing:
         m_sEdgeRangeArray;
         m_sEdgeVertexIndicesArray
         with Edge geometry in :
-            // one curve block per Edge for all edges in all breps in BrepArray
+            // one curve block per Edge for all edges in all breps in PrelimBrep
             // order: in order of appearance in m_sEdgeCurveTypeArray when type == BrepCurve3dNurbAPI
             // sized: number of curve blocks =
             // sum of m_sEdgeCurveTypeArray[ii] == UsdBrepCurveTokens->brepCurve3dNurbAPI values
@@ -254,13 +253,13 @@ IV: internal references, ordering, and indexing:
             // referenced by counts in: m_sEdgeCurveTypeArray[ii] when
             // m_sEdgeCurveTypeArray[ii] == UsdBrepSolidTokens->BrepCurve3dNurbAPI m_sEdge3dNurb_ControlVerticesArray;
             // sized: sum_ii(VertexCount[ii])
-               m_sEdge3dNurb_VertexCountArray;     // sized: one entry per Edge for all edges in BrepArray
-               m_sEdge3dNurb_OrderArray;           // sized: one entry per Edge for all edges in BrepArray
+               m_sEdge3dNurb_VertexCountArray;     // sized: one entry per Edge for all edges in PrelimBrep
+               m_sEdge3dNurb_OrderArray;           // sized: one entry per Edge for all edges in PrelimBrep
                m_sEdge3dNurb_KnotsArray;           // sized: sum_ii(VertexCount[ii] + Order[ii])
                m_sEdge3dNurb_WeightsArray;         // sized: sum_ii(VertexCount[ii])
 
     - WireEdge Topology in arrays:
-        // one entry per WireEdge for all wireEdges in all breps in BrepArray
+        // one entry per WireEdge for all wireEdges in all breps in PrelimBrep
         // order: one wireEdge block per Shell in order of appearance in m_sShellWireEdgeCountArray
         // sized: sum of counts in m_sShellWireEdgeCountArray
         // indexing: FirstWireEdge_ofShell_ii = Sum_jj(m_sShellWireEdgeCountArray[jj]) for jj= 0 to ii-1
@@ -270,7 +269,7 @@ IV: internal references, ordering, and indexing:
         m_sWireEdgeRangeArray;
         m_sWireEdgeVertexIndicesArray
         with WireEdge geometry in :
-        // one curve block per WireEdge for all wireEdges in all breps in BrepArray
+        // one curve block per WireEdge for all wireEdges in all breps in PrelimBrep
         // order: in order of appearance in m_sWireEdgeCurveTypeArray when type == BrepCurve3dNurbAPI
         // sized: number of curve blocks =
         // sum of m_sWireEdgeCurveTypeArray[ii] == UsdBrepSolidTokens->BrepCurve3dNurbAPI values
@@ -280,14 +279,14 @@ IV: internal references, ordering, and indexing:
         // referenced by counts in: m_sWireEdgeCurveTypeArray[ii] when
         // m_sWireEdgeCurveTypeArray[ii] == UsdBrepSolidTokens->BrepCurve3dNurbAPI m_sWireEdge3dNurb_ControlVerticesArray;
         // sized: sum_ii(VertexCount[ii])
-           m_sWireEdge3dNurb_VertexCountArray;     // sized: one per WireEdge for all WireEdges in BrepArray
-           m_sWireEdge3dNurb_OrderArray;           // sized: one per WireEdge for all WireEdges in BrepArray
+           m_sWireEdge3dNurb_VertexCountArray;     // sized: one per WireEdge for all WireEdges in PrelimBrep
+           m_sWireEdge3dNurb_OrderArray;           // sized: one per WireEdge for all WireEdges in PrelimBrep
            m_sWireEdge3dNurb_KnotsArray;           // sized: sum_ii(VertexCount[ii] + Order[ii])
            m_sWireEdge3dNurb_WeightsArray;         // sized: sum_ii(VertexCount[ii])
       - m_sEdgeuseEdgeIndexArray[ii] - the pointer from Edgeuse[ii] to Edge[index]
 
     - Vertex Topology in arrays:
-        // one entry per Vertex for all Edge, WireEdge, and Loop Vertices in all breps in BrepArray
+        // one entry per Vertex for all Edge, WireEdge, and Loop Vertices in all breps in PrelimBrep
         // order: not packed in an order defined by Loop or Edge entries
         // sized:   sum of unique index values in m_sEdgeVertexIndicesArray
         //        + sum of unique index values in m_sWireEdgeVertexIndicesArray
@@ -297,7 +296,7 @@ IV: internal references, ordering, and indexing:
         // referenced by indices in: m_sWireEdgeVertexIndicesArray
         m_sVertexPointTypeArray;
         with vertex geometry in :
-            // one PointPosition per Vertex for all Edge, WireEdge, and Loop Vertices in all breps in BrepArray
+            // one PointPosition per Vertex for all Edge, WireEdge, and Loop Vertices in all breps in PrelimBrep
             // order: in order of appearance in m_sVertexPointTypeArray when type == BrepPointAPI
             // sized: number of VertexPoints = number of vertex topology objs
             // indexing: VertexPoint_ofVertex_ii = Sum_jj(m_sVertexPointTypeArray[jj] == UsdBrepSolidTokens->BrepPointAPI)
@@ -307,21 +306,21 @@ IV: internal references, ordering, and indexing:
             // m_sVertexPointTypeArray[ii] == UsdBrepSolidTokens->BrepPointAPI
 
  ********************************************************************************************************************/
-class UsdBrepArrayData final
+class UsdBrepPrimData final
 {
 public:
 
     // Default constructor: compiler generates default initialization for all members
-    UsdBrepArrayData() = default;
+    UsdBrepPrimData() = default;
 
-    // Non-virtual destructor is approriate because UsdBrepArrayData won't be used as base class.
+    // Non-virtual destructor is approriate because UsdBrepPrimData won't be used as base class.
     // noexcept specification provides better exception safety
     // = default: compiler generates destructor that calls destructors of all member objects
-    ~UsdBrepArrayData() noexcept = default;
+    ~UsdBrepPrimData() noexcept = default;
 
     // Disable copy semantics to prevent accidental expensive copies
-    UsdBrepArrayData(const UsdBrepArrayData&) = delete;
-    UsdBrepArrayData& operator=(const UsdBrepArrayData&) = delete;
+    UsdBrepPrimData(const UsdBrepPrimData&) = delete;
+    UsdBrepPrimData& operator=(const UsdBrepPrimData&) = delete;
 
     // note: TotalObjectCount values are not stored directly in this design but
     //       are implied through the length of arrays which store properties
@@ -367,7 +366,7 @@ public:
     USDBREP_EXPORT uint32_t TotalFaceKnot_UCount() const;
     USDBREP_EXPORT uint32_t TotalFaceKnot_VCount() const;
 
-    // map between BrepArray and lone Brep indices
+    // map between PrelimBrep and lone Brep indices
     USDBREP_EXPORT static uint32_t MapGlobalToLocal(uint32_t uiGlobalIndex, uint32_t uiGlobalStartIndex);
     USDBREP_EXPORT static uint32_t MapLocalToGlobal(uint32_t uiLocalIndex, uint32_t uiGlobalStartIndex);
 
@@ -376,7 +375,7 @@ public:
 
 public:
 
-    // BrepArray metadata - data not within the Schema: inherited or intended USD usage.
+    // PrelimBrep metadata - data not within the Schema: inherited or intended USD usage.
 
     // inherited metadata data - to consider storing here for round-trip translations
     //   UsdDisplayColorAttribute,          // inherited from usdGeomPrim
@@ -384,44 +383,44 @@ public:
     //   UsdDoubleSidedAttribute,           // inherited from usdGeomPrim
     //   UsdOrientationAttribute,           // inherited from usdGeomPrim
     //   XformOpOrder and XformData         // inherited from usdGeomXformable
-    // {BrepArray XformOps}, one entry per BrepArray
+    // {PrelimBrep XformOps}, one entry per PrelimBrep
     // UsdVisibilityAttribute,              // inherited from usdGeomImageable
     // UsdPurposeAttribute,                 // inherited from usdGeomImageable
 
     // context metadata data
-    pxr::SdfPath m_sPrimPath; // {PrimPath} = UsdBrepArray.GetPrim(). Stored in Brep->Attributes,
-                              // one entry per BrepArray
-    pxr::GfRange3f m_sBrepArray_BBox; // {{MinXYZ, MaxXYZ], stored in usdGeomBoundable as a float array
+    pxr::SdfPath m_sPrimPath; // {PrimPath} = UsdBrepPrim.GetPrim(). Stored in Brep->Attributes,
+                              // one entry per PrelimBrep
+    pxr::GfRange3f m_sBrep_BBox; // {MinXYZ, MaxXYZ}, written as extent: the double Brep box rounded outward (EnclosingFloatRange)
 
     // Material-for-rendering attribute data
-    pxr::SdfPath m_sBrepArray_MaterialPath; // MaterialPath for BrepArray used when all Breps use same material,
-                                            // one entry per BrepArray
+    pxr::SdfPath m_sBrep_MaterialPath; // MaterialPath for PrelimBrep used when all Breps use same material,
+                                       // one entry per PrelimBrep
 
     pxr::SdfPathVector m_sBrepMaterial_BrepPathArray; // {MaterialPath} for perBrep materials when different Breps use
                                                       // different materials, one entry per BrepMaterial used in
-                                                      // BrepArray
+                                                      // PrelimBrep
     pxr::VtArray<pxr::VtIntArray> m_sBrepMaterial_BrepIndexArray; // {global BrepIndex list} BrepIndex list of Breps
                                                                   // using BrepMaterialsPaths[ii] material, one entry
-                                                                  // per BrepMaterial used in BrepArray
+                                                                  // per BrepMaterial used in PrelimBrep
 
     pxr::SdfPathVector m_sFaceMaterial_FacePathArray; // {MaterialPath} for perFace materials when different faces use
                                                       // different materials,
-                                                      // one entry per FaceMaterial used in BrepArray
+                                                      // one entry per FaceMaterial used in PrelimBrep
     pxr::VtArray<pxr::VtIntArray> m_sFaceMaterial_FaceIndexArray; // {global FaceIndex list} faceIndex list of faces
                                                                   // using FaceMaterialsPaths[ii] material,
-                                                                  // one entry per FaceMaterial used in BrepArray
+                                                                  // one entry per FaceMaterial used in PrelimBrep
 
-    // perBrepArray Schema attribute - one value per BrepArray
-    std::string m_sCADSource; // {CADSource string}, one entry per BrepArray
+    // perBrep Schema attribute - one value per PrelimBrep
+    std::string m_sCADSource; // {CADSource string}, one entry per PrelimBrep
                               // may be added
 
-    // perBrep Schema attributes arrays - one value per Brep
+    // perBrep arrays - one value per Brep; a PrelimBrep prim holds one Brep
     VtArray<double> m_sBrepXSectTol3dArray; // {Brep XSectTol3d},               one per Brep, sized:[BrepCnt]
-    VtArray<GfVec3d> m_sBrepExtentArray; // {Brep BBoxMin, BBoxMax}, two per Brep, sized:[2*BrepCnt]
-    VtArray<uint32_t> m_sBrepRegionCountArray; // {Brep Region Cnt},               one per Brep, sized:[BrepCnt]
+    VtArray<uint32_t> m_sBrepRegionCountArray; // {Brep Region Cnt}, one per Brep, sized:[BrepCnt]; not a schema
+                                               // attribute: the reader sets it from region:type.size()
 
-    // BrepArray Topology - one block of values per BrepTopologyObj - lists of Brep topology object values for all the
-    // Breps in a BrepArray organized
+    // PrelimBrep Topology - one block of values per BrepTopologyObj - lists of Brep topology object values for all the
+    // Breps in a PrelimBrep organized
 
     // Regions - (1st region of every Brep_ii block is Brep_ii's infinite region)
     VtArray<uint32_t> m_sRegionShellCountArray; // {Loop cnt},                            one per Region, sized:[TotalRegionCnt]
@@ -495,12 +494,12 @@ public:
 
     // VertexShell geometry
     // packed in shell order for shells satisfying IsBrepPointShell(ii)
-    VtArray<GfVec3d> m_sShell_PointPositionArray; // {Pnt3d},  one per BrepArray ShellVertex,
+    VtArray<GfVec3d> m_sShell_PointPositionArray; // {Pnt3d},  one per PrelimBrep ShellVertex,
                                                   // sized:[TotalShellVertexCnt]
 
     // LoopVertex and EdgeVertex geometry
     // packed in order of appearance in m_sVertexPointTypeArray[ii] == UsdBrepSolidTokens->brepPointAPI
-    VtArray<GfVec3d> m_sVertex_PointPositionArray; // {Pnt3d},  one per BrepArray Vertex,
+    VtArray<GfVec3d> m_sVertex_PointPositionArray; // {Pnt3d},  one per PrelimBrep Vertex,
                                                    // sized:[TotalVertexCnt]
 
     // Edge NurbCurve geom
@@ -646,51 +645,45 @@ public:
     VtArray<double> m_sFace_SurfaceTorus_MajorRadiusArray;
     VtArray<double> m_sFace_SurfaceTorus_MinorRadiusArray;
 
-}; // end class UsdBrepArrayData
+}; // end class UsdBrepPrimData
 
 /*********************************************************************************************************************
  PURPOSE: one Brep_ii's list of global StartIndices and Counts
-          for the arrays in a target UsdBrepArrayData object.
+          for the arrays in a target UsdBrepPrimData object.
 
  NOTES: 1. Every [StartIndex, Count] pair define an IndexRange:[StartIndex, StartIndex + Count]
-           for the corresponding arrays in the Tgt UsdBrepArrayData.
+           for the corresponding arrays in the Tgt UsdBrepPrimData.
 
         2. Some geometry arrays don't store explicit start indices because
            in those cases StartIndex values can be computed from the counts as:
              StartIndex[jj] = Sum_kk(CountValue[kk]) for kk = 0 to jj-1
  ********************************************************************************************************************/
-class USDBREP_EXPORT UsdBrepArraySpans final
+class USDBREP_EXPORT UsdBrepPrimSpans final
 {
 public:
 
     // Default constructor: compiler generates default initialization for all members
-    UsdBrepArraySpans() = default;
+    UsdBrepPrimSpans() = default;
 
-    // Non-virtual destructor is approriate because UsdBrepArraySpans won't be used as base class.
+    // Non-virtual destructor is approriate because UsdBrepPrimSpans won't be used as base class.
     // noexcept specification provides better exception safety
     // = default: compiler generates destructor that calls destructors of all member objects
-    ~UsdBrepArraySpans() noexcept = default;
+    ~UsdBrepPrimSpans() noexcept = default;
 
     // Copies are cheap: the counters are plain values and VtArray copies share storage
-    UsdBrepArraySpans(const UsdBrepArraySpans&) = default;
-    UsdBrepArraySpans& operator=(const UsdBrepArraySpans&) = default;
+    UsdBrepPrimSpans(const UsdBrepPrimSpans&) = default;
+    UsdBrepPrimSpans& operator=(const UsdBrepPrimSpans&) = default;
 
     // set startIndices for the next BrepAdd using only the rArrays array lengths.
-    bool SetStartsForNextBrepAdd(const UsdBrepArrayData& rArrays); // in : UsdBrepArrayData to parse
+    bool SetStartsForNextBrepAdd(const UsdBrepPrimData& rArrays); // in : UsdBrepPrimData to parse
 
     // set Brep_ii start index and optional count values by walking rArrays data for every Brep up to Brep_ii
     bool SetStartsAndCountsForBrepIndex(
-        const UsdBrepArrayData& rArrays, // in : UsdBrepArrayData to parse
-        uint32_t iBrepIndex, //    in : Tgt Brep_ii index
-        bool bSetStarts = true, // in : true  = start Indices set by walking rArrays
-                                //              every Brep prior to Brep_ii.
-                                //      false = use StartIndices as is assuming
-                                //              they are set for Brep_ii.
-                                //              default:[true]
-        bool bSetCounts = false // in : true  = StartIndices and Counts set for Brep_ii
-    ); //                               false = StartIndices set for Brep_ii, counts=0
-       //                                       (sets rSpans for the next append call)
-       //                                       default:[false]
+        const UsdBrepPrimData& rArrays, // in : arrays to walk
+        uint32_t iBrepIndex, // in : target Brep_ii index
+        bool bSetStarts = true, // in : true = set Brep_ii's starts by walking every earlier Brep; false = keep them
+        bool bSetCounts = false // in : true = also set Brep_ii's counts; false = set them to 0 for the next append
+    );
 
     // increment StartIndex values with current counts.
     void IncrementStartIndices(bool bSaveCounts = false); // in : false = clear counts,
@@ -705,7 +698,7 @@ public:
 
     uint32_t m_lBrepIndex = 0; // Brep_ii index for the following StartIndices and Counts
 
-    // Brep_ii topology object IndexRanges for arrays in tgt UsdBrepArrayData
+    // Brep_ii topology object IndexRanges for arrays in tgt UsdBrepPrimData
     uint32_t m_lRegionStartIndex = 0; // for : m_sRegionShellCountArray,
     uint32_t m_lRegionCount = 0; //       m_sRegionTypeArray;
 
@@ -879,8 +872,8 @@ public:
                                                    //   for BotEntry EUs use the bot Edgeuse index:[-ilocal-1]
     VtArray<bool> m_bProcessedVertices;
 
-}; // end class UsdBrepArraySpans
+}; // end class UsdBrepPrimSpans
 
 } // end namespace UsdBrepData
 
-#endif // no _USD_BREP_ARRAY_DATA_H_
+#endif // no _USD_BREP_DATA_H_

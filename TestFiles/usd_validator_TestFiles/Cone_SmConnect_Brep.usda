@@ -2,7 +2,7 @@
 
 def Xform "World"
 {
-    def BrepArray "brep" (
+    def PrelimBrep "brep" (
         prepend apiSchemas = ["BrepPointAPI:vertexPoint", "BrepCurve3dNurbAPI:edge3dNurb", "BrepSurfaceNurbAPI"]
         customData = {
             string source = ""
@@ -14,9 +14,7 @@ def Xform "World"
         uniform uint[] brep:edge3dNurb:curve3d:nurb:order = [2, 3]
         uniform uint[] brep:edge3dNurb:curve3d:nurb:vertexCount = [2, 9]
         uniform double[] brep:edge3dNurb:curve3d:nurb:weights = [1, 1, 1, 0.7071067811865476, 1, 0.7071067811865476, 1, 0.7071067811865476, 1, 0.7071067811865476, 1]
-        uniform double3[] brep:extent = [(-3.00001, -3.00001, -0.000010000000000903656), (3.000010000000001, 3.00001, 5.00001)]
-        uniform double[] brep:intersectTol3d = [0.00002]
-        uniform uint[] brep:regionCount = [2]
+        uniform double brep:intersectTol3d = 0.00002
         uniform point3d[] brep:surface:nurb:controlVertices = [(3, 0, 0), (0, 0, 5), (3, 3, 0), (0, 0, 5), (0, 3, 0), (0, 0, 5), (-2.9999999999999996, 3, 0), (0, 0, 5), (-3, 0, 0), (0, 0, 5), (-2.9999999999999996, -3, 0), (0, 0, 5), (0, -3, 0), (0, 0, 5), (3, -3, 0), (0, 0, 5), (3, 0, 0), (0, 0, 5), (4.666904755831213, -4.666904755831215, 0), (4.666904755831213, 4.666904755831213, 0), (-4.666904755831215, -4.666904755831215, 0), (-4.666904755831215, 4.666904755831213, 0)]
         uniform double[] brep:surface:nurb:uKnots = [0, 0, 0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1, 1, 1, 0, 0, 1, 1]
         uniform uint[] brep:surface:nurb:uOrder = [3, 2]

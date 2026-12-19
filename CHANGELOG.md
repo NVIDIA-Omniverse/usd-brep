@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.0.0] - 2026-12-16
+### Added
+- `tools/brep_schema_convert`: converts USD files between `BrepArray` prims (before 2.0.0) and `PrelimBrep` prims, in both directions. A `BrepArray` holding several Breps becomes an `Xform` with one `PrelimBrep` child per Brep, as `export_breps` writes.
+
+### Changed
+- **Breaking:** the `BrepArray` prim type is renamed `PrelimBrep`, as in the AOUSD UsdSolid proposal, so files written by earlier versions no longer import. The schema validator reports each `BrepArray` prim; import names one only when the file has no `PrelimBrep`, and in a file with both it imports just the `PrelimBrep` prims. Reading also fails if an earlier version's schema plugin was loaded instead of this one. A `PrelimBrep` prim holds exactly one Brep. `brep:intersectTol3d` is a single `double` (was `double[]`), and `brep:regionCount` is removed: the region count is `region:type.size()`, and a `brep:regionCount` left in a file is ignored. `brep:extent` is removed: the optional inherited `extent` is the Brep's box, rounded outward to float so that it contains the Brep. Exporting several Breps to one path (`export_breps`, `append_breps`) writes an `Xform` with one `PrelimBrep` child per Brep, `Brep_0`, `Brep_1`, ….
+- **Breaking:** names that said `BrepArray` now say `Brep`, or `UsdBrepPrim` for the `UsdBrepArray` family:
+  - C++: `UsdBrepArrayData` and `UsdBrepArraySpans` are `UsdBrepPrimData` and `UsdBrepPrimSpans` (header `UsdBrepPrimData.h`); `IsBrepArrayPrim`, `GetUsdBrepArray_BrepCount`, `LoadBrepArray`, `LoadAllBrepArrays`, `SaveBrepArray` and `FindBrepArrayPrims` are `IsBrepPrim`, `GetUsdBrepPrim_BrepCount`, `LoadBrep`, `LoadAllBreps`, `SaveBrep` and `FindBrepPrims`.
+  - `SM_API_USD`: `SmApiUsdHealBrepArray`, `SmApiUsdHealedBrepArray`, `SmApiUsdWriteHealedBrepArray`, `SmApiUsdBrepArrayHealResult`, `SmApiUsdTessellateBrepArray`, `SmApiUsdFindBrepArraySites` and `SmApiUsdBrepArraySite(s)` drop `Array` (header `SmApiUsdBrepSites.h`).
+  - Python: `BrepArrayHealResult` is `BrepHealResult`. Schema validator: `BrepArrayRequirements` is `BrepRequirements`, `validate_brep_arrays` is `validate_breps`, `UsdSchemaValidationResult.brep_array_count` is `brep_count`, and the CLI module `brep_array_handler` is `brep_handler`.
+  - OCCT import (`occt_to_usd`, `StagedBrepUsdWriter::WriteBrepPrim`): converted `PrelimBrep` prims are now named `brep0`, `brep1`, … (was `brepArray0`, `brepArray1`, …), e.g., `/World/brep0` instead of `/World/brepArray0`. Update any downstream overrides (such as material bindings in another layer) that target those paths; `export_brep` (`/World/Brep0`) is unchanged.
+- With one Brep per prim, the import, tessellation and overlap results' packed Brep index (`packed_index`) is always 0 for a result that names a Brep; a failure of the whole prim still gives `None` in Python and a negative index in C++. `tessellate_file` names each mesh `tess_<prim>_0`, so two Breps that were packed in a file's first prim, once re-exported one per prim, give `tess_0_0` and `tess_1_0` (was `tess_0_0` and `tess_0_1`). Import, tessellation and overlap failures no longer say that remaining Breps were skipped.
+- After exporting several Breps to one path, import each Brep from its child prim, such as `/World/Brep0/Brep_1`: importing the `Xform` itself fails with `SM_ERR`.
+- `validate_geometry_file` (`SmApiUsdGeometryValidate`) and `brep_geometry_validator` fail a Brep whose curves or surfaces lie outside the prim's authored `extent` by more than the Brep's tolerance, reported as the check `Extent`. The schema validator no longer checks that NURBS control points lie within `extent` (BA.365, BA.465, BA.657): a correct `extent` need not contain them, so a tight `extent` written by another tool failed.
+
+### Removed
+- `USD_BREP_UTILS`: `UsdBrepPacking.h` and its `AppendBrepToArray`, and `UsdBrepView::HasBrepExtent`, `BrepExtentMin` and `BrepExtentMax`, which carried the removed `brep:extent`.
+
 ## [1.1.0] - 2026-12-16
 ### Added
 - `find_brep_overlaps_file` (`SmApiUsdFindBrepOverlapsFile`), and `SmApiUsdFindBrepOverlaps` for prims or all of an open stage: find Breps in BrepArray prims that interpenetrate, touch, contain each other or are closer than a clearance, in world space and with each instance a placement of its own. Touching pairs are confirmed with a Boolean intersection unless `exact_check` is off, and `overlap_volume` measures the overlap of every interpenetrating pair, and gives a containing pair the contained Brep's volume. Invisible prims and prims with guide or proxy purpose are skipped unless `include_hidden` is on. Runs in a context of its own, so several threads can call it at once.

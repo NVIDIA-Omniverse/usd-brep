@@ -33,7 +33,7 @@ Quick reference for all SMLib operation guides organized by category.
 
 | Guide | Python Functions | C API Header | Description |
 |---|---|---|---|
-| [usd_import_export](usd_import_export.md) | `usd.ensure_plugin_registered`, `usd.import_breps`, `usd.import_brep`, `usd.export_brep`, `usd.export_breps`, `usd.append_breps`, `usd.import_meshes`, `usd.import_mesh`, `usd.export_mesh`, `usd.export_meshes`, `usd.append_meshes` | SmApiUsd.h | Round-trip BRep (`BrepArray`) and polygon meshes (`UsdGeomMesh` ↔ `PolyBrep`) |
+| [usd_import_export](usd_import_export.md) | `usd.ensure_plugin_registered`, `usd.import_breps`, `usd.import_brep`, `usd.export_brep`, `usd.export_breps`, `usd.append_breps`, `usd.import_meshes`, `usd.import_mesh`, `usd.export_mesh`, `usd.export_meshes`, `usd.append_meshes` | SmApiUsd.h | Round-trip BRep (`PrelimBrep`) and polygon meshes (`UsdGeomMesh` ↔ `PolyBrep`) |
 
 ## See Also
 

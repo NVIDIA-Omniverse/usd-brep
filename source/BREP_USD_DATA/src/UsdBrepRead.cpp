@@ -3,13 +3,13 @@
 
 /*********************************************************************************************************************
  * FILE NAME --- UsdBrepRead.cpp
- * PURPOSE: UsdBrepArray to UsdBrepArrayData translations
+ * PURPOSE: UsdBrepPrim to UsdBrepPrimData translations
  * ******************************************************************************************************************/
 
 #include "UsdBrepRead.h"
 
-#include "UsdBrepArrayData.h"
 #include "UsdBrepDiagnostics.h"
+#include "UsdBrepPrimData.h"
 #include "UsdBrepTokens.h"
 #include "UsdBrepUtilities.h"
 
@@ -44,7 +44,7 @@ bool RequireSingleAppliedApi(const UsdPrim& prim, const VtTokenArray& typeValues
 
     USDBREP_ERROR(
         "%s",
-        ("Malformed BrepArray " + prim.GetPath().GetString() + ": type token '" + typeToken.GetString() + "' requires applied API '" +
+        ("Malformed PrelimBrep " + prim.GetPath().GetString() + ": type token '" + typeToken.GetString() + "' requires applied API '" +
          apiToken.GetString() + "'")
             .c_str()
     );
@@ -60,14 +60,14 @@ bool RequireMultiAppliedApi(const UsdPrim& prim, bool hasOccurrence, const TfTok
 
     USDBREP_ERROR(
         "%s",
-        ("Malformed BrepArray " + prim.GetPath().GetString() + ": type token '" + typeToken.GetString() + "' requires applied API '" +
+        ("Malformed PrelimBrep " + prim.GetPath().GetString() + ": type token '" + typeToken.GetString() + "' requires applied API '" +
          apiToken.GetString() + ":" + instanceToken.GetString() + "'")
             .c_str()
     );
     return false;
 }
 
-bool ValidateRequiredGeometryApis(const UsdPrim& prim, const UsdBrepArrayData& arrays)
+bool ValidateRequiredGeometryApis(const UsdPrim& prim, const UsdBrepPrimData& arrays)
 {
     bool valid = true;
 
@@ -160,7 +160,7 @@ bool UsdBrepGetAttribute(const UsdPrim& crPrim, const TfToken& crProp, T& rValue
     {
         if (!crAttributeName.empty())
         {
-            USDBREP_WARN("%s", ("Failed to get " + crAttributeName + " attribute from BrepArray " + crPrim.GetPath().GetString()).c_str());
+            USDBREP_WARN("%s", ("Failed to get " + crAttributeName + " attribute from PrelimBrep " + crPrim.GetPath().GetString()).c_str());
         }
         return false;
     }
@@ -214,7 +214,7 @@ bool UsdBrepGetMultiAppliedAttribute(
     {
         if (!crAttributeName.empty())
         {
-            USDBREP_WARN("%s", ("Failed to get " + crAttributeName + " attribute from BrepArray " + crPrim.GetPath().GetString()).c_str());
+            USDBREP_WARN("%s", ("Failed to get " + crAttributeName + " attribute from PrelimBrep " + crPrim.GetPath().GetString()).c_str());
         }
         return false;
     }
@@ -302,23 +302,23 @@ void UsdBrepGetMultiAppliedAttribute(const pxr::SdfPrimSpecHandle& crPrimSpecHan
 } // end UsdBrepGetMultiAppliedAttribute<type> from primSpec multiApplied APIs
 
 /*********************************************************************************************************************
- PURPOSE: load UsdBrepArrayData from target BrepArrayGprim
+ PURPOSE: load UsdBrepPrimData from target BrepGprim
 
  NOTES:
- USD BrepArray data usage for prim = a OmniSolidBrepArray object
+ USD PrelimBrep data usage for prim = a OmniSolidPrelimBrep object
                           primSpec = related PrimSpec on root layer
                           primPath = path to base prim
- 1. BrepArray meta data
+ 1. PrelimBrep meta data
     a) path  = "PrimPath.source" -> customData(token="source", value=<std::string>) origin CAD system label
     b) path  = "PrimPath.extent" -> attribute (token="extent", value= VtArray<GfVec3f>) BBox (union all Brep BBoxes)
 
- 2. BrepArray Topo and Geom data
-    c) paths = "PrimPath.AttribTokenName" -> all BrepArray schema attributes
+ 2. PrelimBrep Topo and Geom data
+    c) paths = "PrimPath.AttribTokenName" -> all PrelimBrep schema attributes
     d) paths = "PrimPath.AttribTokenName" -> all BrepGeometry applied APIs attributes
 
- 3. Materials for perBrepArray, perBrep, and perFace uses
+ 3. Materials for perBrep and perFace uses
     e) path = "PrimPath.materal:binding" -> relationship(token:["materialBinding"])
-       for BrepArray material default for all Brep materials
+       for PrelimBrep material default for all Brep materials
     f) path = "PrimPath/subset_ii"       -> prim.subGeom, one per BrepMaterial
      f.1) path = "PrimPath/subset_ii.elementType"
           attribute   (token:["elementType"], value:[token=["brep"])  // "brep" = indices is list of Brep indices
@@ -332,15 +332,15 @@ void UsdBrepGetMultiAppliedAttribute(const pxr::SdfPrimSpecHandle& crPrimSpecHan
      f.3) path = "PrimPath/subset_ii.material:binding"
           relationship(token:["materialBinding"])
 
- 4. no work - no changes made when crUsdBrepArray has no Breps
+ 4. no work - no changes made when crUsdBrepPrim has no Breps
 
  PARAMETERS:
-    crUsdBrepArray : in : source UsdBrepArray
-    rArrays        : out: UsdBrepArrayData
+    crUsdBrepPrim : in : source UsdBrepPrim
+    rArrays        : out: UsdBrepPrimData
  ********************************************************************************************************************/
 bool BrepReadFromUsdStage(
-    const pxr::UsdPrim& crUsdBrepArray, // in : source UsdBrepArray
-    UsdBrepArrayData& rArrays //           out: UsdBrepArrayData
+    const pxr::UsdPrim& crUsdBrepPrim, // in : source UsdBrepPrim
+    UsdBrepPrimData& rArrays //           out: UsdBrepPrimData
 )
 {
     // locals
@@ -348,15 +348,22 @@ bool BrepReadFromUsdStage(
     std::string sstring;
 
     // Check if prim is valid
-    if (!crUsdBrepArray)
+    if (!crUsdBrepPrim)
     {
         sstring = "Invalid UsdPrim provided to BrepReadFromUsdStage";
         USDBREP_ERROR("%s", sstring.c_str());
         return false;
     }
 
-    // no work - no Breps in crUsdBrepArray
-    if (GetUsdBrepArray_BrepCount(crUsdBrepArray) == 0)
+    // Earlier versions wrote BrepArray prims, which this version does not read; an untyped prim is still read
+    if (crUsdBrepPrim.GetTypeName() == pxr::TfToken("BrepArray"))
+    {
+        USDBREP_ERROR("%s", (crUsdBrepPrim.GetPath().GetString() + " is a BrepArray prim, which this version no longer reads").c_str());
+        return false;
+    }
+
+    // no work - no Breps in crUsdBrepPrim
+    if (GetUsdBrepPrim_BrepCount(crUsdBrepPrim) == 0)
     {
         return false;
     }
@@ -368,7 +375,7 @@ bool BrepReadFromUsdStage(
             "%s",
             "BrepReadFromUsdStage: 'omniSolid/resources' schema plugin is not registered "
             "(register it at startup before opening any USD stage; set OMNISOLID_PLUGIN_PATH); "
-            "cannot resolve BrepArray applied-API schemas"
+            "cannot resolve PrelimBrep applied-API schemas"
         );
         return false;
     }
@@ -378,68 +385,70 @@ bool BrepReadFromUsdStage(
     {
         USDBREP_ERROR(
             "%s",
-            "BrepReadFromUsdStage: 'omniSolid/resources' schema plugin was registered after a USD stage was opened, "
-            "so BrepArray prims cannot be read (register it before opening any USD stage, or set PXR_PLUGINPATH_NAME "
-            "to the omniSolid/resources directory)"
+            "BrepReadFromUsdStage: OpenUSD does not know the PrelimBrep schemas, so PrelimBrep prims cannot be read: "
+            "the 'omniSolid/resources' plugin was registered after a USD stage was opened, or an earlier version's "
+            "plugin was loaded instead (register it before opening any USD stage, or set PXR_PLUGINPATH_NAME to this "
+            "version's omniSolid/resources directory)"
         );
         return false;
     }
 
-    // Reset UsdBrepArrayData to clear any existing state before populating
+    // Reset UsdBrepPrimData to clear any existing state before populating
     rArrays.ReSet();
 
-    // begin scope: Move UsdBrepArray::perBrepArray data to UsdBrepArrayData
+    // begin scope: Move UsdBrepPrim::perBrep data to UsdBrepPrimData
     {
-        // UsdBrepArray.GetPrim() path - to be stored in SmBrep->Attributes built from this UsdBrepArrayData
-        rArrays.m_sPrimPath = crUsdBrepArray.GetPath();
+        // UsdBrepPrim.GetPrim() path - to be stored in SmBrep->Attributes built from this UsdBrepPrimData
+        rArrays.m_sPrimPath = crUsdBrepPrim.GetPath();
 
-        // source string - to be added in case this attribute gets added to the BrepArray Schema
-        // rArrays.m_sCADSource = crUsdBrepArray.GetCustomDataByKey(UsdBrepSolidTokens->source).Get<std::string>();
+        // source string - to be added in case this attribute gets added to the PrelimBrep Schema
+        // rArrays.m_sCADSource = crUsdBrepPrim.GetCustomDataByKey(UsdBrepSolidTokens->source).Get<std::string>();
 
-        VtArray<GfVec3f> extentArray;
-        bool extentResult = UsdBrepGetAttribute(crUsdBrepArray, UsdGeomTokens->extent, extentArray, "");
-        if (extentResult && extentArray.size() >= 2)
+        // extent is optional: a missing or blocked value leaves the box empty without a diagnostic, and only a
+        // malformed authored value is reported.
+        const UsdAttribute sExtentAttr = crUsdBrepPrim.GetAttribute(UsdGeomTokens->extent);
+        if (sExtentAttr.HasAuthoredValue())
         {
-            rArrays.m_sBrepArray_BBox = GfRange3f(extentArray[0], extentArray[1]);
-        }
-        else if (extentResult && extentArray.size() < 2)
-        {
-            sstring = "Extent array has insufficient elements (" + std::to_string(extentArray.size()) + "), expected at least 2";
-            USDBREP_WARN("%s", sstring.c_str());
-        }
-        else
-        {
-            sstring = "Failed to get extent attribute for BrepArray " + crUsdBrepArray.GetPath().GetString();
-            USDBREP_WARN("%s", sstring.c_str());
+            VtArray<GfVec3f> extentArray;
+            if (!sExtentAttr.Get(&extentArray, UsdTimeCode::Default()) || extentArray.size() < 2)
+            {
+                sstring = "PrelimBrep " + crUsdBrepPrim.GetPath().GetString() + " has a malformed extent (" + std::to_string(extentArray.size()) +
+                          " corners), expected 2 float3 corners; ignoring it";
+                USDBREP_WARN("%s", sstring.c_str());
+            }
+            else
+            {
+                rArrays.m_sBrep_BBox = GfRange3f(extentArray[0], extentArray[1]);
+            }
         }
 
         // material properties
         {
-            // BrepArray material
-            pxr::SdfPathVector sBrepArray_MaterialVector;
-            UsdRelationship materialBinding = crUsdBrepArray.GetRelationship(UsdShadeTokens->materialBinding);
+            // PrelimBrep material
+            pxr::SdfPathVector sBrep_MaterialVector;
+            UsdRelationship materialBinding = crUsdBrepPrim.GetRelationship(UsdShadeTokens->materialBinding);
             if (materialBinding)
             {
-                bool getTargetsResult = materialBinding.GetTargets(&sBrepArray_MaterialVector);
+                bool getTargetsResult = materialBinding.GetTargets(&sBrep_MaterialVector);
                 if (!getTargetsResult)
                 {
-                    sstring = "Failed to get material binding targets for BrepArray " + crUsdBrepArray.GetPath().GetString();
+                    sstring = "Failed to get material binding targets for PrelimBrep " + crUsdBrepPrim.GetPath().GetString();
                     USDBREP_WARN("%s", sstring.c_str());
                 }
-                else if (sBrepArray_MaterialVector.size() > 0)
+                else if (sBrep_MaterialVector.size() > 0)
                 {
-                    rArrays.m_sBrepArray_MaterialPath = sBrepArray_MaterialVector[0];
+                    rArrays.m_sBrep_MaterialPath = sBrep_MaterialVector[0];
                 }
             }
 
-            // PerBrep and perFace materials found in relationships on the list of UsdBrepArray->Children
-            UsdPrimSiblingRange sChildren = crUsdBrepArray.GetAllChildren();
+            // PerBrep and perFace materials found in relationships on the list of UsdBrepPrim->Children
+            UsdPrimSiblingRange sChildren = crUsdBrepPrim.GetAllChildren();
             for (auto child = sChildren.begin(); child != sChildren.end(); child++)
             {
                 // Check if child prim is valid
                 if (!*child)
                 {
-                    sstring = "Invalid child prim found in BrepArray " + crUsdBrepArray.GetPath().GetString();
+                    sstring = "Invalid child prim found in PrelimBrep " + crUsdBrepPrim.GetPath().GetString();
                     USDBREP_WARN("%s", sstring.c_str());
                     continue;
                 }
@@ -543,70 +552,98 @@ bool BrepReadFromUsdStage(
                 } // end if (geomSubset)
             } // end iteration over all children
         } // end scope: material properties
-    } // end scope: Move UsdBrepArray BrepArray data to UsdBrepArrayData
+    } // end scope: Move UsdBrepPrim PrelimBrep data to UsdBrepPrimData
 
 
-    // begin scope: Move UsdBrepArray Brep topology object data to UsdBrepArrayData
+    // begin scope: Move UsdBrepPrim Brep topology object data to UsdBrepPrimData
     {
         // brep metaData arrays in USD format
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->brepIntersectTol3d, rArrays.m_sBrepXSectTol3dArray, "brepIntersectTol3d");
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->brepExtent, rArrays.m_sBrepExtentArray, "brepExtent");
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->brepRegionCount, rArrays.m_sBrepRegionCountArray, "brepRegionCount");
+        double dIntersectTol3d = 0.0;
+        const bool
+            bHasIntersectTol3d = UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->brepIntersectTol3d, dIntersectTol3d, "brepIntersectTol3d");
+        if (bHasIntersectTol3d)
+        {
+            rArrays.m_sBrepXSectTol3dArray.assign(1, dIntersectTol3d);
+        }
+        else if (VtValue sTol; crUsdBrepPrim.GetAttribute(UsdBrepSolidTokens->brepIntersectTol3d).Get(&sTol) && sTol.IsHolding<VtDoubleArray>())
+        {
+            USDBREP_ERROR(
+                "%s",
+                ("PrelimBrep " + crUsdBrepPrim.GetPath().GetString() +
+                 " has a double[] brep:intersectTol3d: it was written before one Brep per prim (2.0.0) and cannot be read")
+                    .c_str()
+            );
+        }
+        bRtn &= bHasIntersectTol3d;
         // Brep topology object count arrays in USD format
 
         // region arrays in USD format
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->regionShellCount, rArrays.m_sRegionShellCountArray, "regionShellCount");
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->regionType, rArrays.m_sRegionTypeArray, "regionType");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->regionShellCount, rArrays.m_sRegionShellCountArray, "regionShellCount");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->regionType, rArrays.m_sRegionTypeArray, "regionType");
+        // the prim's one Brep holds every region
+        rArrays.m_sBrepRegionCountArray.assign(1, static_cast<uint32_t>(rArrays.m_sRegionTypeArray.size()));
+        // region:type gives the region count, so region:shellCount must have one entry per region: an extra entry
+        // would otherwise be ignored.
+        if (rArrays.m_sRegionShellCountArray.size() != rArrays.m_sRegionTypeArray.size())
+        {
+            USDBREP_ERROR(
+                "%s",
+                ("Malformed PrelimBrep " + crUsdBrepPrim.GetPath().GetString() + ": " + std::to_string(rArrays.m_sRegionTypeArray.size()) +
+                 " region:type entries but " + std::to_string(rArrays.m_sRegionShellCountArray.size()) + " region:shellCount entries")
+                    .c_str()
+            );
+            bRtn = false;
+        }
 
         // shell arrays in USD format
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->shellFaceuseCount, rArrays.m_sShellFaceuseCountArray, "shellFaceuseCount");
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->shellWireEdgeCount, rArrays.m_sShellWireEdgeCountArray, "shellWireEdgeCount");
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->shellPointType, rArrays.m_sShellPointTypeArray, "shellPointType");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->shellFaceuseCount, rArrays.m_sShellFaceuseCountArray, "shellFaceuseCount");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->shellWireEdgeCount, rArrays.m_sShellWireEdgeCountArray, "shellWireEdgeCount");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->shellPointType, rArrays.m_sShellPointTypeArray, "shellPointType");
 
         // faceuse arrays in USD format
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->faceuseFaceIndex, rArrays.m_sFaceuseFaceIndexArray, "faceuseFaceIndex");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->faceuseFaceIndex, rArrays.m_sFaceuseFaceIndexArray, "faceuseFaceIndex");
         bRtn &= UsdBrepGetAttribute(
-            crUsdBrepArray,
+            crUsdBrepPrim,
             UsdBrepSolidTokens->faceuseOrientationType,
             rArrays.m_sFaceuseOrientationTypeArray,
             "faceuseOrientationType"
         );
 
         // face arrays in USD format
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->faceLoopCount, rArrays.m_sFaceLoopCountArray, "faceLoopCount");
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->faceSurfaceType, rArrays.m_sFaceSurfaceTypeArray, "faceSurfaceType");
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->faceTrimType, rArrays.m_sFaceTrimTypeArray, "faceTrimType");
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->faceRange, rArrays.m_sFaceRangeArray, "faceRange");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->faceLoopCount, rArrays.m_sFaceLoopCountArray, "faceLoopCount");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->faceSurfaceType, rArrays.m_sFaceSurfaceTypeArray, "faceSurfaceType");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->faceTrimType, rArrays.m_sFaceTrimTypeArray, "faceTrimType");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->faceRange, rArrays.m_sFaceRangeArray, "faceRange");
 
         // loop arrays in USD format
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->loopEdgeuseCount, rArrays.m_sLoopEdgeuseCountArray, "loopEdgeuseCount");
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->loopVertexIndex, rArrays.m_sLoopVertexIndexArray, "loopVertexIndex");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->loopEdgeuseCount, rArrays.m_sLoopEdgeuseCountArray, "loopEdgeuseCount");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->loopVertexIndex, rArrays.m_sLoopVertexIndexArray, "loopVertexIndex");
 
         // edgeuse arrays in USD format
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->edgeuseEdgeIndex, rArrays.m_sEdgeuseEdgeIndexArray, "edgeuseEdgeIndex");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->edgeuseEdgeIndex, rArrays.m_sEdgeuseEdgeIndexArray, "edgeuseEdgeIndex");
         bRtn &= UsdBrepGetAttribute(
-            crUsdBrepArray,
+            crUsdBrepPrim,
             UsdBrepSolidTokens->edgeuseOrientationType,
             rArrays.m_sEdgeuseOrientationTypeArray,
             "edgeuseOrientationType"
         );
         bRtn &= UsdBrepGetAttribute(
-            crUsdBrepArray,
+            crUsdBrepPrim,
             UsdBrepSolidTokens->edgeuseNextRadialEUIndex,
             rArrays.m_sEdgeuseNextRadialEUIndexArray,
             "edgeuseNextRadialEUIndex"
         );
         bRtn &= UsdBrepGetAttribute(
-            crUsdBrepArray,
+            crUsdBrepPrim,
             UsdBrepSolidTokens->edgeuseThisRadialEntryType,
             rArrays.m_sEdgeuseThisRadialEntryTypeArray,
             "edgeuseThisRadialEntryType"
         );
 
         // edge arrays in USD format
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->edgeCurveType, rArrays.m_sEdgeCurveTypeArray, "edgeCurveType");
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->edgeRange, rArrays.m_sEdgeRangeArray, "edgeRange");
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->edgeVertexIndices, rArrays.m_sEdgeVertexIndicesArray, "edgeVertexIndices");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->edgeCurveType, rArrays.m_sEdgeCurveTypeArray, "edgeCurveType");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->edgeRange, rArrays.m_sEdgeRangeArray, "edgeRange");
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->edgeVertexIndices, rArrays.m_sEdgeVertexIndicesArray, "edgeVertexIndices");
 
         // Wire-edge topology (wireEdge:curveType/range/vertexIndices) is optional as a set:
         // when shell:wireEdgeCount is all zero, producers may omit all three attrs and
@@ -614,21 +651,21 @@ bool BrepReadFromUsdStage(
         // authored together -- read only if every member is present, so parallel array lengths
         // stay matched; a partially-authored family is skipped (left empty).
         {
-            UsdAttribute sWireEdgeCurveTypeAttr = crUsdBrepArray.GetAttribute(UsdBrepSolidTokens->wireEdgeCurveType);
-            UsdAttribute sWireEdgeRangeAttr = crUsdBrepArray.GetAttribute(UsdBrepSolidTokens->wireEdgeRange);
-            UsdAttribute sWireEdgeVertexIndicesAttr = crUsdBrepArray.GetAttribute(UsdBrepSolidTokens->wireEdgeVertexIndices);
+            UsdAttribute sWireEdgeCurveTypeAttr = crUsdBrepPrim.GetAttribute(UsdBrepSolidTokens->wireEdgeCurveType);
+            UsdAttribute sWireEdgeRangeAttr = crUsdBrepPrim.GetAttribute(UsdBrepSolidTokens->wireEdgeRange);
+            UsdAttribute sWireEdgeVertexIndicesAttr = crUsdBrepPrim.GetAttribute(UsdBrepSolidTokens->wireEdgeVertexIndices);
             if (sWireEdgeCurveTypeAttr && sWireEdgeCurveTypeAttr.IsAuthored() && sWireEdgeRangeAttr && sWireEdgeRangeAttr.IsAuthored() &&
                 sWireEdgeVertexIndicesAttr && sWireEdgeVertexIndicesAttr.IsAuthored())
             {
                 bRtn &= UsdBrepGetAttribute(
-                    crUsdBrepArray,
+                    crUsdBrepPrim,
                     UsdBrepSolidTokens->wireEdgeCurveType,
                     rArrays.m_sWireEdgeCurveTypeArray,
                     "wireEdgeCurveType"
                 );
-                bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->wireEdgeRange, rArrays.m_sWireEdgeRangeArray, "wireEdgeRange");
+                bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->wireEdgeRange, rArrays.m_sWireEdgeRangeArray, "wireEdgeRange");
                 bRtn &= UsdBrepGetAttribute(
-                    crUsdBrepArray,
+                    crUsdBrepPrim,
                     UsdBrepSolidTokens->wireEdgeVertexIndices,
                     rArrays.m_sWireEdgeVertexIndicesArray,
                     "wireEdgeVertexIndices"
@@ -637,21 +674,21 @@ bool BrepReadFromUsdStage(
         }
 
         // vertex arrays in USD format
-        bRtn &= UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->vertexPointType, rArrays.m_sVertexPointTypeArray, "vertexPointType");
-    } // end scope: Move UsdBrepArray Brep topology object data to UsdBrepArrayData
+        bRtn &= UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->vertexPointType, rArrays.m_sVertexPointTypeArray, "vertexPointType");
+    } // end scope: Move UsdBrepPrim Brep topology object data to UsdBrepPrimData
 
-    if (!bRtn || !ValidateRequiredGeometryApis(crUsdBrepArray, rArrays))
+    if (!bRtn || !ValidateRequiredGeometryApis(crUsdBrepPrim, rArrays))
     {
         return false;
     }
 
-    // begin scope: Move UsdBrepArray PerBrep shape object data to UsdBrepArrayData
+    // begin scope: Move UsdBrepPrim PerBrep shape object data to UsdBrepPrimData
     {
         // edgeVertex position array in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepSolidTokens->brepPointAPI, UsdBrepSolidTokens->vertexPoint))
+        if (crUsdBrepPrim.HasAPI(UsdBrepSolidTokens->brepPointAPI, UsdBrepSolidTokens->vertexPoint))
         {
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSolidTokens->brepPointPosition,
                 UsdBrepSolidTokens->vertexPoint,
                 rArrays.m_sVertex_PointPositionArray,
@@ -660,10 +697,10 @@ bool BrepReadFromUsdStage(
         }
 
         // shellVertex position array in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepSolidTokens->brepPointAPI, UsdBrepSolidTokens->shellPoint))
+        if (crUsdBrepPrim.HasAPI(UsdBrepSolidTokens->brepPointAPI, UsdBrepSolidTokens->shellPoint))
         {
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSolidTokens->brepPointPosition,
                 UsdBrepSolidTokens->shellPoint,
                 rArrays.m_sShell_PointPositionArray,
@@ -672,10 +709,10 @@ bool BrepReadFromUsdStage(
         }
 
         // edge Curve3d arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepCurveTokens->brepCurve3dNurbAPI, UsdBrepCurveTokens->edge3dNurb))
+        if (crUsdBrepPrim.HasAPI(UsdBrepCurveTokens->brepCurve3dNurbAPI, UsdBrepCurveTokens->edge3dNurb))
         {
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dNurbControlVertices,
                 UsdBrepCurveTokens->edge3dNurb,
                 rArrays.m_sEdge_CurveNurb_ControlVerticesArray,
@@ -683,7 +720,7 @@ bool BrepReadFromUsdStage(
             );
 
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dNurbVertexCount,
                 UsdBrepCurveTokens->edge3dNurb,
                 rArrays.m_sEdge_CurveNurb_VertexCountArray,
@@ -691,7 +728,7 @@ bool BrepReadFromUsdStage(
             );
 
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dNurbOrder,
                 UsdBrepCurveTokens->edge3dNurb,
                 rArrays.m_sEdge_CurveNurb_OrderArray,
@@ -699,7 +736,7 @@ bool BrepReadFromUsdStage(
             );
 
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dNurbKnots,
                 UsdBrepCurveTokens->edge3dNurb,
                 rArrays.m_sEdge_CurveNurb_KnotsArray,
@@ -707,7 +744,7 @@ bool BrepReadFromUsdStage(
             );
 
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dNurbWeights,
                 UsdBrepCurveTokens->edge3dNurb,
                 rArrays.m_sEdge_CurveNurb_WeightsArray,
@@ -716,31 +753,31 @@ bool BrepReadFromUsdStage(
         }
 
         // edge Circle Curve3d arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepCurveTokens->brepCurve3dCircleAPI, UsdBrepCurveTokens->edge3dCircle))
+        if (crUsdBrepPrim.HasAPI(UsdBrepCurveTokens->brepCurve3dCircleAPI, UsdBrepCurveTokens->edge3dCircle))
         {
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dCircleCenter,
                 UsdBrepCurveTokens->edge3dCircle,
                 rArrays.m_sEdge_CurveCircle_CenterArray,
                 "edge 3D circle center"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dCircleAxis,
                 UsdBrepCurveTokens->edge3dCircle,
                 rArrays.m_sEdge_CurveCircle_AxisArray,
                 "edge 3D circle axis"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dCircleRefDirection,
                 UsdBrepCurveTokens->edge3dCircle,
                 rArrays.m_sEdge_CurveCircle_RefDirectionArray,
                 "edge 3D circle refDirection"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dCircleRadius,
                 UsdBrepCurveTokens->edge3dCircle,
                 rArrays.m_sEdge_CurveCircle_RadiusArray,
@@ -749,17 +786,17 @@ bool BrepReadFromUsdStage(
         }
 
         // edge Line Curve3d arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepCurveTokens->brepCurve3dLineAPI, UsdBrepCurveTokens->edge3dLine))
+        if (crUsdBrepPrim.HasAPI(UsdBrepCurveTokens->brepCurve3dLineAPI, UsdBrepCurveTokens->edge3dLine))
         {
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dLineOrigin,
                 UsdBrepCurveTokens->edge3dLine,
                 rArrays.m_sEdge_CurveLine_OriginArray,
                 "edge 3D line origin"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dLineDirection,
                 UsdBrepCurveTokens->edge3dLine,
                 rArrays.m_sEdge_CurveLine_DirectionArray,
@@ -768,38 +805,38 @@ bool BrepReadFromUsdStage(
         }
 
         // edge Ellipse Curve3d arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepCurveTokens->brepCurve3dEllipseAPI, UsdBrepCurveTokens->edge3dEllipse))
+        if (crUsdBrepPrim.HasAPI(UsdBrepCurveTokens->brepCurve3dEllipseAPI, UsdBrepCurveTokens->edge3dEllipse))
         {
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dEllipseCenter,
                 UsdBrepCurveTokens->edge3dEllipse,
                 rArrays.m_sEdge_CurveEllipse_CenterArray,
                 "edge 3D ellipse center"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dEllipseAxis,
                 UsdBrepCurveTokens->edge3dEllipse,
                 rArrays.m_sEdge_CurveEllipse_AxisArray,
                 "edge 3D ellipse axis"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dEllipseRefDirection,
                 UsdBrepCurveTokens->edge3dEllipse,
                 rArrays.m_sEdge_CurveEllipse_RefDirectionArray,
                 "edge 3D ellipse refDirection"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dEllipseXRadius,
                 UsdBrepCurveTokens->edge3dEllipse,
                 rArrays.m_sEdge_CurveEllipse_XRadiusArray,
                 "edge 3D ellipse XRadius"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dEllipseYRadius,
                 UsdBrepCurveTokens->edge3dEllipse,
                 rArrays.m_sEdge_CurveEllipse_YRadiusArray,
@@ -808,10 +845,10 @@ bool BrepReadFromUsdStage(
         }
 
         // wireEdge Curve3d arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepCurveTokens->brepCurve3dNurbAPI, UsdBrepCurveTokens->wireEdge3dNurb))
+        if (crUsdBrepPrim.HasAPI(UsdBrepCurveTokens->brepCurve3dNurbAPI, UsdBrepCurveTokens->wireEdge3dNurb))
         {
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dNurbControlVertices,
                 UsdBrepCurveTokens->wireEdge3dNurb,
                 rArrays.m_sWireEdge_CurveNurb_ControlVerticesArray,
@@ -819,7 +856,7 @@ bool BrepReadFromUsdStage(
             );
 
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dNurbVertexCount,
                 UsdBrepCurveTokens->wireEdge3dNurb,
                 rArrays.m_sWireEdge_CurveNurb_VertexCountArray,
@@ -827,7 +864,7 @@ bool BrepReadFromUsdStage(
             );
 
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dNurbOrder,
                 UsdBrepCurveTokens->wireEdge3dNurb,
                 rArrays.m_sWireEdge_CurveNurb_OrderArray,
@@ -835,7 +872,7 @@ bool BrepReadFromUsdStage(
             );
 
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dNurbKnots,
                 UsdBrepCurveTokens->wireEdge3dNurb,
                 rArrays.m_sWireEdge_CurveNurb_KnotsArray,
@@ -843,7 +880,7 @@ bool BrepReadFromUsdStage(
             );
 
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dNurbWeights,
                 UsdBrepCurveTokens->wireEdge3dNurb,
                 rArrays.m_sWireEdge_CurveNurb_WeightsArray,
@@ -852,31 +889,31 @@ bool BrepReadFromUsdStage(
         }
 
         // wireEdge Circle Curve3d arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepCurveTokens->brepCurve3dCircleAPI, UsdBrepCurveTokens->wireEdge3dCircle))
+        if (crUsdBrepPrim.HasAPI(UsdBrepCurveTokens->brepCurve3dCircleAPI, UsdBrepCurveTokens->wireEdge3dCircle))
         {
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dCircleCenter,
                 UsdBrepCurveTokens->wireEdge3dCircle,
                 rArrays.m_sWireEdge_CurveCircle_CenterArray,
                 "wireEdge 3D circle center"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dCircleAxis,
                 UsdBrepCurveTokens->wireEdge3dCircle,
                 rArrays.m_sWireEdge_CurveCircle_AxisArray,
                 "wireEdge 3D circle axis"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dCircleRefDirection,
                 UsdBrepCurveTokens->wireEdge3dCircle,
                 rArrays.m_sWireEdge_CurveCircle_RefDirectionArray,
                 "wireEdge 3D circle refDirection"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dCircleRadius,
                 UsdBrepCurveTokens->wireEdge3dCircle,
                 rArrays.m_sWireEdge_CurveCircle_RadiusArray,
@@ -885,17 +922,17 @@ bool BrepReadFromUsdStage(
         }
 
         // wireEdge Line Curve3d arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepCurveTokens->brepCurve3dLineAPI, UsdBrepCurveTokens->wireEdge3dLine))
+        if (crUsdBrepPrim.HasAPI(UsdBrepCurveTokens->brepCurve3dLineAPI, UsdBrepCurveTokens->wireEdge3dLine))
         {
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dLineOrigin,
                 UsdBrepCurveTokens->wireEdge3dLine,
                 rArrays.m_sWireEdge_CurveLine_OriginArray,
                 "wireEdge 3D line origin"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dLineDirection,
                 UsdBrepCurveTokens->wireEdge3dLine,
                 rArrays.m_sWireEdge_CurveLine_DirectionArray,
@@ -904,38 +941,38 @@ bool BrepReadFromUsdStage(
         }
 
         // wireEdge Ellipse Curve3d arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepCurveTokens->brepCurve3dEllipseAPI, UsdBrepCurveTokens->wireEdge3dEllipse))
+        if (crUsdBrepPrim.HasAPI(UsdBrepCurveTokens->brepCurve3dEllipseAPI, UsdBrepCurveTokens->wireEdge3dEllipse))
         {
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dEllipseCenter,
                 UsdBrepCurveTokens->wireEdge3dEllipse,
                 rArrays.m_sWireEdge_CurveEllipse_CenterArray,
                 "wireEdge 3D ellipse center"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dEllipseAxis,
                 UsdBrepCurveTokens->wireEdge3dEllipse,
                 rArrays.m_sWireEdge_CurveEllipse_AxisArray,
                 "wireEdge 3D ellipse axis"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dEllipseRefDirection,
                 UsdBrepCurveTokens->wireEdge3dEllipse,
                 rArrays.m_sWireEdge_CurveEllipse_RefDirectionArray,
                 "wireEdge 3D ellipse refDirection"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dEllipseXRadius,
                 UsdBrepCurveTokens->wireEdge3dEllipse,
                 rArrays.m_sWireEdge_CurveEllipse_XRadiusArray,
                 "wireEdge 3D ellipse XRadius"
             );
             bRtn &= UsdBrepGetMultiAppliedAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brep3dEllipseYRadius,
                 UsdBrepCurveTokens->wireEdge3dEllipse,
                 rArrays.m_sWireEdge_CurveEllipse_YRadiusArray,
@@ -944,38 +981,38 @@ bool BrepReadFromUsdStage(
         }
 
         // edgeuse UVTrimCurve2d arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepCurveTokens->brepCurveUvNurbAPI))
+        if (crUsdBrepPrim.HasAPI(UsdBrepCurveTokens->brepCurveUvNurbAPI))
         {
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brepCurveUvNurbControlVertices,
                 rArrays.m_sEdgeuse_CurveNurb_ControlVerticesArray,
                 "edgeuse curve NURB control vertices"
             );
 
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brepCurveUvNurbOrder,
                 rArrays.m_sEdgeuse_CurveNurb_OrderArray,
                 "edgeuse curve NURB order"
             );
 
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brepCurveUvNurbVertexCount,
                 rArrays.m_sEdgeuse_CurveNurb_VertexCountArray,
                 "edgeuse curve NURB vertex count"
             );
 
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brepCurveUvNurbKnots,
                 rArrays.m_sEdgeuse_CurveNurb_KnotsArray,
                 "edgeuse curve NURB knots"
             );
 
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepCurveTokens->brepCurveUvNurbWeights,
                 rArrays.m_sEdgeuse_CurveNurb_WeightsArray,
                 "edgeuse curve NURB weights"
@@ -988,28 +1025,28 @@ bool BrepReadFromUsdStage(
         }
 
         // face SphereSurface arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepSurfaceTokens->brepSurfaceSphereAPI))
+        if (crUsdBrepPrim.HasAPI(UsdBrepSurfaceTokens->brepSurfaceSphereAPI))
         {
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceSphereCenter,
                 rArrays.m_sFace_SurfaceSphere_CenterArray,
                 "face surface sphere center"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceSphereAxis,
                 rArrays.m_sFace_SurfaceSphere_AxisArray,
                 "face surface sphere axis"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceSphereRefDirection,
                 rArrays.m_sFace_SurfaceSphere_RefDirectionArray,
                 "face surface sphere refDirection"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceSphereRadius,
                 rArrays.m_sFace_SurfaceSphere_RadiusArray,
                 "face surface sphere radius"
@@ -1017,22 +1054,22 @@ bool BrepReadFromUsdStage(
         }
 
         // face PlaneSurface arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepSurfaceTokens->brepSurfacePlaneAPI))
+        if (crUsdBrepPrim.HasAPI(UsdBrepSurfaceTokens->brepSurfacePlaneAPI))
         {
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfacePlaneOrigin,
                 rArrays.m_sFace_SurfacePlane_OriginArray,
                 "face surface plane origin"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfacePlaneAxis,
                 rArrays.m_sFace_SurfacePlane_AxisArray,
                 "face surface plane axis"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfacePlaneRefDirection,
                 rArrays.m_sFace_SurfacePlane_RefDirectionArray,
                 "face surface plane refDirection"
@@ -1040,28 +1077,28 @@ bool BrepReadFromUsdStage(
         }
 
         // face CylinderSurface arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepSurfaceTokens->brepSurfaceCylinderAPI))
+        if (crUsdBrepPrim.HasAPI(UsdBrepSurfaceTokens->brepSurfaceCylinderAPI))
         {
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceCylinderOrigin,
                 rArrays.m_sFace_SurfaceCylinder_OriginArray,
                 "face surface cylinder origin"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceCylinderAxis,
                 rArrays.m_sFace_SurfaceCylinder_AxisArray,
                 "face surface cylinder axis"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceCylinderRefDirection,
                 rArrays.m_sFace_SurfaceCylinder_RefDirectionArray,
                 "face surface cylinder refDirection"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceCylinderRadius,
                 rArrays.m_sFace_SurfaceCylinder_RadiusArray,
                 "face surface cylinder radius"
@@ -1069,34 +1106,34 @@ bool BrepReadFromUsdStage(
         }
 
         // face ConeSurface arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepSurfaceTokens->brepSurfaceConeAPI))
+        if (crUsdBrepPrim.HasAPI(UsdBrepSurfaceTokens->brepSurfaceConeAPI))
         {
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceConeOrigin,
                 rArrays.m_sFace_SurfaceCone_OriginArray,
                 "face surface cone origin"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceConeAxis,
                 rArrays.m_sFace_SurfaceCone_AxisArray,
                 "face surface cone axis"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceConeRefDirection,
                 rArrays.m_sFace_SurfaceCone_RefDirectionArray,
                 "face surface cone refDirection"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceConeRadius,
                 rArrays.m_sFace_SurfaceCone_RadiusArray,
                 "face surface cone radius"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceConeSemiAngle,
                 rArrays.m_sFace_SurfaceCone_SemiAngleArray,
                 "face surface cone semiAngle"
@@ -1104,34 +1141,34 @@ bool BrepReadFromUsdStage(
         }
 
         // face TorusSurface arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepSurfaceTokens->brepSurfaceTorusAPI))
+        if (crUsdBrepPrim.HasAPI(UsdBrepSurfaceTokens->brepSurfaceTorusAPI))
         {
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceTorusOrigin,
                 rArrays.m_sFace_SurfaceTorus_OriginArray,
                 "face surface torus origin"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceTorusAxis,
                 rArrays.m_sFace_SurfaceTorus_AxisArray,
                 "face surface torus axis"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceTorusRefDirection,
                 rArrays.m_sFace_SurfaceTorus_RefDirectionArray,
                 "face surface torus refDirection"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceTorusMajorRadius,
                 rArrays.m_sFace_SurfaceTorus_MajorRadiusArray,
                 "face surface torus majorRadius"
             );
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceTorusMinorRadius,
                 rArrays.m_sFace_SurfaceTorus_MinorRadiusArray,
                 "face surface torus minorRadius"
@@ -1139,65 +1176,65 @@ bool BrepReadFromUsdStage(
         }
 
         // face Surface3d arrays in USD format
-        if (crUsdBrepArray.HasAPI(UsdBrepSurfaceTokens->brepSurfaceNurbAPI))
+        if (crUsdBrepPrim.HasAPI(UsdBrepSurfaceTokens->brepSurfaceNurbAPI))
         {
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceNurbControlVertices,
                 rArrays.m_sFace_SurfaceNurb_ControlVerticesArray,
                 "face surface NURB control vertices"
             );
 
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceNurbUOrder,
                 rArrays.m_sFace_SurfaceNurb_UOrderArray,
                 "face surface NURB U order"
             );
 
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceNurbVOrder,
                 rArrays.m_sFace_SurfaceNurb_VOrderArray,
                 "face surface NURB V order"
             );
 
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceNurbUVertexCount,
                 rArrays.m_sFace_SurfaceNurb_UVertexCountArray,
                 "face surface NURB U vertex count"
             );
 
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceNurbVVertexCount,
                 rArrays.m_sFace_SurfaceNurb_VVertexCountArray,
                 "face surface NURB V vertex count"
             );
 
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceNurbUKnots,
                 rArrays.m_sFace_SurfaceNurb_UKnotsArray,
                 "face surface NURB U knots"
             );
 
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceNurbVKnots,
                 rArrays.m_sFace_SurfaceNurb_VKnotsArray,
                 "face surface NURB V knots"
             );
 
             bRtn &= UsdBrepGetAttribute(
-                crUsdBrepArray,
+                crUsdBrepPrim,
                 UsdBrepSurfaceTokens->brepSurfaceNurbWeights,
                 rArrays.m_sFace_SurfaceNurb_WeightsArray,
                 "face surface NURB weights"
             );
         }
-    } // end scope: Move UsdBrepArray PerBrep shape object data to UsdBrepArrayData
+    } // end scope: Move UsdBrepPrim PerBrep shape object data to UsdBrepPrimData
 
     return bRtn;
 

@@ -70,7 +70,7 @@ normal public conversion protects the caller by tessellating a temporary copy.
 - Inspect the source BRep before the mesh: face count, edge count, `is_manifold_solid()`, bounding box, and any analytic/periodic surfaces.
 - Validate mesh output with `PolyBrep` topology queries, `is_manifold_solid()`, bounds, face counts, and `to_mesh_arrays()`.
 - Treat `SmTess` as allowed to work on a copied/temporary BRep; do not infer input mutation from internal tessellation setup without checking the wrapper contract.
-- For USD output, distinguish custom `BrepArray` export from standard `UsdGeomMesh` population.
+- For USD output, distinguish custom `PrelimBrep` export from standard `UsdGeomMesh` population.
 - A missing rendered face is not sufficient evidence of a tessellator defect. Locate the first stage with a missing face, invalid loop, bad range, empty mesh cell stream, or incorrect actor visibility.
 
 ## Example Requests

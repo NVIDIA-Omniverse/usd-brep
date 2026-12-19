@@ -51,7 +51,7 @@ enum class StagedOrientType
     Opposite
 };
 
-// Matches USDBREP_NO_OBJECT_INDEX in UsdBrepArrayData.h; kept below UINT32_MAX for debug visibility.
+// Matches USDBREP_NO_OBJECT_INDEX in UsdBrepPrimData.h; kept below UINT32_MAX for debug visibility.
 static constexpr uint32_t kStagedNoObjectIndex = 9999999U;
 
 struct StagedFaceuseData

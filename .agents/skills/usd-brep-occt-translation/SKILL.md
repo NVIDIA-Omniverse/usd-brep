@@ -1,6 +1,6 @@
 ---
 name: usd-brep-occt-translation
-description: "Debug and modify OpenCASCADE `.brep` import/export through `source/OCCT_BREP_IMPORT`, `source/OCCT_BREP_EXPORT`, USD BrepArray, and SMLib. Use for topology orientation, analytic or NURBS geometry, parameter ranges, periodic seams, pcurves, tolerances, open or mixed components, and OCCT round trips. Do not use for generic BrepArray schema serialization or confirmed kernel tessellation defects."
+description: "Debug and modify OpenCASCADE `.brep` import/export through `source/OCCT_BREP_IMPORT`, `source/OCCT_BREP_EXPORT`, USD PrelimBrep, and SMLib. Use for topology orientation, analytic or NURBS geometry, parameter ranges, periodic seams, pcurves, tolerances, open or mixed components, and OCCT round trips. Do not use for generic PrelimBrep schema serialization or confirmed kernel tessellation defects."
 ---
 
 <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved. -->
@@ -8,13 +8,13 @@ description: "Debug and modify OpenCASCADE `.brep` import/export through `source
 
 # SMLib OCCT BRep Translation
 
-Use this skill for the exact-geometry and topology bridge between OpenCASCADE `.brep` files and the USD BrepArray representation consumed by SMLib.
+Use this skill for the exact-geometry and topology bridge between OpenCASCADE `.brep` files and the USD PrelimBrep representation consumed by SMLib.
 
 ## Boundaries
 
-- Import follows `.brep -> OcctFileSource -> OcctStagingDriver -> USD BrepArray -> BREP_SM_USD -> SMLib`.
-- Export follows `USD BrepArray -> UsdBrepToOcctModel -> OCCT writer -> .brep`.
-- Use `usd-brep-data-author` when the defect is in packed BrepArray serialization, schema metadata, or applied API authoring rather than OCCT semantics.
+- Import follows `.brep -> OcctFileSource -> OcctStagingDriver -> USD PrelimBrep -> BREP_SM_USD -> SMLib`.
+- Export follows `USD PrelimBrep -> UsdBrepToOcctModel -> OCCT writer -> .brep`.
+- Use `usd-brep-data-author` when the defect is in packed PrelimBrep serialization, schema metadata, or applied API authoring rather than OCCT semantics.
 - Use `smlib-kernel-tessellation` only after confirming that the exact SMLib BRep entering tessellation is correct.
 
 ## Open First
@@ -23,7 +23,7 @@ Use this skill for the exact-geometry and topology bridge between OpenCASCADE `.
 2. `source/OCCT_BREP_IMPORT/src/OcctStagingDriver.cpp` for OCCT-to-USD geometry and topology conversion.
 3. `source/OCCT_BREP_EXPORT/src/UsdBrepToOcctModel.cpp` and its header for symmetric USD-to-OCCT reconstruction.
 4. `tools/occt_to_usd_test/test_occt_to_usd.py` and `tools/usd_to_occt_test/test_usd_to_occt.py` for schema, validity, topology, and round-trip expectations.
-5. `source/schema/omniSolid/resources/schema.usda` only when the question concerns an authored BrepArray contract.
+5. `source/schema/omniSolid/resources/schema.usda` only when the question concerns an authored PrelimBrep contract.
 6. `tools/scripts/smlib_gui_occt_audit.py` for generating visual corpus screenshots and reports.
 
 ## Workflow

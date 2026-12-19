@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Write the BrepArray stages the hdUsdBrep tests render.
+"""Write the PrelimBrep stages the hdUsdBrep tests render.
 
 Usage: make_fixtures.py <box.usda> <two-bodies.usda>
 """

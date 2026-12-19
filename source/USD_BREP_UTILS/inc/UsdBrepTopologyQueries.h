@@ -16,7 +16,7 @@
  *   in particular, do not construct this from a temporary view such as the one
  *   yielded by range-based iteration (`UsdBrepTopologyQueries q(*it)`). Bind the
  *   view to a named variable first.
- *   All indices are local to the Brep (not global UsdBrepArrayData indices).
+ *   All indices are local to the Brep (not global UsdBrepPrimData indices).
  *
  *   Not thread-safe: even the const query methods lazily build and mutate the
  *   internal adjacency caches, so a single instance must not be queried from

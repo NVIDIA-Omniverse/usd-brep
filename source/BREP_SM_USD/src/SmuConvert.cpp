@@ -22,7 +22,7 @@
 
 #include "UsdBrepUtilities.h"
 #include "UsdBrepTokens.h"
-#include "UsdBrepArrayData.h"
+#include "UsdBrepPrimData.h"
 #include "UsdBrepWrite.h"
 #include "UsdBrepRead.h"
 
@@ -179,7 +179,7 @@ SmExtent2d GetBoundedFaceRangeForUsd(const SmFace* pFace, const SmExtent2d& crFa
     }
 
     // Match the face-domain calculation from SmBrep::ShrinkGeometry(), but
-    // keep the result local to BrepArray face:range authoring.
+    // keep the result local to PrelimBrep face:range authoring.
     SmExtent2d sSurfDomain = pFace->GetSurface()->GetNaturalUVDomain();
     double dTol = sTrimDomain.GetSize().Length() / 1000.0;
 
@@ -433,41 +433,41 @@ void smu_WriteBuffer(const TCHAR* pBuff, const TCHAR* pBuffForFile)
 } // end smu_WriteBuffer
 
 /*******************************************************************//**
-PURPOSE: return SMLib total vertex count for given BrepArrayData
+PURPOSE: return SMLib total vertex count for given BrepData
 
 NOTES: total SMLib_VertexCount = Usd_ShelVertexCount + Usd_VertexCount
 ***********************************************************************/
-uint32_t smu_SMlibTotalVertexCount(const UsdBrepArrayData &rArrays) 
+uint32_t smu_SMlibTotalVertexCount(const UsdBrepPrimData &rArrays) 
 {
   return rArrays.TotalShellVertexCount() + rArrays.TotalVertexCount();
 }
 
 /*******************************************************************//**
-PURPOSE: return SMLib total edge count for given BrepArrayData
+PURPOSE: return SMLib total edge count for given BrepData
 
 NOTES: total SMLib_EdgeCount    = Usd_EdgeCount + Usd_WireEdgeCount
 ***********************************************************************/
-uint32_t smu_SMLibTotalEdgeCount(const UsdBrepArrayData &rArrays) 
+uint32_t smu_SMLibTotalEdgeCount(const UsdBrepPrimData &rArrays) 
 {
   return rArrays.TotalEdgeCount() + rArrays.TotalWireEdgeCount();
 } 
 
 /*******************************************************************//**
-PURPOSE: return SMLib total edgeuse count for given BrepArrayData
+PURPOSE: return SMLib total edgeuse count for given BrepData
 
 NOTES:  total SMLib_EdgeuseCount = 2 * Usd_EdgeuseCount + Usd_WireEdgeCount + 2 * Usd_LoopVertexCount
 ***********************************************************************/
-uint32_t smu_SMLibTotalEdgeuseCount(const UsdBrepArrayData &rArrays) 
+uint32_t smu_SMLibTotalEdgeuseCount(const UsdBrepPrimData &rArrays) 
 {
   return 2 * rArrays.TotalEdgeuseCount() + rArrays.TotalWireEdgeCount() + 2 * rArrays.TotalLoopVertexCount();
 } 
 
 /*******************************************************************//**
-PURPOSE: Pretty print SMLib vertex, edge, and edgeuse counts for given BrepArrayData
+PURPOSE: Pretty print SMLib vertex, edge, and edgeuse counts for given BrepData
 
 NOTES: 
 ***********************************************************************/
-void Dump_SMLibCounts(const UsdBrepArrayData& rArrays)
+void Dump_SMLibCounts(const UsdBrepPrimData& rArrays)
 {
   std::string sstring;
   
@@ -897,15 +897,15 @@ static SmEdgeData * smu_FindEdgeDataObj_ForSmEdge
 } // end smu_FindEdgeDataObj_ForSmEdge 
 
 /*******************************************************************//**
-PURPOSE: rtn 3d SmBSplineCurve built from UsdBrepArrayData for Tgt EdgeIndex
+PURPOSE: rtn 3d SmBSplineCurve built from UsdBrepPrimData for Tgt EdgeIndex
          or NULL for errors
 
 NOTES: required: m_lEdgeBSplineCurve3d StartIndex vals set for iEdgeIndex.
 ***********************************************************************/
 static SmBSplineCurve * smu_CreateSmBSplineCurve3d_ForEdgeIndex
  ( const SmContext           & crContext,      // in : SmContext for new object construction
-   const UsdBrepArrayData    & rArrays,        // in : UsdBrepArrayData
-   UsdBrepArraySpans         & rSpans,         // in : rSpans.StartIndices set for rBrep_ii, and EdgeBSplineSurface[iCurveIndex] arrays
+   const UsdBrepPrimData    & rArrays,        // in : UsdBrepPrimData
+   UsdBrepPrimSpans         & rSpans,         // in : rSpans.StartIndices set for rBrep_ii, and EdgeBSplineSurface[iCurveIndex] arrays
    uint32_t                    iEdgeIndex)     // in : Global EdgeIndex=EdgeCurveIndex to convert to SmBSplineCurve3d
 {                                
   (void)iEdgeIndex;
@@ -993,15 +993,15 @@ static SmBSplineCurve * smu_CreateSmBSplineCurve3d_ForEdgeIndex
 } // end smu_CreateSmBSplineCurve3d_ForEdgeIndex
 
 /*******************************************************************//**
-PURPOSE: rtn 3d SmBSplineCurve built from UsdBrepArrayData for Tgt WireEdgeIndex
+PURPOSE: rtn 3d SmBSplineCurve built from UsdBrepPrimData for Tgt WireEdgeIndex
          or NULL for errors.
 
 NOTES: required: m_lWireEdgeBSplineCurve3d StartIndex vals set for iWireEdgeIndex.
 ***********************************************************************/
 static SmBSplineCurve * smu_CreateSmBSplineCurve3d_ForWireEdgeIndex
  ( const SmContext           & crContext,      // in : SmContext for new object construction
-   const UsdBrepArrayData    & rArrays,        // in : UsdBrepArrayData
-   UsdBrepArraySpans         & rSpans,         // in : rSpans.StartIndices set for rBrep_ii, and WireEdgeBSplineSurface[iWireEdgeIndex] arrays
+   const UsdBrepPrimData    & rArrays,        // in : UsdBrepPrimData
+   UsdBrepPrimSpans         & rSpans,         // in : rSpans.StartIndices set for rBrep_ii, and WireEdgeBSplineSurface[iWireEdgeIndex] arrays
    uint32_t                    iWireEdgeIndex) // in : Global WireEdgeIndex = WireEdgeCurve to convert to SmBSplineCurve
 {                                
   (void)iWireEdgeIndex;
@@ -1088,15 +1088,15 @@ static SmBSplineCurve * smu_CreateSmBSplineCurve3d_ForWireEdgeIndex
 } // end smu_CreateSmBSplineCurve3d_ForWireEdgeIndex
 
 /*******************************************************************//**
-PURPOSE: rtn 2d SmBSplineCurve built from UsdBrepArrayData for Tgt EdgeuseIndex
+PURPOSE: rtn 2d SmBSplineCurve built from UsdBrepPrimData for Tgt EdgeuseIndex
          or NULL for errors.
 
 NOTES: required: m_lEdgeBSplineCurve2d StartIndex vals set for iEdgeuseIndex.
 ***********************************************************************/
 static SmBSplineCurve *  smu_CreateSmBSplineCurve2d_ForEdgeuseIndex
  ( const SmContext           & crContext,      // in : SmContext for new object construction
-   const UsdBrepArrayData    & rArrays,        // in : UsdBrepArrayData
-   UsdBrepArraySpans         & rSpans,         // in : rSpans.StartIndices set for rBrep_ii, and EdgeuseBSplineSurface[iEdgeuseIndex] arrays
+   const UsdBrepPrimData    & rArrays,        // in : UsdBrepPrimData
+   UsdBrepPrimSpans         & rSpans,         // in : rSpans.StartIndices set for rBrep_ii, and EdgeuseBSplineSurface[iEdgeuseIndex] arrays
    uint32_t                    iEdgeuseIndex,   // in : Global edgeuseIndex = edgeuseCurveIndex to convert to SmBSplineCurve2d
    const TfToken             & rFaceSurfaceType,// in : owner face surface type; only NURBS-face UV curves are imported
    SmBoolean                   bEdgeuseSameOrientation) // in : TRUE when the USD UV curve follows the edge's curve direction
@@ -1248,15 +1248,15 @@ static SmBSplineCurve *  smu_CreateSmBSplineCurve2d_ForEdgeuseIndex
 } // end smu_CreateSmBSplineCurve2d_ForEdgeuseIndex
 
 /*******************************************************************//**
-PURPOSE: rtn 3d SmBSplineSurface built from UsdBrepArrayData for Tgt FaceIndex
+PURPOSE: rtn 3d SmBSplineSurface built from UsdBrepPrimData for Tgt FaceIndex
          or NULL for errors.
 
 NOTES: required: m_lFaceBSplineSurface StartIndex vals set for lSurfaceIndex.
 ***********************************************************************/
 static SmBSplineSurface * smu_CreateSmBSplineSurface3d_ForFaceIndex
 ( const SmContext        & crContext,      // in : SmContext for new object construction
-  const UsdBrepArrayData & rArrays,        // in : all brep attribute values from UsdBrepData::BrepReadFromUsdStage()
-  UsdBrepArraySpans      & rSpans,         // in : Incremental rArrays first
+  const UsdBrepPrimData & rArrays,        // in : all brep attribute values from UsdBrepData::BrepReadFromUsdStage()
+  UsdBrepPrimSpans      & rSpans,         // in : Incremental rArrays first
   uint32_t                 lSurfaceIndex   // in : Index into NURB surface arrays (m_sFace_SurfaceNurb_*)
 )                         
 {                         
@@ -1384,14 +1384,14 @@ static SmBSplineSurface * smu_CreateSmBSplineSurface3d_ForFaceIndex
 } // end smu_CreateSmBSplineSurface3d_ForFaceIndex
 
 /*******************************************************************//**
-PURPOSE: Add smu_AddSmBSplineCurve2d_ToBrepArrayData data to appended arrays
+PURPOSE: Add smu_AddSmBSplineCurve2d_ToBrepData data to appended arrays
 
 NOTES: works for Edgeuse->UVTrimCurves
 ***********************************************************************/
-static SmStatus smu_AddSmBSplineCurve2d_ToBrepArrayData
+static SmStatus smu_AddSmBSplineCurve2d_ToBrepData
  (SmBSplineCurve   * pBSplineCurve2d,    // in : SmEdge being converted to an OmniSolidNurbsCurve, NULL = add empty Curve to Appended arrays
   SmBoolean          bSameOrientation,   // in : TRUE when the edgeuse runs in the same direction as its edge
-  UsdBrepArrayData & rArrays)            // i/o: Tgt UsdBrepArrayData to be appended with surface data
+  UsdBrepPrimData & rArrays)            // i/o: Tgt UsdBrepPrimData to be appended with surface data
 {
     // For NULL UVTrimCurves         
     if(pBSplineCurve2d == NULL)      
@@ -1461,7 +1461,7 @@ static SmStatus smu_AddSmBSplineCurve2d_ToBrepArrayData
 
     return SM_SUCCESS;
 
-} // end smu_AddSmBSplineCurve2d_ToBrepArrayData
+} // end smu_AddSmBSplineCurve2d_ToBrepData
 
 /*******************************************************************//**
 PURPOSE: Add SmBSplineCurve3d data to appended arrays
@@ -1469,10 +1469,10 @@ PURPOSE: Add SmBSplineCurve3d data to appended arrays
 NOTES: works for Edge->Curves and WireEdge->Curves
        set the tgt input token to oneof:[edge3dNurb, wireEdge3dNurb]
 ***********************************************************************/
-static SmStatus smu_AddSmBSplineCurve3d_ToBrepArrayData
+static SmStatus smu_AddSmBSplineCurve3d_ToBrepData
  (TfToken             tEdgeType,         // in : oneof:[edge3dNurb, wireEdge3dNurb]
   SmBSplineCurve    & rBSplineCurve3d,   // in : SmEdge being converted to an OmniSolidNurbsCurve 
-  UsdBrepArrayData  & rArrays)           // i/o: Tgt UsdBrepArrayData to be appended with surface data
+  UsdBrepPrimData  & rArrays)           // i/o: Tgt UsdBrepPrimData to be appended with surface data
 {
     // Get the NURBS
     gw_CURVE  * nurb      = rBSplineCurve3d.GetOrCreateGwNurbPointer();
@@ -1541,16 +1541,16 @@ static SmStatus smu_AddSmBSplineCurve3d_ToBrepArrayData
 
     return SM_SUCCESS;
 
-} // end smu_AddSmBSplineCurve3d_ToBrepArrayData
+} // end smu_AddSmBSplineCurve3d_ToBrepData
 
 /*******************************************************************//**
-PURPOSE: Internal function to add an SMLib surface to a UsdBrepArrayData
+PURPOSE: Internal function to add an SMLib surface to a UsdBrepPrimData
 
 NOTES:
 ***********************************************************************/
-static SmStatus smu_AddSmBSplineSurface_ToBrepArrayData
+static SmStatus smu_AddSmBSplineSurface_ToBrepData
  (const SmBSplineSurface  & crBSplineSurface,  // in : SmSurface being converted to an OmniSolidNurbsSurface          
-  UsdBrepArrayData        & rArrays)           // i/o: Tgt UsdBrepArrayData to be appended with surface data
+  UsdBrepPrimData        & rArrays)           // i/o: Tgt UsdBrepPrimData to be appended with surface data
 {
     // create the opacity texture as an alpha map for the untrimmed surface
     // SmFace * pFace = dynamic_cast<SmFace*>(crSmSurface.GetOwner());
@@ -1625,22 +1625,22 @@ static SmStatus smu_AddSmBSplineSurface_ToBrepArrayData
 
     return SM_SUCCESS;
 
-} // end smu_AddSmBSplineSurface_ToBrepArrayData
+} // end smu_AddSmBSplineSurface_ToBrepData
 
 /*******************************************************************/ /**
- PURPOSE: Return UsdBrepArrayData compacted local index given
+ PURPOSE: Return UsdBrepPrimData compacted local index given
           a SmBrepData local index and the array of 
           indices that have been removed from the list
 
  NOTES: 
  ***********************************************************************/
 int32_t smu_CompactLocalIndex               // rtn: compacted local index to be used when referencing UsdBreArrays that were built by compacting a BrepData array
-(int32_t           lBrepData_LocalIndex,    // in : SMlib BrepData local index pointing into an BrepData array that gets compacted into a UsdBrepArray array
- SmTArray<ULONG> & rSmBrep_RemovedIndices)  // in : array of local indices that are removed from the BrepData array when getting compacted into the UsdBrepArray array
+(int32_t           lBrepData_LocalIndex,    // in : SMlib BrepData local index pointing into an BrepData array that gets compacted into a UsdBrepPrim array
+ SmTArray<ULONG> & rSmBrep_RemovedIndices)  // in : array of local indices that are removed from the BrepData array when getting compacted into the UsdBrepPrim array
 {
   // locals
   uint32_t ii ;
-  int32_t lBrepArrayData_LocalIndex = lBrepData_LocalIndex;
+  int32_t lCompactedIndex = lBrepData_LocalIndex;
 
   // watch for undefined Indices - don't change the magic number
   if(lBrepData_LocalIndex == SM_UNDEF_ULONG)
@@ -1652,45 +1652,45 @@ int32_t smu_CompactLocalIndex               // rtn: compacted local index to be 
       // when BrepData_LocalIndex is larger than a RemovedIndex
       if (lBrepData_LocalIndex > (int32_t)rSmBrep_RemovedIndices[ii])
         {
-          // decrement UsdBrepArrayData_LocalIndex
-          lBrepArrayData_LocalIndex--;
+          // decrement the compacted index
+          lCompactedIndex--;
         } // end if lBrepData_LocalIndex > RemovedIndex check
     } // end iter RemovedIndex
 
   // all done
-  return lBrepArrayData_LocalIndex ;
+  return lCompactedIndex ;
 
 } // end smu_CompactLocalIndex
 
 /*******************************************************************//**
-PURPOSE: Add a set of SmBreps to an OmniSolidBrepArray prim
+PURPOSE: Add a set of SmBreps to an OmniSolidPrelimBrep prim
 
 NOTES: 
  1. pipeline:     std:vector<SmBrep*>  
-              =>  UsdBrepArrayData 
-              =>  UsdBrepArray
+              =>  UsdBrepPrimData 
+              =>  UsdBrepPrim
 ***********************************************************************/
 SmStatus BrepAppend_SMLibToUsd
  (std::vector<SmBrep*>   & rSmBreps,    // i/o: 'from' SmBreps being converted to an OmniSolidBrep
-                                        //      (an SmSdfPathAttribute(UsdBrepArraypath) is added to each SmBrep_ii.)
-  pxr::UsdPrim& rUsdBrepArray,          // in : read from prims
+                                        //      (an SmSdfPathAttribute(UsdBrepPrimpath) is added to each SmBrep_ii.)
+  pxr::UsdPrim& rUsdBrepPrim,          // in : read from prims
   bool           bExportUVCurves,       // in : when true, export Edgeuse UV trim curves (UVCurves) to USD
   bool           bBoundUnboundedFaceRanges // in : when true, replace unbounded face ranges with trim-curve bounds in USD only
  )
 {
   // Get the usd stage
-  pxr::UsdStageRefPtr stage = rUsdBrepArray.GetStage();
+  pxr::UsdStageRefPtr stage = rUsdBrepPrim.GetStage();
 
-  // get the path for the UsdBrepArray
-  pxr::SdfPath sBrepArrayPath = rUsdBrepArray.GetPath();
+  // get the path for the UsdBrepPrim
+  pxr::SdfPath sBrepPath = rUsdBrepPrim.GetPath();
 
-  // Get the UsdBrepArraySpecHandle
-  pxr::SdfPrimSpecHandle sUsdBrepArraySpecHandle = stage->GetRootLayer()->GetPrimAtPath(sBrepArrayPath);
+  // Get the UsdBrepPrimSpecHandle
+  pxr::SdfPrimSpecHandle sUsdBrepPrimSpecHandle = stage->GetRootLayer()->GetPrimAtPath(sBrepPath);
 
-  // no work - missing or dormant sUsdBrepArraySpecHandle input
-  if (!sUsdBrepArraySpecHandle || sUsdBrepArraySpecHandle->IsDormant())
+  // no work - missing or dormant sUsdBrepPrimSpecHandle input
+  if (!sUsdBrepPrimSpecHandle || sUsdBrepPrimSpecHandle->IsDormant())
     {
-      SER_MSG(SM_ERR_INVALID_INPUT, _T("no or dormant sUsdBrepArraySpecHandle input."));
+      SER_MSG(SM_ERR_INVALID_INPUT, _T("no or dormant sUsdBrepPrimSpecHandle input."));
     }
 
   // no work - missing input Breps
@@ -1699,43 +1699,74 @@ SmStatus BrepAppend_SMLibToUsd
       SER_MSG(SM_ERR_INVALID_INPUT, _T("no SmBrep provided to append."));
     }
 
+  // no work - the prim already holds its one Brep
+  if (GetUsdBrepPrim_BrepCount(rUsdBrepPrim) > 0)
+    {
+      SER_MSG(SM_ERR_INVALID_INPUT, _T("the PrelimBrep prim already holds a Brep."));
+    }
+
+  // A PrelimBrep prim holds one Brep: several Breps become an Xform with a child PrelimBrep prim, Brep_<ii>, per Brep.
+  if (rSmBreps.size() > 1)
+    {
+      std::vector<pxr::SdfPath> sChildPaths;
+      for (size_t ii = 0; ii < rSmBreps.size(); ++ii)
+        {
+          sChildPaths.push_back(sBrepPath.AppendChild(pxr::TfToken("Brep_" + std::to_string(ii))));
+          if (stage->GetPrimAtPath(sChildPaths.back()))
+            {
+              SER_MSG(SM_ERR_INVALID_INPUT, _T("a prim already exists at a Brep_<ii> child path."));
+            }
+        }
+      std::vector<pxr::SdfPath> sCreatedPaths;
+      for (size_t ii = 0; ii < rSmBreps.size(); ++ii)
+        {
+          pxr::UsdPrim sChild = stage->DefinePrim(sChildPaths[ii], pxr::TfToken("PrelimBrep"));
+          if (!sChild.IsValid())
+            {
+              for (auto it = sCreatedPaths.rbegin(); it != sCreatedPaths.rend(); ++it)
+                {
+                  stage->RemovePrim(*it);
+                }
+              SER_MSG(SM_ERR, _T("cannot create the Brep_<ii> child PrelimBrep prim."));
+            }
+          sCreatedPaths.push_back(sChildPaths[ii]);
+          std::vector<SmBrep*> sBrep_ii{rSmBreps[ii]};
+          SmStatus stat = BrepAppend_SMLibToUsd(sBrep_ii, sChild, bExportUVCurves, bBoundUnboundedFaceRanges);
+          if (stat != SM_SUCCESS)
+            {
+              for (auto it = sCreatedPaths.rbegin(); it != sCreatedPaths.rend(); ++it)
+                {
+                  stage->RemovePrim(*it);
+                }
+              return stat;
+            }
+        }
+      if (!rUsdBrepPrim.SetTypeName(pxr::TfToken("Xform")))
+        {
+          for (auto it = sCreatedPaths.rbegin(); it != sCreatedPaths.rend(); ++it)
+            {
+              stage->RemovePrim(*it);
+            }
+          SER_MSG(SM_ERR, _T("cannot set the parent prim type to Xform."));
+        }
+      return SM_SUCCESS;
+    }
+
   // locals
-  SdfPathVector    sPaths         = SdfPathVector{sBrepArrayPath};
-  uint32_t         lOldBrepCount  = GetUsdBrepArray_BrepCount(rUsdBrepArray) ; 
-  UsdBrepArrayData sArrays ;       // target appendedArray built from BrepData and then copied into the UsdBrepArray
+  SdfPathVector    sPaths         = SdfPathVector{sBrepPath};
+  UsdBrepPrimData sArrays ;       // target appendedArray built from BrepData and then copied into the UsdBrepPrim
                           
   // kludge - make sure CustomData source is loaded with string "SMLib" used later to skip heal steps
-  sUsdBrepArraySpecHandle->SetCustomData(UsdBrepSolidTokens->source, VtValue("SMLib"));
+  sUsdBrepPrimSpecHandle->SetCustomData(UsdBrepSolidTokens->source, VtValue("SMLib"));
   
-  // when OldBrepCount > 0, load existing UsdBrepArray Brep data into sArrays
-  if(lOldBrepCount > 0)
-    {
-      if(!BrepReadFromUsdStage(rUsdBrepArray,  // in : source UsdBrepArray
-                              sArrays))         // out: UsdBrepArrayData
-        {
-          SER_MSG(SM_ERR_INVALID_INPUT, _T("cannot read existing BrepArray data."));
-        }
-    }
-  else // when OldBrepCount == 0 - only load UsdBrepArray metadata
-    {
-      // UsdBrepArray.GetPrim() path - to be stored in SmBrep->Attributes built from this UsdBrepArrayData
-      sArrays.m_sPrimPath = rUsdBrepArray.GetPath() ;
-  
-      // no work - metadata fields not built here.  They're built in the Brep_ii loop in BrepAppend_SMLibToUsdBrep()
-      //   built below: sArrays.m_sBrepArray_BBox
-      //    sArrays.m_sCADSource ???
-      //   built below: sArrays.m_sBrepArray_MaterialPath
-      //   built below: sArrays.m_sBrepMaterial_BrepPathArray       
-      //   built below: sArrays.m_sBrepMaterial_BrepIndexArray 
-      //   built below: sArrays.m_sFaceMaterial_FaceIndexArray
-      //   built below: sArrays.m_sFaceMaterial_FacePathArray      
-    } // end no preexisting UsdBrepArray data branch
+  // UsdBrepPrim.GetPrim() path - to be stored in SmBrep->Attributes built from this UsdBrepPrimData
+  sArrays.m_sPrimPath = rUsdBrepPrim.GetPath() ;
   
 #ifdef SM_DEBUG_CODE
 SmBoolean bDebugMe = FALSE ; 
-  if(bDebugMe) // dump input: Brep to Output window, BrepData to file:["MoveSmBreps_ToUsdBrepArray_InputBrep0.smb"], UsdBrepArray to Output window
+  if(bDebugMe) // dump input: Brep to Output window, BrepData to file:["MoveSmBreps_ToUsdBrepPrim_InputBrep0.smb"], UsdBrepPrim to Output window
     {
-      std::string brepPathString(sBrepArrayPath.GetAsString());
+      std::string brepPathString(sBrepPath.GetAsString());
     
       // dump 1st SMLib SmBrep
       if(rSmBreps.size() > 0) 
@@ -1749,36 +1780,36 @@ SmBoolean bDebugMe = FALSE ;
       SmTArray<SmAttribute*> sAttributes ;
       pDbgBrepData_0->FromBrep(*pDbgBrep_0, sAttributes) ; 
     
-      // write BrepData to file:["MoveSmBreps_ToUsdBrepArray_InputBrep0.smb"]
+      // write BrepData to file:["MoveSmBreps_ToUsdBrepPrim_InputBrep0.smb"]
       if (usdBrep_CreateOutputFiles())
         {
-            std::string sPathString = "OutputFiles/MoveSmBreps_ToUsdBrepArray_InputBrep0.smb";
+            std::string sPathString = "OutputFiles/MoveSmBreps_ToUsdBrepPrim_InputBrep0.smb";
 
             // TRUE = open file and rewrite contents, FALSE= open file and append to end
             pDbgBrepData_0->WriteToFile(sPathString, SM_ASCII, TRUE);
 
             usdBrep_WriteString("\n\n  FILE_WRITE: " + sPathString + "\n");
          
-            // Dump input UsdBrepArray
-            UsdBrepData::Dump_PrimProperties(rUsdBrepArray); 
+            // Dump input UsdBrepPrim
+            UsdBrepData::Dump_PrimProperties(rUsdBrepPrim); 
         }
      }
 #endif // SM_DEBUG_CODE
 
-  // Add SmBreps to UsdBrepArrayData
-  SER(SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(rSmBreps, // i/o: in : 'from' SmBreps to convert to a UsdBrepArray
-                                                           //      out: an SmSdfPathAttribute(UsdBrepArraypath) is added to each SmBrep_ii.
-                                                 sArrays,  // i/o: in : UsdBrepArrayData with preexisting Brep data
+  // Add SmBreps to UsdBrepPrimData
+  SER(SMU_BrepConvert::BrepAppend_SMLibToUsdBrep(rSmBreps, // i/o: in : 'from' SmBreps to convert to a UsdBrepPrim
+                                                           //      out: an SmSdfPathAttribute(UsdBrepPrimpath) is added to each SmBrep_ii.
+                                                 sArrays,  // i/o: in : UsdBrepPrimData with preexisting Brep data
                                                            //      out: Augmented with rSmBreps data
-                                                 &sPaths,  // in : SdfPathVector of UsdBrepArray paths to be added to each SmBrep_ii as an SMLib attribute
+                                                 &sPaths,  // in : SdfPathVector of UsdBrepPrim paths to be added to each SmBrep_ii as an SMLib attribute
                                                  bExportUVCurves, // in : whether to export Edgeuse UV trim curves (UVCurves)
                                                  bBoundUnboundedFaceRanges)); // in : whether to bound unbounded face ranges in USD only
                                    
 #ifdef SM_DEBUG_CODE
-    if(bDebugMe) // dump UsdBrepArrayData
+    if(bDebugMe) // dump UsdBrepPrimData
       {
         // Dump sArrays
-        Dump_BrepArrayData(sArrays, TRUE); // TRUE  = also dump array data values, FALSE = dump only Topology obj counts
+        Dump_BrepData(sArrays, TRUE); // TRUE  = also dump array data values, FALSE = dump only Topology obj counts
         Dump_SMLibCounts(sArrays);
       }
 #endif // SM_DEBUG_CODE
@@ -1787,27 +1818,27 @@ SmBoolean bDebugMe = FALSE ;
       // Open the changeblock
       SdfChangeBlock sChangeBlock;
       
-      // Move Appended UsdBrepArrayData into rUsdBrepArray
-      if (!BrepWriteToUsdStage(sArrays, rUsdBrepArray))
+      // Move Appended UsdBrepPrimData into rUsdBrepPrim
+      if (!BrepWriteToUsdStage(sArrays, rUsdBrepPrim))
         {
-          SER_MSG(SM_ERR, _T("cannot write the Brep to the BrepArray prim."));
+          SER_MSG(SM_ERR, _T("cannot write the Brep to the PrelimBrep prim."));
         }
 
 #ifdef SM_DEBUG_CODE
-      if(bDebugMe) // dump UsdBrepArray - before closing SdfChangeBlock
+      if(bDebugMe) // dump UsdBrepPrim - before closing SdfChangeBlock
         {
-          // Dump UsdBrepArray
-          UsdBrepData::Dump_PrimProperties(rUsdBrepArray); 
+          // Dump UsdBrepPrim
+          UsdBrepData::Dump_PrimProperties(rUsdBrepPrim); 
         }
 #endif // SM_DEBUG_CODE
 
     } // close scope for ChangeBlock
 
 #ifdef SM_DEBUG_CODE
-  if(bDebugMe) // dump UsdBrepArray - after closing SdfChangeBlock
+  if(bDebugMe) // dump UsdBrepPrim - after closing SdfChangeBlock
     {
-      // Dump UsdBrepArray
-      UsdBrepData::Dump_PrimProperties(rUsdBrepArray); 
+      // Dump UsdBrepPrim
+      UsdBrepData::Dump_PrimProperties(rUsdBrepPrim); 
     }
 #endif // SM_DEBUG_CODE
 
@@ -1816,19 +1847,19 @@ SmBoolean bDebugMe = FALSE ;
 } // end BrepAppend_SMLibToUsd
 
 /*******************************************************************//**
-PURPOSE: Add a set of SmBreps to a UsdBrepArrayData struct
+PURPOSE: Add a set of SmBreps to a UsdBrepPrimData struct
 
 NOTES: 
  1. pipeline: for(ii = every input rSmBreps member) 
                 {    rSmBreps[ii] 
                   => SmBrepData_ii 
-                  => emplace_back(UsdBrepArrayData) 
+                  => emplace_back(UsdBrepPrimData) 
                 }
- 2. SmBrepData vs. UsdBrepArrayData organization:
+ 2. SmBrepData vs. UsdBrepPrimData organization:
      - SmBrepData       = lists of topology object data for one Brep
-     - UsdBrepArrayData = lists of associated arrays of topology object data for an array of Breps
+     - UsdBrepPrimData = lists of associated arrays of topology object data for an array of Breps
         +------------------++---------------------------------------------------------+
-        |   BrepData       ||            UsdBrepArrayData                             |
+        |   BrepData       ||            UsdBrepPrimData                             |
         |   1 list of      ||                                                         |
         +------------------++---------------------------------------------------------+
         |  Region Objects  || 1 set of associated Region arrays                       |
@@ -1844,11 +1875,11 @@ NOTES:
         |  Vertex Objects  || Divided sets of associatedShellVertex and Vertex arrays |
         |    m_vVertex     || == [ShellVertices, Vertices]                            |
         +------------------++---------------------------------------------------------+
- 3. When moving data from SMBrepData to usdBrepArrayData, the single SmBrepData
-    vertex and edge lists are split into the UsdBrepArrayData two pairs of lists,
+ 3. When moving data from SMBrepData to usdBrepData, the single SmBrepData
+    vertex and edge lists are split into the UsdBrepPrimData two pairs of lists,
     the list of Edgeuses is culled of its WireEdge-Edgeuses, and
     all stored indices to vertices, edges, and edgeuses must be adjusted to account for the split.
-   a. packing of usdBrepArrayData arrays:
+   a. packing of usdBrepData arrays:
         USD FaceEdges     = FaceEdges of m_vEdges in the order that they appear in m_vEdges
         USD WireEdges     = WireEdges of m_vEdges in the order that they appear in m_vEdges
         USD ShellVertices = ShellVertices of m_vShells in the order that they appear in m_vShells
@@ -1889,16 +1920,16 @@ NOTES:
                                                           pBrepData_ii->m_vEdges = [FaceEdges, WireEdges]
 ***********************************************************************/
 SmStatus BrepAppend_SMLibToUsdBrep
- (std::vector<SmBrep*>           & rSmBreps,   // i/o: in : 'from' SmBreps to convert to a UsdBrepArrayData
-                                               //      out: a SmSdfPathAttribute( UsdBrepArrayPath ) is added to each SmBrep_ii.
-  UsdBrepData::UsdBrepArrayData & rArrays,    // i/o: in : UsdBrepArrayData with preexisting Brep data
+ (std::vector<SmBrep*>           & rSmBreps,   // i/o: in : 'from' SmBreps to convert to a UsdBrepPrimData
+                                               //      out: a SmSdfPathAttribute( UsdBrepPrimPath ) is added to each SmBrep_ii.
+  UsdBrepData::UsdBrepPrimData & rArrays,    // i/o: in : UsdBrepPrimData with preexisting Brep data
                                                //      out: Augmented with rSmBreps data
-  SdfPathVector                  * pOptPaths,  // in : optional SdfPathVector of UsdBrepArrayPaths to be added to each SmBrep_ii as an SMLib attribute
+  SdfPathVector                  * pOptPaths,  // in : optional SdfPathVector of UsdBrepPrimPaths to be added to each SmBrep_ii as an SMLib attribute
   bool                             bExportUVCurves, // in : when true, export Edgeuse UV trim curves (UVCurves)
   bool                             bBoundUnboundedFaceRanges) // in : when true, replace unbounded face ranges with trim-curve bounds in USD only
 {                                              //      0x0 to ignore. default:[0x0]
     // locals
-    UsdBrepArraySpans sSpans ;                                  // associated index counts and offsets for rArrays
+    UsdBrepPrimSpans sSpans ;                                  // associated index counts and offsets for rArrays
     uint32_t          lNewBrepCount = rSmBreps.size() ;         // number of Breps to add to Arrays
     uint32_t          lOldBrepCount = rArrays.TotalBrepCount() ;
 
@@ -1909,7 +1940,7 @@ SmStatus BrepAppend_SMLibToUsdBrep
     SmBoolean bDebugMe = FALSE;
     if(bDebugMe)
       {
-        smu_sprintf(sBuff, _T("entering MoveSmBreps_ToBrepArray: newBrepCount:[%d]"), lNewBrepCount);
+        smu_sprintf(sBuff, _T("entering MoveSmBreps_ToBrep: newBrepCount:[%d]"), lNewBrepCount);
         smu_WriteBuffer(sBuff);
       }
 #endif // SM_DEBUG_CODE
@@ -1922,9 +1953,9 @@ SmStatus BrepAppend_SMLibToUsdBrep
         SmBrep               * pBrep_ii  = rSmBreps[ii] ;
         uint32_t               lBrepIndex   = lOldBrepCount + ii ;
         SmTArray<SmAttribute*> sAttributes; // working array for attributes - // TODO write these to USD
-        SmTArray<ULONG>        sSmBrep_VertexShell_VertexIndices ;      // list of all BrepData VertexShells_VertyexIndices - used to map SmBrepData to compacted usd BrepArrayData VertexIndices 
-        SmTArray<ULONG>        sSmBrep_WireEdge_CurveIndicies ;         // list of all BrepData WireEdge indices - used to map SmBrepData to compacted usd BrepArrayData WireEdgeIndices 
-        SmTArray<ULONG>        sSmBrep_LoopAndWireEdgeType_EUIndicies ; // list of all BrepData Loop_TYPE and WireEdge_TYPE Edgeuses indices - used to map SmBrepData to compacted usd BrepArrayData EdgeuseIndices 
+        SmTArray<ULONG>        sSmBrep_VertexShell_VertexIndices ;      // list of all BrepData VertexShells_VertyexIndices - used to map SmBrepData to compacted usd BrepData VertexIndices 
+        SmTArray<ULONG>        sSmBrep_WireEdge_CurveIndicies ;         // list of all BrepData WireEdge indices - used to map SmBrepData to compacted usd BrepData WireEdgeIndices 
+        SmTArray<ULONG>        sSmBrep_LoopAndWireEdgeType_EUIndicies ; // list of all BrepData Loop_TYPE and WireEdge_TYPE Edgeuses indices - used to map SmBrepData to compacted usd BrepData EdgeuseIndices 
 
         // Match analytic faces to their USD surface before FromBrep. Declared before
         // pBrepData_ii so the swaps are undone after that BrepData is deleted.
@@ -1969,7 +2000,7 @@ SmStatus BrepAppend_SMLibToUsdBrep
 
              if (usdBrep_CreateOutputFiles())              
                {
-                 std::string sPathString = TfStringPrintf("OutputFiles/AddSmBreps_ToUsdBrepArray_InputBrep%d.smb", ii );
+                 std::string sPathString = TfStringPrintf("OutputFiles/AddSmBreps_ToUsdBrepPrim_InputBrep%d.smb", ii );
 
                  // TRUE = open file and rewrite contents, FALSE= open file and append to end
                  pBrepData_ii->WriteToFile(sPathString, SM_ASCII, TRUE);
@@ -1997,7 +2028,7 @@ SmStatus BrepAppend_SMLibToUsdBrep
         uint32_t lNumVertices = pBrepData_ii->m_vVertices.GetSize();
         std::vector<SmBoolean> sLoopExportsUVCurves(lNumLoops, FALSE);
          
-        // BrepArray stores the tolerance needed to preserve the source topology.
+        // PrelimBrep stores the tolerance needed to preserve the source topology.
         // Use the largest effective face, edge, or vertex tolerance
         double sZoneTol3d = GetMaxZoneTol3d(pBrep_ii);
         SmXSectTol3d  sXSectTol3d  = SM_ZONE_TO_XSECTTOL3D(sZoneTol3d);
@@ -2056,15 +2087,15 @@ SmStatus BrepAppend_SMLibToUsdBrep
                                                    FALSE,  // FALSE = compute any box (not minimal box) larger than each contained face and edge (cheaper)
                                                    FALSE); // FALSE = return BBox as computed without an expansion,
 
-        // m_sBrepArray_BBox = union(LocalBBox, GlobalBBox), for all Breps being added to UsdBrepArrayData  
+        // m_sBrep_BBox = union(LocalBBox, GlobalBBox), for all Breps being added to UsdBrepPrimData  
         GfRange3d localRange(GfVec3d(sLocalBBox.GetUMin(), sLocalBBox.GetVMin(), sLocalBBox.GetWMin()),
                              GfVec3d(sLocalBBox.GetUMax(), sLocalBBox.GetVMax(), sLocalBBox.GetWMax()));
-        rArrays.m_sBrepArray_BBox.UnionWith(EnclosingFloatRange(localRange));
+        rArrays.m_sBrep_BBox.UnionWith(EnclosingFloatRange(localRange));
 
-        // Add UsdBrepArray sPath as an SmAttribute to Brep_ii
+        // Add UsdBrepPrim sPath as an SmAttribute to Brep_ii
         if(pOptPaths)
           {
-            SmSdfPathAttribute * pAttr  = new (cpContext) SmSdfPathAttribute(SM_AI_BREP_ARRAY, SM_AB_REFERENCE, *pOptPaths );
+            SmSdfPathAttribute * pAttr  = new (cpContext) SmSdfPathAttribute(SM_AI_BREP, SM_AB_REFERENCE, *pOptPaths );
             pBrep_ii->AddAttribute(pAttr);
           }
 
@@ -2074,12 +2105,6 @@ SmStatus BrepAppend_SMLibToUsdBrep
               {
                // add Brep object data                     
                rArrays.m_sBrepXSectTol3dArray.emplace_back(sXSectTol3d) ;                    // {Brep XSectTol3d},   one per Brep, sized:[BrepCnt]
-               rArrays.m_sBrepExtentArray    .emplace_back(GfVec3d(sLocalBBox.GetUMin(),     // {Brep BBoxMin:{XYZ}, 1st of 2 per Brep, sized:[2*BrepCnt]                         
-                                                                   sLocalBBox.GetVMin(),                                                 
-                                                                   sLocalBBox.GetWMin()));                            
-               rArrays.m_sBrepExtentArray    .emplace_back(GfVec3d(sLocalBBox.GetUMax(),     // {Brep BBoxMax:{XYZ}, 2nd of 2 per Brep                         
-                                                                   sLocalBBox.GetVMax(),                                                
-                                                                   sLocalBBox.GetWMax()));                            
                rArrays.m_sBrepRegionCountArray.emplace_back(lNumRegions) ;                   // {Brep Region Cnt} one per Brep, sized:[BrepCnt]
               }
 
@@ -2090,8 +2115,8 @@ SmStatus BrepAppend_SMLibToUsdBrep
                 TfToken        sRegionType = (rRegionData.m_bIsVoidFlag) ? UsdBrepSolidTokens->voidRegion   // gwc: rRegionData.m_bIsVoidFlag uses UNSURE for notSet.
                                                                          : UsdBrepSolidTokens->solidRegion; //      usd region:type has no notSet value. defaults to solidRegion
                 // add region data
-                rArrays.m_sRegionShellCountArray.emplace_back(rRegionData.m_lNumShells);  // {Loop cnt},                            one entry per BrepArray Region, sized:[TotalRegionCnt] 
-                rArrays.m_sRegionTypeArray      .emplace_back(sRegionType);               // {oneof:["solidRegion", "voidRegion"]}, one entry per BrepArray Region, sized:[TotalRegionCnt]
+                rArrays.m_sRegionShellCountArray.emplace_back(rRegionData.m_lNumShells);  // {Loop cnt},                            one entry per PrelimBrep Region, sized:[TotalRegionCnt] 
+                rArrays.m_sRegionTypeArray      .emplace_back(sRegionType);               // {oneof:["solidRegion", "voidRegion"]}, one entry per PrelimBrep Region, sized:[TotalRegionCnt]
               }
 
             // Shells, WireEdges, WireEdge->Curves, and ShellVertex Points
@@ -2115,9 +2140,9 @@ SmStatus BrepAppend_SMLibToUsdBrep
                                                                                   : UsdBrepSolidTokens->none ;
 
                 // add shell data
-                rArrays.m_sShellFaceuseCountArray .emplace_back(lFaceuseCnt) ;             // {Faceuse cnt},                     one entry per BrepArray Shell, sized:[TotalShellCnt]
-                rArrays.m_sShellWireEdgeCountArray.emplace_back(lWireEdgeCnt) ;            // {WireEdge cnt},                    one entry per BrepArray Shell, sized:[TotalShellCnt]
-                rArrays.m_sShellPointTypeArray    .emplace_back(tShellPointType) ;         // {oneof:["BrepPointAPI", "none"],}  one entry per BrepArray Shell, sized:[TotalShellCnt]
+                rArrays.m_sShellFaceuseCountArray .emplace_back(lFaceuseCnt) ;             // {Faceuse cnt},                     one entry per PrelimBrep Shell, sized:[TotalShellCnt]
+                rArrays.m_sShellWireEdgeCountArray.emplace_back(lWireEdgeCnt) ;            // {WireEdge cnt},                    one entry per PrelimBrep Shell, sized:[TotalShellCnt]
+                rArrays.m_sShellPointTypeArray    .emplace_back(tShellPointType) ;         // {oneof:["BrepPointAPI", "none"],}  one entry per PrelimBrep Shell, sized:[TotalShellCnt]
           
                 // for every shell WireEdge - append wireEdge and wireEdge->Curve3d data
                 for(uint32_t kk = 0; kk < lWireEdgeCnt; kk++)
@@ -2125,7 +2150,7 @@ SmStatus BrepAppend_SMLibToUsdBrep
                     SmEdge     * pWireEdge     = sShellWireEdges[kk] ;
                     SmEdgeData * pWireEdgeData = smu_FindEdgeDataObj_ForSmEdge(pWireEdge, pBrepData_ii->m_vEdges) ;
 
-                    // remember BrepData wireEdge indices - used later to map BrepData EdgeIndices into compacted USD BrepArray EdgeIndices
+                    // remember BrepData wireEdge indices - used later to map BrepData EdgeIndices into compacted USD PrelimBrep EdgeIndices
                     sSmBrep_WireEdge_CurveIndicies.Add(pWireEdgeData->m_lCurve) ;
 
                     // it's bad data when pWireEdgeData == NULL.  gwc??? need to decide on failure cases.
@@ -2140,11 +2165,11 @@ SmStatus BrepAppend_SMLibToUsdBrep
                     GfVec2i sWireEdgeVertices(rArrays.MapLocalToGlobal(pWireEdgeData->m_lStartVertex, sSpans.m_lVertexStartIndex),
                                               rArrays.MapLocalToGlobal(pWireEdgeData->m_lEndVertex,   sSpans.m_lVertexStartIndex) );
                     // add wireEdge data                              
-                    rArrays.m_sWireEdgeCurveTypeArray    .emplace_back(tWireEdgeCurveType);         // {oneof:["BrepCurve3dNurbAPI"]},    one entry per BrepArray WireEdge, sized:[TotalWireEdgeCnt]
+                    rArrays.m_sWireEdgeCurveTypeArray    .emplace_back(tWireEdgeCurveType);         // {oneof:["BrepCurve3dNurbAPI"]},    one entry per PrelimBrep WireEdge, sized:[TotalWireEdgeCnt]
                                                                                                     //   in the future add options for analytics:["wireEdge_BrepCurveCircleAPI", ...]
-                    rArrays.m_sWireEdgeRangeArray        .emplace_back(dWireEdgeParamMin);          // {CrvStartParam},   1st of 2 per BrepArray WireEdge, sized:[2*TotalWireEdgeCnt]
-                    rArrays.m_sWireEdgeRangeArray        .emplace_back(dWireEdgeParamMax);          // {CrvEndParam},     2nd of 2 per BrepArray WireEdge, sized:[2*TotalWireEdgeCnt]
-                    rArrays.m_sWireEdgeVertexIndicesArray.emplace_back(sWireEdgeVertices);          // {Global StartVtxIndex, Global EndVtxIndex}, one entry per BrepArray WireEdge, sized:[TotalWireEdgeCnt]
+                    rArrays.m_sWireEdgeRangeArray        .emplace_back(dWireEdgeParamMin);          // {CrvStartParam},   1st of 2 per PrelimBrep WireEdge, sized:[2*TotalWireEdgeCnt]
+                    rArrays.m_sWireEdgeRangeArray        .emplace_back(dWireEdgeParamMax);          // {CrvEndParam},     2nd of 2 per PrelimBrep WireEdge, sized:[2*TotalWireEdgeCnt]
+                    rArrays.m_sWireEdgeVertexIndicesArray.emplace_back(sWireEdgeVertices);          // {Global StartVtxIndex, Global EndVtxIndex}, one entry per PrelimBrep WireEdge, sized:[TotalWireEdgeCnt]
                                                     
                     // wireEdge curve
                     SmCurve        * pWireEdgeCurve      = pWireEdge->GetCurve() ;
@@ -2174,8 +2199,8 @@ SmStatus BrepAppend_SMLibToUsdBrep
                
                     SM_ASSERT_MSG(pBSplineCurve != NULL, _T("SMU_BrepConvert::BrepAppend_SMLibToUsd: WireEdge Curve is NULL - needs debugging"));
 
-                    // copy BSplineCurve data into  UsdBrepArrayData
-                    smu_AddSmBSplineCurve3d_ToBrepArrayData(UsdBrepCurveTokens->wireEdge3dNurb, 
+                    // copy BSplineCurve data into  UsdBrepPrimData
+                    smu_AddSmBSplineCurve3d_ToBrepData(UsdBrepCurveTokens->wireEdge3dNurb, 
                                                             *pBSplineCurve, 
                                                             rArrays) ; 
                   } // end iter every wireEdge 
@@ -2184,7 +2209,7 @@ SmStatus BrepAppend_SMLibToUsdBrep
                 if(tShellPointType == UsdBrepSolidTokens->brepPointAPI)
                   {
 
-                    // remember BrepData ShellVertex indices - used later to map BrepData VertexIndices into compacted USD BrepArray VertexIndices
+                    // remember BrepData ShellVertex indices - used later to map BrepData VertexIndices into compacted USD PrelimBrep VertexIndices
                     sSmBrep_VertexShell_VertexIndices.Add(rShellData.m_lVertex) ; 
 
                     // shell vertex point
@@ -2365,11 +2390,11 @@ SmStatus BrepAppend_SMLibToUsdBrep
                   }
 
                 // add face data                          
-                rArrays.m_sFaceLoopCountArray  .emplace_back(rFaceData.m_lNumLoops);   // {LoopCount},                        one entry per BrepArray Face, sized:[TotalFaceCnt]
+                rArrays.m_sFaceLoopCountArray  .emplace_back(rFaceData.m_lNumLoops);   // {LoopCount},                        one entry per PrelimBrep Face, sized:[TotalFaceCnt]
                 rArrays.m_sFaceSurfaceTypeArray.emplace_back(tFaceSurfaceType);        // {oneof:["BrepSurfaceNurbAPI","BrepSurfaceSphereAPI"]}, one per Face, sized:[TotalFaceCnt]
-                rArrays.m_sFaceTrimTypeArray   .emplace_back(tFaceTrimType);           // {oneof:["rectangular", "general"]}, one entry per BrepArray Face, sized:[TotalFaceCnt]    
-                rArrays.m_sFaceRangeArray      .emplace_back(sFaceUVMin);              // {UVDomain:[UVMin] },              two entries per BrepArray Face, sized:[TotalFaceCnt]
-                rArrays.m_sFaceRangeArray      .emplace_back(sFaceUVMax);              // {UVDomain:[UVMax] },              two entries per BrepArray Face, sized:[TotalFaceCnt]
+                rArrays.m_sFaceTrimTypeArray   .emplace_back(tFaceTrimType);           // {oneof:["rectangular", "general"]}, one entry per PrelimBrep Face, sized:[TotalFaceCnt]    
+                rArrays.m_sFaceRangeArray      .emplace_back(sFaceUVMin);              // {UVDomain:[UVMin] },              two entries per PrelimBrep Face, sized:[TotalFaceCnt]
+                rArrays.m_sFaceRangeArray      .emplace_back(sFaceUVMax);              // {UVDomain:[UVMax] },              two entries per PrelimBrep Face, sized:[TotalFaceCnt]
 
                 // face surface - FromBrep maps a surface not owned by its face (invalid Brep) to SM_NO_OBJECT
                 AERN_MSG(rFaceData.m_lSurface < pBrepData_ii->m_vSurfaces.GetSize(),
@@ -2494,7 +2519,7 @@ SmStatus BrepAppend_SMLibToUsdBrep
                       }
 
                     // add face->surface data to sArray
-                    smu_AddSmBSplineSurface_ToBrepArrayData(*pBSplineSurface, rArrays) ;
+                    smu_AddSmBSplineSurface_ToBrepData(*pBSplineSurface, rArrays) ;
                   }
 
               } // end Faces
@@ -2516,8 +2541,8 @@ SmStatus BrepAppend_SMLibToUsdBrep
                        _T("SMU_BrepConvert::BrepAppend_SMLibToUsd: Incorrect LoopType"));
   
                 // add Loop data                             
-                rArrays.m_sLoopEdgeuseCountArray.emplace_back(lEdgeuseCount) ;           // {EdgeuseCount},       one entry per BrepArray Loop, sized:[TotalLoopCnt]
-                rArrays.m_sLoopVertexIndexArray .emplace_back(lGlobalLoopVertexIndex) ;  // {Global VertexIndex}, one entry per BrepArray Loop, sized:[TotalLoopCnt]
+                rArrays.m_sLoopEdgeuseCountArray.emplace_back(lEdgeuseCount) ;           // {EdgeuseCount},       one entry per PrelimBrep Loop, sized:[TotalLoopCnt]
+                rArrays.m_sLoopVertexIndexArray .emplace_back(lGlobalLoopVertexIndex) ;  // {Global VertexIndex}, one entry per PrelimBrep Loop, sized:[TotalLoopCnt]
                                                                                          //    where VertexIndex = Loop_ii's vertex index when loop:edgeuseCount[ii] == 0, else ignored.
               }
 
@@ -2572,15 +2597,15 @@ SmStatus BrepAppend_SMLibToUsdBrep
                                                        : lEU_TopEUNext_GlobalIndex ;
                                                                                                     
                 // add Edgeuse data
-                rArrays.m_sEdgeuseEdgeIndexArray      .emplace_back(lEU_Edge_GlobalIndex); // {compacted global EdgeIndex}, one entry per BrepArray Edge_Edgeuse, sized:[TotalEdge_EdgeuseCnt]
-                rArrays.m_sEdgeuseOrientationTypeArray.emplace_back(tEU_OrientType);       // {oneof:["same", "opposite"],  one entry per BrepArray Edge_Edgeuse, sized:[TotalEdge_EdgeuseCnt] 
+                rArrays.m_sEdgeuseEdgeIndexArray      .emplace_back(lEU_Edge_GlobalIndex); // {compacted global EdgeIndex}, one entry per PrelimBrep Edge_Edgeuse, sized:[TotalEdge_EdgeuseCnt]
+                rArrays.m_sEdgeuseOrientationTypeArray.emplace_back(tEU_OrientType);       // {oneof:["same", "opposite"],  one entry per PrelimBrep Edge_Edgeuse, sized:[TotalEdge_EdgeuseCnt] 
                                                                                            //    where same   = edgeuse's UVTrimCurve runs in the same direction as the edge's curve and
                                                                                            //                   represents the owning edge's binormal side connecting to a face.
                                                                                            //    and opposite = edgeuse's UVTrimCurve runs in the opposite direction and
                                                                                            //                   represents the edge's other side connecting to a face.
-                rArrays.m_sEdgeuseNextRadialEUIndexArray.emplace_back(lEU_NextRadialEU_GlobalIndex); // {global next radial EdgeuseIndex},   one entry per BrepArray Edgeuse, sized:[TotalEdgeuseCnt]
+                rArrays.m_sEdgeuseNextRadialEUIndexArray.emplace_back(lEU_NextRadialEU_GlobalIndex); // {global next radial EdgeuseIndex},   one entry per PrelimBrep Edgeuse, sized:[TotalEdgeuseCnt]
                                                                                                      //    where  nextRadialEdgeuse = index of the nextRadialEdgeuse in a right-hand-rule traversal around the edgeuse's edge.
-                rArrays.m_sEdgeuseThisRadialEntryTypeArray.emplace_back(tEU_RadialEntryType);        // {oneof:["topEntry", "bottomEntry"]}, one entry per BrepArray Edgeuse, sized:[TotalEdgeuseCnt]
+                rArrays.m_sEdgeuseThisRadialEntryTypeArray.emplace_back(tEU_RadialEntryType);        // {oneof:["topEntry", "bottomEntry"]}, one entry per PrelimBrep Edgeuse, sized:[TotalEdgeuseCnt]
                                                                                                      //    where topEntry    = a {topFaceSideEntry botFaceSideExit}, traversal of this edgeuse's face during a right hand traversal around the edgeuse's edge.
                                                                                                      //    where bottomEntry = a {botFaceSideEntry topFaceSideExit}, traversal of this edgeuse's face during a right hand traversal around the edgeuse's edge.
                                                                       
@@ -2600,9 +2625,9 @@ SmStatus BrepAppend_SMLibToUsdBrep
                     //                                    : rEUData.m_pEdgeuse2 ? rEUData.m_pEdgeuse2->GetUVTrimCurve()
                     //                                    : NULL ; 
                     const SmStatus sUvCurveStatus =
-                        smu_AddSmBSplineCurve2d_ToBrepArrayData(pBSplineCurve2d,         // in : BSplineCurve to Append, NULL = add empty BrepCurve with VertexCount == 0
+                        smu_AddSmBSplineCurve2d_ToBrepData(pBSplineCurve2d,         // in : BSplineCurve to Append, NULL = add empty BrepCurve with VertexCount == 0
                                                                rEUData.m_bOrientation, // in : edgeuse orientation relative to the edge
-                                                               rArrays) ;               // i/o: UsdBrepArrayData being appended.
+                                                               rArrays) ;               // i/o: UsdBrepPrimData being appended.
                     if (sUvCurveStatus != SM_SUCCESS)
                       {
                         // UV trims are optional. Preserve the edgeuse/UV-curve one-to-one record
@@ -2652,11 +2677,11 @@ SmStatus BrepAppend_SMLibToUsdBrep
                                                        sSpans.m_lVertexStartIndex) );
            
                 // add edge data                              
-                rArrays.m_sEdgeCurveTypeArray    .emplace_back(tEdgeCurveType);            // {oneof:["BrepCurve3dNurbAPI"]},    one entry per BrepArray Edge, sized:[TotalEdgeCnt]
+                rArrays.m_sEdgeCurveTypeArray    .emplace_back(tEdgeCurveType);            // {oneof:["BrepCurve3dNurbAPI"]},    one entry per PrelimBrep Edge, sized:[TotalEdgeCnt]
                                                                                            //         in the future add options for analytics:["edge_BrepCurveCircleAPI", ...]
-                rArrays.m_sEdgeRangeArray        .emplace_back(dEdgeParamMin);             // {CrvStartParam},   1st of 2 per BrepArray Edge, sized:[2*TotalEdgeCnt]
-                rArrays.m_sEdgeRangeArray        .emplace_back(dEdgeParamMax);             // {CrvEndParam},     2nd of 2 per BrepArray Edge, sized:[2*TotalEdgeCnt]
-                rArrays.m_sEdgeVertexIndicesArray.emplace_back(sEdgeVertices);             // {Global StartVtxIndex, Global EndVtxIndex}, one per BrepArray Edge, sized:[TotalEdgeCnt]
+                rArrays.m_sEdgeRangeArray        .emplace_back(dEdgeParamMin);             // {CrvStartParam},   1st of 2 per PrelimBrep Edge, sized:[2*TotalEdgeCnt]
+                rArrays.m_sEdgeRangeArray        .emplace_back(dEdgeParamMax);             // {CrvEndParam},     2nd of 2 per PrelimBrep Edge, sized:[2*TotalEdgeCnt]
+                rArrays.m_sEdgeVertexIndicesArray.emplace_back(sEdgeVertices);             // {Global StartVtxIndex, Global EndVtxIndex}, one per PrelimBrep Edge, sized:[TotalEdgeCnt]
           
                 // edge curve
                 SmCurve        * pEdgeCurve    = pEdge->GetCurve() ;
@@ -2687,8 +2712,8 @@ SmStatus BrepAppend_SMLibToUsdBrep
 
                 SM_ASSERT_MSG(pBSplineCurve != NULL, _T("SMU_BrepConvert::BrepAppend_SMLibToUsd: Edge Curve is NULL - needs debugging"));
 
-                // copy BSplineCurve data into UsdBrepArrayData
-                smu_AddSmBSplineCurve3d_ToBrepArrayData(UsdBrepCurveTokens->edge3dNurb, 
+                // copy BSplineCurve data into UsdBrepPrimData
+                smu_AddSmBSplineCurve3d_ToBrepData(UsdBrepCurveTokens->edge3dNurb, 
                                                         *pBSplineCurve, 
                                                         rArrays) ; 
               } // end iter every Edge 
@@ -2707,7 +2732,7 @@ SmStatus BrepAppend_SMLibToUsdBrep
                 TfToken           tVertexPointType = UsdBrepSolidTokens->brepPointAPI ;  // (in the future may add option for MultiPoints:["BrepMultiPointAPI"])
 
                 // add vertex data                          
-                rArrays.m_sVertexPointTypeArray.emplace_back(UsdBrepSolidTokens->brepPointAPI); // {oneof:["BrepPointAPI", "none"]}, one entry per BrepArray Vertex, sized:[TotalVertexCnt]
+                rArrays.m_sVertexPointTypeArray.emplace_back(UsdBrepSolidTokens->brepPointAPI); // {oneof:["BrepPointAPI", "none"]}, one entry per PrelimBrep Vertex, sized:[TotalVertexCnt]
                                                                                             //   in the future may add option for MultiPoints:["vertex_BrepMultiPointAPI"]
 
                 // add vertex->Point data
@@ -2724,7 +2749,7 @@ SmStatus BrepAppend_SMLibToUsdBrep
         sClean.Clear();
         delete pBrepData_ii;
         SER(sAnalyticFaceOrientation.Restore());
-      } // end iter every SmBrep_ii being added to UsdBrepArrayGprim and UsdBrepArray
+      } // end iter every SmBrep_ii being added to UsdBrepPrimGprim and UsdBrepPrim
 
 #ifdef SM_DEBUG_CODE
     if(bDebugMe)
@@ -2741,7 +2766,7 @@ SmStatus BrepAppend_SMLibToUsdBrep
 
          if (usdBrep_CreateOutputFiles())              
           {
-             std::string sPathString = "OutputFiles/AddSmBreps_ToUsdBrepArray() InputBrep0_To_BrepData.smb";
+             std::string sPathString = "OutputFiles/AddSmBreps_ToUsdBrepPrim() InputBrep0_To_BrepData.smb";
 
              // TRUE = open file and rewrite contents, FALSE= open file and append to end
              pDbgBrepData_0->WriteToFile(sPathString, SM_ASCII, TRUE);
@@ -2750,18 +2775,18 @@ SmStatus BrepAppend_SMLibToUsdBrep
           }
 
          // rArrays = data built from input Breps
-         smu_sprintf(sBuff, _T("\n\n  AddSmBreps_ToUsdBrepArray(): Begin dump of Output_BrepArrayData with %d Breps"), rSmBreps.size()) ;
+         smu_sprintf(sBuff, _T("\n\n  AddSmBreps_ToUsdBrepPrim(): Begin dump of Output_BrepData with %d Breps"), rSmBreps.size()) ;
          smu_WriteBuffer(sBuff) ;
-         Dump_BrepArrayData(rArrays, TRUE); // TRUE  = also dump array data values, FALSE = dump only Topology obj counts
+         Dump_BrepData(rArrays, TRUE); // TRUE  = also dump array data values, FALSE = dump only Topology obj counts
          Dump_SMLibCounts(rArrays);
-         smu_sprintf(sBuff, _T("\n\n  AddSmBreps_ToUsdBrepArray(): End dump of Output_BrepArrayData with %d Breps"), rSmBreps.size()) ;
+         smu_sprintf(sBuff, _T("\n\n  AddSmBreps_ToUsdBrepPrim(): End dump of Output_BrepData with %d Breps"), rSmBreps.size()) ;
          smu_WriteBuffer(sBuff) ;
        }
 #endif // SM_DEBUG_CODE
 
   return SM_SUCCESS;
 
-} // end SMU_BrepConvert::AppendSmBreps_ToBrepArrayData
+} // end SMU_BrepConvert::AppendSmBreps_ToBrepData
 
 static bool IsFatalBrepImportStatus(SmStatus status)
 {
@@ -2792,40 +2817,38 @@ NOTES: The caller owns every nonNULL pBrep until it transfers or deletes the
 ***********************************************************************/
 SmStatus BrepMove_UsdToSMLibWithResults
  (const SmContext                    & crSmContext,
-  const pxr::UsdGeomGprim           & crUsdBrepArray,
+  const pxr::UsdGeomGprim           & crUsdBrepPrim,
   std::vector<BrepImportResult>     & rResults,
   SmBoolean                           bHealerIsEnabled,
   SmBoolean                           bStopAfterFailure)
 {
     TCHAR sPathBuff[SMU_TBLOCK_SIZE];
-    StdStringToTCHAR(crUsdBrepArray.GetPrim().GetPath().GetAsString(), sPathBuff, SMU_TBLOCK_SIZE);
+    StdStringToTCHAR(crUsdBrepPrim.GetPrim().GetPath().GetAsString(), sPathBuff, SMU_TBLOCK_SIZE);
 
 #ifdef SM_DEBUG_CODE
     SmBoolean bDebugMe = FALSE;
     TCHAR     sBuff[SMU_TBLOCK_SIZE];
 #endif // SM_DEBUG_CODE
 
-    UsdBrepArrayData sArrays;
-    UsdBrepArraySpans sCursor; // starts for packed Brep iBrep; conversion never touches it
-    UsdBrepArraySpans sSpans;
-    std::vector<BrepImportResult> sNewResults;
+    UsdBrepPrimData sArrays;
+    UsdBrepPrimSpans sSpans;
 
-    const uint32_t lBrepCount = GetUsdBrepArray_BrepCount(crUsdBrepArray.GetPrim());
+    const uint32_t lBrepCount = GetUsdBrepPrim_BrepCount(crUsdBrepPrim.GetPrim());
     if (lBrepCount == 0)
       {
         TCHAR sMessage[SM_TBLOCK_SIZE];
         SM_SPRINTF(sMessage,
-                   _T("BrepMove_UsdToSMLibWithResults: prim [%.800s] contains no packed Breps"),
+                   _T("BrepMove_UsdToSMLibWithResults: prim [%.800s] contains no Brep"),
                    sPathBuff);
         ERR_MSG(sMessage);
         return SM_ERR_INVALID_INPUT;
       }
 
-    if (!BrepReadFromUsdStage(crUsdBrepArray.GetPrim(), sArrays))
+    if (!BrepReadFromUsdStage(crUsdBrepPrim.GetPrim(), sArrays))
       {
         TCHAR sMessage[SM_TBLOCK_SIZE];
         SM_SPRINTF(sMessage,
-                   _T("BrepMove_UsdToSMLibWithResults: cannot read BrepArray data for prim [%.800s]"),
+                   _T("BrepMove_UsdToSMLibWithResults: cannot read PrelimBrep data for prim [%.800s]"),
                    sPathBuff);
         ERR_MSG(sMessage);
         return SM_ERR_INVALID_INPUT;
@@ -2839,50 +2862,31 @@ SmStatus BrepMove_UsdToSMLibWithResults
                     sPathBuff,
                     lBrepCount);
         smu_WriteBuffer(sBuff);
-        Dump_BrepArrayData(sArrays, TRUE);
+        Dump_BrepData(sArrays, TRUE);
         Dump_SMLibCounts(sArrays);
       }
 #endif // SM_DEBUG_CODE
 
-    sNewResults.reserve(sArrays.TotalBrepCount());
-    for (uint32_t iBrep = 0; iBrep < sArrays.TotalBrepCount(); ++iBrep)
+    // A PrelimBrep prim holds one Brep: BrepReadFromUsdStage rejects a prim that packs several.
+    const uint32_t iBrep = 0;
+    BrepImportResult sResult;
+    sResult.iPackedBrepIndex = iBrep;
+
+    // In continuing mode, validate the Brep's array spans before construction.
+    // Strict mode lets the converter do the same validation itself.
+    if (!bStopAfterFailure &&
+        !sSpans.SetStartsAndCountsForBrepIndex(sArrays, iBrep, FALSE, TRUE))
       {
-        // In continuing mode, validate packed-member boundaries before
-        // construction. Strict mode lets the one-member converter do the same
-        // validation once, then stops on its first failure. Conversion
-        // advances some geometry start indices while consuming the member, so
-        // it works on a copy and sCursor stays at this member's starts.
-        if (!bStopAfterFailure &&
-            !sCursor.SetStartsAndCountsForBrepIndex(sArrays, iBrep, FALSE, TRUE))
-          {
-            BrepImportResult sResult;
-            sResult.iPackedBrepIndex = iBrep;
-            sResult.status = SM_ERR_INVALID_INPUT;
-            sResult.bRemainingMembersSkipped = iBrep + 1 < sArrays.TotalBrepCount();
-            sNewResults.push_back(sResult);
-
-            TCHAR sMessage[SM_TBLOCK_SIZE];
-            if (sResult.bRemainingMembersSkipped)
-              {
-                SM_SPRINTF(
-                    sMessage,
-                    _T("BrepMove_UsdToSMLibWithResults: malformed packed-member boundary for prim [%.800s], packed Brep index %u; remaining members skipped"),
-                    sPathBuff,
-                    static_cast<unsigned int>(iBrep));
-              }
-            else
-              {
-                SM_SPRINTF(
-                    sMessage,
-                    _T("BrepMove_UsdToSMLibWithResults: malformed packed-member boundary for prim [%.800s], packed Brep index %u"),
-                    sPathBuff,
-                    static_cast<unsigned int>(iBrep));
-              }
-            ERR_MSG(sMessage);
-            break;
-          }
-
-        sSpans = sCursor;
+        sResult.status = SM_ERR_INVALID_INPUT;
+        TCHAR sMessage[SM_TBLOCK_SIZE];
+        SM_SPRINTF(
+            sMessage,
+            _T("BrepMove_UsdToSMLibWithResults: malformed Brep data for prim [%.800s]"),
+            sPathBuff);
+        ERR_MSG(sMessage);
+      }
+    else
+      {
         SmBrep* pBrep = NULL;
         SmStatus stat = BrepMove_OneUsdBrepToSMLib(
             crSmContext, sArrays, sSpans, iBrep, pBrep, bHealerIsEnabled);
@@ -2894,14 +2898,10 @@ SmStatus BrepMove_UsdToSMLibWithResults
         if (IsFatalBrepImportStatus(stat))
           {
             delete pBrep;
-            DeleteBrepImportResults(sNewResults);
             return stat;
           }
 
-        BrepImportResult sResult;
-        sResult.iPackedBrepIndex = iBrep;
         sResult.status = stat;
-
         if (stat == SM_SUCCESS)
           {
             sResult.pBrep = pBrep;
@@ -2910,34 +2910,18 @@ SmStatus BrepMove_UsdToSMLibWithResults
           {
             if (pBrep != NULL)
               {
-                ERR_MSG(_T("BrepMove_UsdToSMLibWithResults: failed member conversion returned a nonNULL Brep"));
+                ERR_MSG(_T("BrepMove_UsdToSMLibWithResults: failed conversion returned a nonNULL Brep"));
               }
             delete pBrep;
 
             TCHAR sMessage[SMU_TBLOCK_SIZE];
             SM_SPRINTF(
                 sMessage,
-                _T("BrepMove_UsdToSMLibWithResults: conversion failed for prim [%.800s], packed Brep index %u"),
-                sPathBuff,
-                static_cast<unsigned int>(iBrep));
+                _T("BrepMove_UsdToSMLibWithResults: conversion failed for prim [%.800s]"),
+                sPathBuff);
             ERR_MSG(sMessage);
           }
-
-        sNewResults.push_back(sResult);
-        if (stat != SM_SUCCESS && bStopAfterFailure)
-          {
-            break;
-          }
-
-        // Move sCursor to the next member's starts, walking only this member
-        // (in strict mode the converter has just walked this member, so this walk cannot fail)
-        if (bStopAfterFailure)
-          {
-            (void)sCursor.SetStartsAndCountsForBrepIndex(sArrays, iBrep, FALSE, TRUE);
-          }
-        sCursor.IncrementStartIndices();
       }
-
 #ifdef SM_DEBUG_CODE
     if (bDebugMe)
       {
@@ -2949,29 +2933,27 @@ SmStatus BrepMove_UsdToSMLibWithResults
       }
 #endif // SM_DEBUG_CODE
 
-    rResults.insert(rResults.end(), sNewResults.begin(), sNewResults.end());
+    rResults.push_back(sResult);
     return SM_SUCCESS;
 }
 
 /*******************************************************************/ /**
-PURPOSE: Convert an OmniSolidBrep prim into a list of SmBreps
+PURPOSE: Convert an OmniSolidBrep prim into an SmBrep appended to rSmBreps
 
-NOTES: Creates all Breps in same SmContext. Conversion is all-or-nothing:
-       when any packed Brep fails, all Breps created by this call are deleted
-       and pre-existing entries in rSmBreps are preserved.
+NOTES: Pre-existing entries in rSmBreps are preserved; nothing is appended
+       on failure.
 
-RETURNS: SM_SUCCESS only when every packed Brep converts successfully;
-         otherwise, the first conversion error.
+RETURNS: SM_SUCCESS when the Brep converts; otherwise the conversion error.
 ***********************************************************************/
 SmStatus BrepMove_UsdToSMLib
  (const SmContext         & crSmContext,
-  const pxr::UsdGeomGprim & crUsdBrepArray,
+  const pxr::UsdGeomGprim & crUsdBrepPrim,
   std::vector<SmBrep*>    & rSmBreps,
   SmBoolean                 bHealerIsEnabled)
 {
     std::vector<BrepImportResult> sResults;
     SmStatus stat = BrepMove_UsdToSMLibWithResults(
-        crSmContext, crUsdBrepArray, sResults, bHealerIsEnabled, TRUE);
+        crSmContext, crUsdBrepPrim, sResults, bHealerIsEnabled, TRUE);
     if (stat != SM_SUCCESS)
       {
         DeleteBrepImportResults(sResults);
@@ -3015,18 +2997,18 @@ SmStatus BrepMove_UsdToSMLib
 }
 
 /*******************************************************************/ /**
-PURPOSE: Move one AppendedBrepArrayData item into an SmBrep object
+PURPOSE: Move one AppendedBrepData item into an SmBrep object
 
 NOTES:
- 1. pipeline: =     UsdBrepArrayData[iBrepIndex]  
+ 1. pipeline: =     UsdBrepPrimData[iBrepIndex]  
                 =>  SmBrepData_ii  
                 =>  prSmBrep_ii
 
- 2. SmBrepData vs. UsdBrepArrayData organization:
+ 2. SmBrepData vs. UsdBrepPrimData organization:
      - SmBrepData       = lists of topology object data for one Brep
-     - UsdBrepArrayData = lists of associated arrays of topology object data for an array of Breps
+     - UsdBrepPrimData = lists of associated arrays of topology object data for an array of Breps
         +------------------++---------------------------------------------------------+
-        |   BrepData       ||            UsdBrepArrayData                             |
+        |   BrepData       ||            UsdBrepPrimData                             |
         |   1 list of      ||                                                         |
         +------------------++---------------------------------------------------------+
         |  Region Objects  || 1 set of associated Region arrays                       |
@@ -3042,7 +3024,7 @@ NOTES:
         |  Vertex Objects  || Divided sets of associatedShellVertex and Vertex arrays |
         |    m_vVertex     || == [ShellVertices, Vertices]                            |
         +------------------++---------------------------------------------------------+
- 3. When moving data from usdBrepArrayData to SMBrepData, the UsdBrepArrayData
+ 3. When moving data from usdBrepData to SMBrepData, the UsdBrepPrimData
     pair of Edge and WireEdge lists are combined into a single SmBrepData Edge list,
     pair of ShellVertex and Vertex lists are combined into a single SmBrepData Vertex list,
     and the Edgeuse list is the combination of the FaceEdge-Edgeuses and new WireEdge-Edgeuses.
@@ -3089,8 +3071,8 @@ NOTES:
 ***********************************************************************/
 SmStatus BrepMove_OneUsdBrepToSMLib
  (const SmContext         & crSmContext,    // in : Context in which prSmBrep is created 
-  const UsdBrepArrayData  & rArrays,        // in : all brep attribute values from BrepReadFromUsdStage()
-  UsdBrepArraySpans       & rSpans,         // i/o: Container for Brep_ii object count and 1stIndex values computed from the rArrays member arrays.
+  const UsdBrepPrimData  & rArrays,        // in : all brep attribute values from BrepReadFromUsdStage()
+  UsdBrepPrimSpans       & rSpans,         // i/o: Container for Brep_ii object count and 1stIndex values computed from the rArrays member arrays.
   uint32_t                  iBrepIndex,     // in : Index of Tgt Brep to convert to a SmBrep    
   SmBrep                 *& prSmBrep_ii,    // out: created new SmBrep for iBrepIndex     
   SmBoolean                 bHealerIsEnabled) // in : default TRUE: healer is enabled  FALSE: disable healer
@@ -3138,7 +3120,7 @@ SmBoolean bDebugMe = FALSE;
       {
         if (usdBrep_CreateOutputFiles())              
           {
-            std::string sPathString = TfStringPrintf("OutputFiles/BrepMove_OneUsdBrepToSMLib() InputBrepArray[%d]_To_OutputBrepData.smb", iBrepIndex);
+            std::string sPathString = TfStringPrintf("OutputFiles/BrepMove_OneUsdBrepToSMLib() InputBrep[%d]_To_OutputBrepData.smb", iBrepIndex);
 
             // TRUE = open file and rewrite contents, FALSE= open file and append to end
             pBrepData_ii->WriteToFile(sPathString, SM_ASCII, TRUE);
@@ -3237,15 +3219,15 @@ SmBoolean bDebugMe = FALSE;
 } // end SMU_BrepConvert::BrepMove_OneUsdBrepToSMLib
 
 /*******************************************************************/ /**
-PURPOSE: move one AppendedBrepArrayData object into an SmBrepData object
+PURPOSE: move one AppendedBrepData object into an SmBrepData object
 
 NOTES:
- 1. pipeline: = UsdBrepArrayData[iBrepIndex] =>  SmBrepData_ii
+ 1. pipeline: = UsdBrepPrimData[iBrepIndex] =>  SmBrepData_ii
 ***********************************************************************/
 SmStatus BrepMove_OneUsdBrepToSMLibData
  (const SmContext         & crSmContext,     // in : Context in which prSmBrep is created 
-  const UsdBrepArrayData  & rArrays,         // in : all brep attribute values from BrepReadFromUsdStage()
-  UsdBrepArraySpans       & rSpans,          // i/o: Container for Brep_ii object count and 1stIndex values computed from the rArrays member arrays.
+  const UsdBrepPrimData  & rArrays,         // in : all brep attribute values from BrepReadFromUsdStage()
+  UsdBrepPrimSpans       & rSpans,          // i/o: Container for Brep_ii object count and 1stIndex values computed from the rArrays member arrays.
   uint32_t                  iBrepIndex,      // in : Index of Tgt Brep to convert to a SmBrep    
   SmBrepData             *& prSmBrepData_ii, // out: created new SmBrep for iBrepIndex            
   SmTArray<SmAttribute*>  & rAttributes)     // out: list of all attributes referenced by index by members of prSmBrepData_ii
@@ -3266,7 +3248,7 @@ SmStatus BrepMove_OneUsdBrepToSMLibData
       }
 
     // rArrays.StartIndex values for iBrepIndex
-    //   note: - no work when iBrepIndex == UsdBrepArraySpans.m_lBrepIndex
+    //   note: - no work when iBrepIndex == UsdBrepPrimSpans.m_lBrepIndex
     //           (which is the case when called from the loop in BrepMove_UsdToSMLib)
     if(!rSpans.SetStartsAndCountsForBrepIndex(rArrays,     // eff: set Brep_ii start index and count values by walking
                                                             //      array data for every Brep up to Brep_ii
@@ -3278,7 +3260,7 @@ SmStatus BrepMove_OneUsdBrepToSMLibData
                                                             //      FALSE= set Brep_ii icounts=0, ready for next move Brep call.
                                                             //      default:[FALSE]
       {
-        SER_MSG(SM_ERR_INVALID_INPUT, _T("BrepMove_OneUsdBrepToSMLibData: malformed packed BrepArray data"));
+        SER_MSG(SM_ERR_INVALID_INPUT, _T("BrepMove_OneUsdBrepToSMLibData: malformed PrelimBrep data"));
       }
 
     prSmBrepData_ii = new (crSmContext) SmBrepData(FALSE, SM_DS_USD);
@@ -3294,9 +3276,9 @@ SmStatus BrepMove_OneUsdBrepToSMLibData
 SmBoolean bDebugMe = FALSE;
     if (bDebugMe)
       {
-        Dump_BrepArrayData(rArrays, FALSE) ; // FALSE = dump only Topology obj counts, TRUE = also dump array data values
+        Dump_BrepData(rArrays, FALSE) ; // FALSE = dump only Topology obj counts, TRUE = also dump array data values
         Dump_SMLibCounts(rArrays);
-        Dump_BrepArraySpans(rArrays, rSpans, FALSE) ; // FALSE = dump only Topology obj counts, TRUE = also dump array data values
+        Dump_BrepSpans(rArrays, rSpans, FALSE) ; // FALSE = dump only Topology obj counts, TRUE = also dump array data values
       }
 #endif // SM_DEBUG_CODE
                                                           
@@ -3349,10 +3331,10 @@ SmBoolean bDebugMe = FALSE;
                   } // end iter BrepMaterialPaths_ii 
               } // end if perBrep materials exist branch
             
-            // no perBrep material covers this Brep - inherit the BrepArray material, if it has one
-            if(sMaterialPaths.empty() && !rArrays.m_sBrepArray_MaterialPath.IsEmpty())
+            // no perBrep material covers this Brep - inherit the PrelimBrep material, if it has one
+            if(sMaterialPaths.empty() && !rArrays.m_sBrep_MaterialPath.IsEmpty())
               {
-                sMaterialPaths = SdfPathVector{rArrays.m_sBrepArray_MaterialPath};
+                sMaterialPaths = SdfPathVector{rArrays.m_sBrep_MaterialPath};
               }
 
             // when BrepMaterial was found - add attribute to prSmBrepData_ii
@@ -3376,7 +3358,7 @@ SmBoolean bDebugMe = FALSE;
 
             // store crUsdBrep PrimPath as the last SmAttribute in Attributes array
             SdfPathVector        sPrimPaths = SdfPathVector{rArrays.m_sPrimPath} ;  
-            SmSdfPathAttribute * pAttr  = new (crSmContext) SmSdfPathAttribute(SM_AI_BREP_ARRAY, SM_AB_REFERENCE, sPrimPaths);
+            SmSdfPathAttribute * pAttr  = new (crSmContext) SmSdfPathAttribute(SM_AI_BREP, SM_AB_REFERENCE, sPrimPaths);
             prSmBrepData_ii->m_vAttributes.Add(rAttributes.GetSize());
             rAttributes.Add(pAttr);
           } // end Brep Attributes
@@ -3972,7 +3954,7 @@ SmBoolean bDebugMe = FALSE;
                                 _T("BrepMove_OneUsdBrepToSMLibData: Face material index is out of bounds"));
                       }
 
-                    // Face material indices are global to the packed BrepArray.
+                    // Face material indices are global to the packed PrelimBrep.
                     // Only attach users owned by the member currently being converted.
                     if (static_cast<uint32_t>(lFaceData_GlobalIndex) < rSpans.m_lFaceStartIndex ||
                         static_cast<uint32_t>(lFaceData_GlobalIndex) - rSpans.m_lFaceStartIndex >= rSpans.m_lFaceCount)
@@ -4028,7 +4010,7 @@ SmBoolean bDebugMe = FALSE;
 
             case 1: // vertex loop
             { 
-                // UsdBrepArrayData should never store a no object value
+                // UsdBrepPrimData should never store a no object value
                 if (rArrays.m_sLoopVertexIndexArray[iGlobal] == USDBREP_NO_OBJECT_INDEX)
                 {
                     TF_RUNTIME_ERROR(
@@ -4216,7 +4198,7 @@ SmBoolean bDebugMe = FALSE;
               {
                 // a vertex index past this Brep's vertices
                 TCHAR sMessage[SM_TBLOCK_SIZE];
-                SM_SPRINTF( sMessage, _T("BrepMove_OneUsdBrepToSMLibData: Malformed BrepArray: vertex index out of range for edge index %u"), iGlobal);
+                SM_SPRINTF( sMessage, _T("BrepMove_OneUsdBrepToSMLibData: Malformed PrelimBrep: vertex index out of range for edge index %u"), iGlobal);
                 ERR_MSG(sMessage);
                 return SM_ERR_INVALID_INPUT;
               }
@@ -4336,7 +4318,7 @@ SmBoolean bDebugMe = FALSE;
               {
                 // An unknown curve type would leave the edge without a curve.
                 TCHAR sMessage[SM_TBLOCK_SIZE];
-                SM_SPRINTF( sMessage, _T("BrepMove_OneUsdBrepToSMLibData: Malformed BrepArray: unsupported edge curve type for edge index %u"), iGlobal);
+                SM_SPRINTF( sMessage, _T("BrepMove_OneUsdBrepToSMLibData: Malformed PrelimBrep: unsupported edge curve type for edge index %u"), iGlobal);
                 ERR_MSG(sMessage);
                 return SM_ERR_INVALID_INPUT;
               }
@@ -4383,7 +4365,7 @@ SmBoolean bDebugMe = FALSE;
               {
                 // a vertex index past this Brep's vertices
                 TCHAR sMessage[SM_TBLOCK_SIZE];
-                SM_SPRINTF( sMessage, _T("BrepMove_OneUsdBrepToSMLibData: Malformed BrepArray: vertex index out of range for wire edge index %u"), iGlobal);
+                SM_SPRINTF( sMessage, _T("BrepMove_OneUsdBrepToSMLibData: Malformed PrelimBrep: vertex index out of range for wire edge index %u"), iGlobal);
                 ERR_MSG(sMessage);
                 return SM_ERR_INVALID_INPUT;
               }
@@ -4503,7 +4485,7 @@ SmBoolean bDebugMe = FALSE;
               {
                 // An unknown curve type would leave the wire edge without a curve.
                 TCHAR sMessage[SM_TBLOCK_SIZE];
-                SM_SPRINTF( sMessage, _T("BrepMove_OneUsdBrepToSMLibData: Malformed BrepArray: unsupported wire edge curve type for wire edge index %u"), iGlobal);
+                SM_SPRINTF( sMessage, _T("BrepMove_OneUsdBrepToSMLibData: Malformed PrelimBrep: unsupported wire edge curve type for wire edge index %u"), iGlobal);
                 ERR_MSG(sMessage);
                 return SM_ERR_INVALID_INPUT;
               }
@@ -4560,7 +4542,7 @@ SmBoolean bDebugMe = FALSE;
           // write pBrepData_ii to file
           if (usdBrep_CreateOutputFiles())              
           {
-            std::string sPathString = TfStringPrintf("OutputFiles/MoveOneBrepArrayDataItem_ToSmBrepData__OutputBrepData%d.smb", iBrepIndex);
+            std::string sPathString = TfStringPrintf("OutputFiles/MoveOneBrepDataItem_ToSmBrepData__OutputBrepData%d.smb", iBrepIndex);
 
             // TRUE = open file and rewrite contents, FALSE= open file and append to end
             prSmBrepData_ii->WriteToFile(sPathString, SM_ASCII, TRUE);

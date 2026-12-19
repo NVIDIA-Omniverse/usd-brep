@@ -46,14 +46,14 @@ def main():
     parser.add_argument(
         "--brep-only",
         action="store_true",
-        help="Run only the BrepArray pass; skip the full asset-validator pass",
+        help="Run only the PrelimBrep pass; skip the full asset-validator pass",
     )
     parser.add_argument(
         "--workers",
         type=int,
         default=None,
         metavar="N",
-        help="Parallel worker count for the BrepArray pass (default: half of CPU cores; use 1 for serial)",
+        help="Parallel worker count for the PrelimBrep pass (default: half of CPU cores; use 1 for serial)",
     )
     args = parser.parse_args()
 
@@ -74,8 +74,8 @@ def main():
         brep_only=args.brep_only,
     )
 
-    if result.brep_array_count == 0:
-        print(f"[BrepUsdSchemaValidator] No BrepArray prims in {result.identifier}, skipping BA rules", flush=True)
+    if result.brep_count == 0:
+        print(f"[BrepUsdSchemaValidator] No PrelimBrep prims in {result.identifier}, skipping BA rules", flush=True)
     if result.messages:
         print(f"\n[Validator] {result.failure_count} issue(s) in {result.identifier}:", flush=True)
         for message in result.messages:

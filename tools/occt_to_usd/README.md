@@ -3,7 +3,7 @@
 
 # occt_to_usd
 
-Converts an OpenCASCADE `.brep` file to a USD file with a `BrepArray` prim. It reads both
+Converts an OpenCASCADE `.brep` file to a USD file with a `PrelimBrep` prim. It reads both
 ASCII and binary `.brep` files, and does not need OpenCASCADE: it parses the file itself
 (`source/OCCT_BREP_IMPORT`) and writes USD through [BREP_STAGING](../../source/BREP_STAGING/README.md)
 and [BREP_USD_DATA](../../source/BREP_USD_DATA/README.md).

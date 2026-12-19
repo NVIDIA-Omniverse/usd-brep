@@ -59,6 +59,7 @@
 #include <pxr/base/plug/plugin.h>
 
 // USD Core headers
+#include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/tokens.h>
 

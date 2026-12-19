@@ -3,7 +3,9 @@
 
 """Opening a stage with pxr before and after importing usd_brep. Each case needs a fresh interpreter."""
 
+import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -11,7 +13,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-CUBE = Path(__file__).resolve().parents[3] / "TestFiles" / "usd_validator_TestFiles" / "CubeBrepArray.usda"
+CUBE = Path(__file__).resolve().parents[3] / "TestFiles" / "usd_validator_TestFiles" / "CubeBrep.usda"
 
 # Windows loads extension DLLs from added directories only, as in test_heal_file.py.
 PROLOGUE = """
@@ -43,7 +45,7 @@ class TestSchemaRegistrationOrder(unittest.TestCase):
             print("breps:", len(usd_brep.usd.import_breps(sys.argv[1])))
             """
         )
-        self.assertIn("breps: 2", stdout)
+        self.assertIn("breps: 1", stdout)
 
     def test_stage_opened_before_importing_usd_brep(self):
         stdout = run(
@@ -58,6 +60,31 @@ class TestSchemaRegistrationOrder(unittest.TestCase):
             """
         )
         self.assertIn("registered after a USD stage was opened", stdout)
+
+    def test_earlier_versions_plugin_is_reported(self):
+        """An earlier version's plugin knows the applied APIs but not PrelimBrep, so import must fail, not misread."""
+        spec = importlib.util.find_spec("usd_brep")
+        candidates = [os.environ.get("OMNISOLID_PLUGIN_PATH", "")]
+        candidates += [str(Path(spec.origin).parent / up / "omniSolid" / "resources") for up in (".", "../..")]
+        resources = next(Path(c) for c in candidates if c and (Path(c) / "plugInfo.json").is_file())
+        with tempfile.TemporaryDirectory() as tmp:
+            # An installed plugin's folder, which usd_brep then takes as already registered.
+            old = Path(tmp) / "omniSolid" / "resources"
+            old.mkdir(parents=True)
+            for name in ("plugInfo.json", "generatedSchema.usda"):
+                (old / name).write_text((resources / name).read_text().replace("PrelimBrep", "BrepArray"))
+            stdout = run(
+                f"""
+                from pxr import Plug
+                Plug.Registry().RegisterPlugins({str(old)!r})
+                import usd_brep
+                try:
+                    usd_brep.usd.import_breps(sys.argv[1])
+                except RuntimeError as exc:
+                    print(exc)
+                """
+            )
+        self.assertIn("an earlier version's plugin", stdout)
 
     def test_import_leaves_schema_types_open(self):
         """Importing usd_brep must not fix OpenUSD's schema types against plugins registered after it."""
@@ -77,7 +104,7 @@ class TestSchemaRegistrationOrder(unittest.TestCase):
             )
         self.assertIn("known: True", stdout)
 
-    def test_api_schemas_apply_only_to_brep_array(self):
+    def test_api_schemas_apply_only_to_prelim_brep(self):
         # apiSchemaCanOnlyApplyTo used to name OmniSolidBrepArray, the C++ type name, so CanApplyAPI raised.
         stdout = run(
             """
@@ -85,11 +112,11 @@ class TestSchemaRegistrationOrder(unittest.TestCase):
             from pxr import Usd
             stage = Usd.Stage.CreateInMemory()
             nurb = Usd.SchemaRegistry.GetTypeFromSchemaTypeName("BrepSurfaceNurbAPI")
-            for type_name in ("BrepArray", "Xform"):
+            for type_name in ("PrelimBrep", "Xform"):
                 print(type_name, bool(stage.DefinePrim("/" + type_name, type_name).CanApplyAPI(nurb)))
             """
         )
-        self.assertIn("BrepArray True", stdout)
+        self.assertIn("PrelimBrep True", stdout)
         self.assertIn("Xform False", stdout)
 
 

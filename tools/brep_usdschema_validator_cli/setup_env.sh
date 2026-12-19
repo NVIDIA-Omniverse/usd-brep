@@ -135,7 +135,7 @@ else
 fi
 echo ""
 echo "You can now run the brep_usdschema_validator (from repo root):"
-echo '  python3 tools/brep_usdschema_validator_cli/brep_array_handler.py "path/to/your/file.usda"'
+echo '  python3 tools/brep_usdschema_validator_cli/brep_handler.py "path/to/your/file.usda"'
 echo ""
 echo "Note: These environment variables are only set for this shell session."
 echo "To make them persistent, you can source this script in your shell profile:"

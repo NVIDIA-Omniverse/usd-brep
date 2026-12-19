@@ -126,7 +126,7 @@ public:
     // of the parameter rectangle. Returns false (pCurve2d == null) when no pcurve on iSurface is found.
     bool ResolveCoedgePCurve(const Coedge& rCoedge, int iSurface, CoedgePCurve& rOut) const;
 
-    // Prepare a loop for BrepArray staging: demote OCCT degenerated pole edges (same start/end
+    // Prepare a loop for PrelimBrep staging: demote OCCT degenerated pole edges (same start/end
     // vertex) to vertex singularities by removing their coedges, then order the remaining coedges as a
     // connected cycle. Raw file loops keep their pole coedges until face-domain detection has used their
     // pcurves, so this is called by the staging driver rather than BuildLoop.

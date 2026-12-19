@@ -14,7 +14,7 @@
  *      de Boor NURBS evaluators, and the analytic inverse-projection routines. Verified via
  *      known closed-form points and evaluate->inverse-project round-trips to identity.
  *
- * These functions take plain GfVec arguments (no UsdBrepArrayData / USD stage required), so the
+ * These functions take plain GfVec arguments (no UsdBrepPrimData / USD stage required), so the
  * test is a self-contained ConsoleApp that needs only the USD core libraries at runtime. It
  * returns a non-zero exit code if any check fails, so it can gate CI.
  * ******************************************************************************************************************/

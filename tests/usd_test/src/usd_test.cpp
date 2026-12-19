@@ -27,7 +27,7 @@
 #include "SmCrvOnSurf.h"
 
 // omni_solid_brep_data
-#include "UsdBrepArrayData.h"
+#include "UsdBrepPrimData.h"
 #include "UsdBrepWrite.h"
 #include "UsdBrepRead.h"
 #include "UsdBrepDebugTools.h"
@@ -116,10 +116,10 @@ SmStatus TranslateUsdToSmlib(
 } // end TranslateUsdToSmlib
 
 /***********************************************************************
-PURPOSE --- Recursively convert every BrepArray prim under sRootPrimIn to SmBreps, appending them to rBreps.
+PURPOSE --- Recursively convert every PrelimBrep prim under sRootPrimIn to SmBreps, appending them to rBreps.
 
 NOTES --- Recursion assumes all children of the brep belong to it. That is, any nurbs patch that lives within the
-          sDbgUsdBrepArray hierarchy will not be read in separate from the brep read.
+          sDbgUsdBrepPrim hierarchy will not be read in separate from the brep read.
           Similarly, nurbsPatches are assumed to not be nested.
           Argument pBrep is a collector of loose geometry.  Any nurbs patches that don't exist within a brep
           Will be turned into SmFaces within pBrep. pBrep is returned as an item in rBreps.
@@ -134,15 +134,15 @@ SmStatus GetBrepsFromUsd(UsdPrim& sRootPrimIn, const SmContext& crContext, SmTAr
     {
         const UsdPrimTypeInfo& crPrimTypeInfo = child.GetPrimTypeInfo();
 
-        // when the child is a BrepArray
-        if (crPrimTypeInfo.GetTypeName() == TfToken("BrepArray"))
+        // when the child is a PrelimBrep
+        if (crPrimTypeInfo.GetTypeName() == TfToken("PrelimBrep"))
         {
             // move USD Breps to SMLib Breps
             std::vector<SmBrep*> sBreps;
             SER(SMU_BrepConvert::BrepMove_UsdToSMLib(
                 crContext, (UsdGeomGprim)child, sBreps, bHealerIsEnabled));
 
-            // Transfer the completely converted BrepArray to the output.
+            // Transfer the completely converted PrelimBrep to the output.
             for (SmBrep* pNewBrep : sBreps)
             {
                 if (pNewBrep != NULL)
@@ -201,7 +201,7 @@ SmStatus BuildSmAssembly(
         }
 #endif // SM_DEBUG_CODE
 
-        // Get the prim sBrepArrayName
+        // Get the prim sBrepName
         sName = instance.GetPrimPath().GetName();
         sWideName = std::wstring(sName.begin(), sName.end());
 
@@ -257,8 +257,8 @@ SmStatus BuildSmAssembly(
 #endif // SM_DEBUG_CODE
 
                 // Create the instance of the brep or Assembly
-                if (crPrimTypeInfo.GetTypeName() == TfToken("BrepArray"))
-                // if (sComponentPrim.IsA<OmniSolidBrepArray>())
+                if (crPrimTypeInfo.GetTypeName() == TfToken("PrelimBrep"))
+                // if (sComponentPrim.IsA<OmniSolidPrelimBrep>())
                 {
                     // Get the Brep
                     SmBrep* pBrep = sBrepMap.GetValueAt(sComponentPrim.GetPath().GetHash());
@@ -280,7 +280,7 @@ SmStatus BuildSmAssembly(
 
                         pBrep = sBreps[0];
 
-                        // Add a mapping from the sDbgUsdBrepArray -> SmBrep
+                        // Add a mapping from the sDbgUsdBrepPrim -> SmBrep
                         sBrepMap.AddUnique(sComponentPrim.GetPath().GetHash(), pBrep);
 
                         // Transfer ownership to the import result. The map is
@@ -364,13 +364,13 @@ SmStatus ImportFromUsd(
         // Set variant to Brep
         if (sPrim.HasVariantSets())
         {
-            sPrim.GetVariantSet("modelVariant").SetVariantSelection("UsdBrepArrayFromSmBrep");
+            sPrim.GetVariantSet("modelVariant").SetVariantSelection("UsdBrepPrimFromSmBrep");
             continue;
         }
 
-        // This assumes 1 brep per BrepArray. Needs a more general adjustment
-        if (crPrimTypeInfo.GetTypeName() == TfToken("BrepArray"))
-        // if (sPrim.IsA<OmniSolidBrepArray>())
+        // This assumes 1 brep per PrelimBrep. Needs a more general adjustment
+        if (crPrimTypeInfo.GetTypeName() == TfToken("PrelimBrep"))
+        // if (sPrim.IsA<OmniSolidPrelimBrep>())
         {
             // Get the Brep
             SmBrep* pBrep = sBrepMap.GetValueAt(sPrimPathHash);
@@ -390,7 +390,7 @@ SmStatus ImportFromUsd(
 
                 pBrep = sBreps[0];
 
-                // Add a mapping from the sDbgUsdBrepArray -> SmBrep
+                // Add a mapping from the sDbgUsdBrepPrim -> SmBrep
                 sBrepMap.AddUnique(sPrimPathHash, pBrep);
 
                 // Record the output
@@ -455,8 +455,8 @@ SmStatus ImportFromUsd(
     bool bREeset;
     std::vector<UsdGeomXformOp> XformOps;
 
-    // if (sRootPrimIn.IsA<OmniSolidBrepArray>())
-    if (crPrimTypeInfo.GetTypeName() == TfToken("BrepArray"))
+    // if (sRootPrimIn.IsA<OmniSolidPrelimBrep>())
+    if (crPrimTypeInfo.GetTypeName() == TfToken("PrelimBrep"))
     {
         // Get the applied Breps
         std::vector<SmBrep*> sBreps;
@@ -606,66 +606,66 @@ SmStatus ExportToUsd(const std::string& sOutputFilename, SmAssembly& rAssembly, 
     // Get root layer
     SdfLayerHandle sRootLayerhandle = sStage->GetRootLayer();
 
-    // Create UsdBrepArrays on the stage
+    // Create UsdBrepPrims on the stage
     for (ULONG ii = 0; ii < lNumBreps; ++ii)
     {
         // Create the root of this Brep object
-        std::string sBrepArrayName("Brep" + std::to_string(ii));
-        SdfPath sBrepArrayPath(sBrepArrayName);
+        std::string sBrepName("Brep" + std::to_string(ii));
+        SdfPath sBrepPath(sBrepName);
 
         // Create the model primspec on the root layer
-        // GWC:REPLACED  SdfPrimSpecHandle sBrepArrayParentPrimSpecHandle = SdfPrimSpec::New(sRootLayerhandle, sBrepArrayName, SdfSpecifierDef,
+        // GWC:REPLACED  SdfPrimSpecHandle sBrepParentPrimSpecHandle = SdfPrimSpec::New(sRootLayerhandle, sBrepName, SdfSpecifierDef,
         // "Xform");
-        pxr::UsdPrim sBrepArrayParentPrim = sStage->DefinePrim(sBrepArrayPath, TfToken("Xform"));
-        pxr::SdfPrimSpecHandle sBrepArrayParentPrimSpecHandle = sRootLayerhandle->GetPrimAtPath(sBrepArrayParentPrim.GetPath());
+        pxr::UsdPrim sBrepParentPrim = sStage->DefinePrim(sBrepPath, TfToken("Xform"));
+        pxr::SdfPrimSpecHandle sBrepParentPrimSpecHandle = sRootLayerhandle->GetPrimAtPath(sBrepParentPrim.GetPath());
 
         // Set the brep Kind=component
-        sBrepArrayParentPrimSpecHandle->SetKind(KindTokens->component);
+        sBrepParentPrimSpecHandle->SetKind(KindTokens->component);
 
         // Set empty xform
         VtArray<TfToken> xformOpList;
         pxr::SdfAttributeSpecHandle xformOpOrderAttr = UsdBrepData::setAttributeSpec(
-            sBrepArrayParentPrimSpecHandle,
+            sBrepParentPrimSpecHandle,
             UsdGeomTokens->xformOpOrder,
             SdfValueTypeNames->TokenArray,
             VtValue(xformOpList)
         );
         if (!xformOpOrderAttr)
         {
-            std::string sstring = "Error: Failed to set xformOpOrder attribute on BrepArray parent\n";
+            std::string sstring = "Error: Failed to set xformOpOrder attribute on PrelimBrep parent\n";
             usdBrep_WriteString(sstring);
         }
 
         // Set the prototype brep invisible
         pxr::SdfAttributeSpecHandle visibilityAttr = UsdBrepData::setAttributeSpec(
-            sBrepArrayParentPrimSpecHandle,
+            sBrepParentPrimSpecHandle,
             UsdGeomTokens->visibility,
             SdfValueTypeNames->Token,
             VtValue(UsdGeomTokens->invisible)
         );
         if (!visibilityAttr)
         {
-            std::string sstring = "Error: Failed to set visibility attribute on BrepArray parent\n";
+            std::string sstring = "Error: Failed to set visibility attribute on PrelimBrep parent\n";
             usdBrep_WriteString(sstring);
         }
 
         // Add a variant set to the brep prim
-        SdfVariantSpecHandle sVariantSpecHandle = SdfCreateVariantInLayer(sRootLayerhandle, sBrepArrayPath, "modelVariant", "UsdBrepArrayFromSmBrep");
-        sBrepArrayParentPrimSpecHandle->SetVariantSelection("modelVariant", "UsdBrepArrayFromSmBrep");
+        SdfVariantSpecHandle sVariantSpecHandle = SdfCreateVariantInLayer(sRootLayerhandle, sBrepPath, "modelVariant", "UsdBrepPrimFromSmBrep");
+        sBrepParentPrimSpecHandle->SetVariantSelection("modelVariant", "UsdBrepPrimFromSmBrep");
         {
             std::string sBrepTopoName = "BrepTopo";
             std::vector<SmBrep*> sThisBrep = { sBreps[ii] };
-            pxr::UsdPrim sUsdBrepArray = sStage->GetPrimAtPath(sBrepArrayPath);
+            pxr::UsdPrim sUsdBrepPrim = sStage->GetPrimAtPath(sBrepPath);
 
-            SE(SMU_BrepConvert::BrepAppend_SMLibToUsd(sThisBrep, sUsdBrepArray));
+            SE(SMU_BrepConvert::BrepAppend_SMLibToUsd(sThisBrep, sUsdBrepPrim));
         }
 
         // Create the UsdMesh
         if (pbExportMeshVariant && *pbExportMeshVariant == TRUE)
         {
             // Add the mesh as a variant.  Set the mesh as the default selection so, e.g., composer renders the brep on load
-            sVariantSpecHandle = SdfCreateVariantInLayer(sRootLayerhandle, sBrepArrayPath, "modelVariant", "meshFromBrep");
-            sBrepArrayParentPrimSpecHandle->SetVariantSelection("modelVariant", "meshFromBrep");
+            sVariantSpecHandle = SdfCreateVariantInLayer(sRootLayerhandle, sBrepPath, "modelVariant", "meshFromBrep");
+            sBrepParentPrimSpecHandle->SetVariantSelection("modelVariant", "meshFromBrep");
 
             std::string sMeshName = "mesh";
             SdfPrimSpecHandle sMeshPrimSpecHandle = SdfPrimSpec::New(sVariantSpecHandle->GetPrimSpec(), sMeshName, SdfSpecifierDef, "Mesh");
@@ -932,8 +932,8 @@ SmStatus ExportToUsd(const std::string& sOutputFilename, const SmTArray<SmBrep*>
 
         // Add a variant set to the model prim
         std::string sMeshName = "mesh" + std::to_string(ii);
-        std::string sBrepArrayName = "Brep" + std::to_string(ii);
-        SdfPath sBrepArrayPath(sBrepArrayName), sMeshPath(sMeshName);
+        std::string sBrepName = "Brep" + std::to_string(ii);
+        SdfPath sBrepPath(sBrepName), sMeshPath(sMeshName);
         SdfVariantSpecHandle sVariantSpecHandle = SdfCreateVariantInLayer(
             sModelPrimSpecHandle.GetSpec().GetLayer(),
             sModelPrimSpecHandle->GetPath(),
@@ -954,22 +954,22 @@ SmStatus ExportToUsd(const std::string& sOutputFilename, const SmTArray<SmBrep*>
             }
         }
 
-        // Create the sDbgUsdBrepArray
+        // Create the sDbgUsdBrepPrim
         sVariantSpecHandle = SdfCreateVariantInLayer(
             sModelPrimSpecHandle.GetSpec().GetLayer(),
             sModelPrimSpecHandle->GetPath(),
             "modelVariant",
-            "UsdBrepArrayFromSmBrep"
+            "UsdBrepPrimFromSmBrep"
         );
-        sModelPrimSpecHandle->SetVariantSelection("modelVariant", "UsdBrepArrayFromSmBrep");
+        sModelPrimSpecHandle->SetVariantSelection("modelVariant", "UsdBrepPrimFromSmBrep");
         {
             std::vector<SmBrep*> sBreps = { crBreps[ii] };
-            // GWC:REPLACED  SdfPrimSpecHandle    sUsdBrepArraySpecHandle = SdfPrimSpec::New(sVariantSpecHandle->GetPrimSpec(), sBrepArrayName,
-            // SdfSpecifierDef, "BrepArray"); GWC:REPLACED  pxr::UsdPrim         sUsdBrepArray           = sStage->GetPrimAtPath(sBrepArrayPath);
-            SdfPath sRootBrepArrayPath = sRootPath.AppendPath(SdfPath(sBrepArrayName));
-            pxr::UsdPrim sUsdBrepArray = sStage->DefinePrim(sRootBrepArrayPath, TfToken("BrepArray"));
+            // GWC:REPLACED  SdfPrimSpecHandle    sUsdBrepPrimSpecHandle = SdfPrimSpec::New(sVariantSpecHandle->GetPrimSpec(), sBrepName,
+            // SdfSpecifierDef, "PrelimBrep"); GWC:REPLACED  pxr::UsdPrim         sUsdBrepPrim           = sStage->GetPrimAtPath(sBrepPath);
+            SdfPath sRootBrepPath = sRootPath.AppendPath(SdfPath(sBrepName));
+            pxr::UsdPrim sUsdBrepPrim = sStage->DefinePrim(sRootBrepPath, TfToken("PrelimBrep"));
 
-            SE(SMU_BrepConvert::BrepAppend_SMLibToUsd(sBreps, sUsdBrepArray));
+            SE(SMU_BrepConvert::BrepAppend_SMLibToUsd(sBreps, sUsdBrepPrim));
         }
     }
 

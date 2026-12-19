@@ -23,7 +23,7 @@ class TestUsdBrepHeal(unittest.TestCase):
     def setUpClass(cls):
         cls.repo = Path(__file__).resolve().parents[3]
         Plug.Registry().RegisterPlugins(str(cls.repo / "_build/schema/omniSolid/resources"))
-        cls.cube = cls.repo / "TestFiles/usd_validator_TestFiles/CubeBrepArray.usda"
+        cls.cube = cls.repo / "TestFiles/usd_validator_TestFiles/CubeBrep.usda"
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -42,7 +42,7 @@ class TestUsdBrepHeal(unittest.TestCase):
         prim = model.DefinePrim("/Model/Part")
         self.assertTrue(prim.GetReferences().AddReference(str(self.cube), "/World"))
         mat = UsdShade.Material.Define(model, "/Model/Looks/Red")
-        self.assertTrue(UsdShade.MaterialBindingAPI.Apply(model.GetPrimAtPath("/Model/Part/brepArray")).Bind(mat))
+        self.assertTrue(UsdShade.MaterialBindingAPI.Apply(model.GetPrimAtPath("/Model/Part/brep")).Bind(mat))
         self.assertTrue(model.GetRootLayer().Save())
         source = Usd.Stage.CreateNew(str(self.work / "input.usda"))
         self.assertTrue(UsdGeom.SetStageUpAxis(source, UsdGeom.Tokens.z))
@@ -58,7 +58,7 @@ class TestUsdBrepHeal(unittest.TestCase):
         output.parent.mkdir()
         result = self.run_heal(self.work / "input.usda", output, threads=2)
         self.assertEqual(result.returncode, 0, result.message)
-        self.assertEqual([r.brep_count for r in result.results], [2])
+        self.assertEqual([r.brep_count for r in result.results], [1])
         moved = self.work / "moved"
         output.parent.rename(moved)
         output = moved / output.name
@@ -78,8 +78,8 @@ class TestUsdBrepHeal(unittest.TestCase):
                 UsdGeom.Xformable(a).ComputeLocalToWorldTransform(0),
                 UsdGeom.Xformable(b).ComputeLocalToWorldTransform(0),
             )
-            part = healed.GetPrimAtPath(path + "/Part/brepArray")
-            self.assertEqual(part.GetTypeName(), "BrepArray")
+            part = healed.GetPrimAtPath(path + "/Part/brep")
+            self.assertEqual(part.GetTypeName(), "PrelimBrep")
             self.assertEqual(part.GetCustomDataByKey("source"), "SMLib")
             self.assertTrue(UsdShade.MaterialBindingAPI(part).GetDirectBindingRel().GetTargets())
         self.assertEqual(
@@ -105,7 +105,7 @@ class TestUsdBrepHeal(unittest.TestCase):
         output = self.work / "healed.usdc"
         result = self.run_heal(path, output)
         self.assertEqual(result.returncode, 0, result.message)
-        self.assertEqual([r.brep_count for r in result.results], [2])
+        self.assertEqual([r.brep_count for r in result.results], [1])
         healed = Usd.Stage.Open(str(output))
         self.assertEqual(path.read_bytes(), original)
         self.assertEqual(healed.GetPrimAtPath("/A").GetPrototype(), healed.GetPrimAtPath("/B").GetPrototype())
@@ -113,51 +113,40 @@ class TestUsdBrepHeal(unittest.TestCase):
             healed.GetPrimAtPath("/A").GetMetadata("references").GetAddedOrExplicitItems()[0].primPath,
             Sdf.Path("/World"),
         )
-        self.assertEqual(healed.GetPrimAtPath("/A/brepArray").GetCustomDataByKey("source"), "SMLib")
-        self.assertEqual(len([p for p in healed.TraverseAll() if p.GetTypeName() == "BrepArray"]), 1)
+        self.assertEqual(healed.GetPrimAtPath("/A/brep").GetCustomDataByKey("source"), "SMLib")
+        self.assertEqual(len([p for p in healed.TraverseAll() if p.GetTypeName() == "PrelimBrep"]), 1)
 
-    def test_per_body_material_subsets_survive(self):
+    def test_brep_material_subset_becomes_array_binding(self):
+        # The cube binds its one Brep through a brep subset; the writer binds a material covering every Brep on the prim.
         source = Usd.Stage.Open(str(self.cube))
-        original = {}
-        for child in source.GetPrimAtPath("/World/brepArray").GetChildren():
-            subset = UsdGeom.Subset(child)
-            if subset and subset.GetElementTypeAttr().Get() == "brep":
-                targets = child.GetRelationship("material:binding").GetTargets()
-                original[tuple(subset.GetIndicesAttr().Get())] = [str(t) for t in targets]
-        # The asset binds a different material to each of the two bodies.
-        self.assertEqual(len(original), 2)
+        subset = source.GetPrimAtPath("/World/brep/subset_0")
+        self.assertEqual(UsdGeom.Subset(subset).GetElementTypeAttr().Get(), "brep")
+        material = subset.GetRelationship("material:binding").GetTargets()
         output = self.work / "subsets.usdc"
         result = self.run_heal(self.cube, output)
         self.assertEqual(result.returncode, 0, result.message)
         healed = Usd.Stage.Open(str(output))
-        actual = {}
-        for child in healed.GetPrimAtPath("/World/brepArray").GetChildren():
-            subset = UsdGeom.Subset(child)
-            if subset and subset.GetElementTypeAttr().Get() == "brep":
-                targets = child.GetRelationship("material:binding").GetTargets()
-                actual[tuple(subset.GetIndicesAttr().Get())] = [str(t) for t in targets]
-        self.assertEqual(actual, original)
+        prim = healed.GetPrimAtPath("/World/brep")
+        self.assertEqual(prim.GetRelationship("material:binding").GetTargets(), material)
+        self.assertFalse([child for child in prim.GetChildren() if UsdGeom.Subset(child)])
 
     def test_vertex_gap_is_healed(self):
-        # Move a corner of the first body 1e-4 off its edges, past the body's tolerance. Healing widens that body's
-        # tolerance to cover the gap and leaves the other body's alone.
+        # Move a corner 1e-4 off its edges, past the Brep's tolerance. Healing widens the tolerance to cover the gap.
         stage, layer = self.prepare_cube_copy()
-        brep = stage.GetPrimAtPath("/World/brepArray")
+        brep = stage.GetPrimAtPath("/World/brep")
         positions = brep.GetAttribute("brep:vertexPoint:point:position")
         points = list(positions.Get())
         points[0] = points[0] + (0, 0, 1e-4)
         self.assertTrue(positions.Set(points))
-        before = list(brep.GetAttribute("brep:intersectTol3d").Get())
-        self.assertLess(before[0], 1e-4)
+        self.assertLess(brep.GetAttribute("brep:intersectTol3d").Get(), 1e-4)
         path = self.work / "gap.usda"
         self.assertTrue(layer.Export(str(path)))
         output = self.work / "gap-healed.usda"
         result = self.run_heal(path, output)
         self.assertEqual(result.returncode, 0, result.message)
         healed = Usd.Stage.Open(str(output))
-        after = list(healed.GetPrimAtPath("/World/brepArray").GetAttribute("brep:intersectTol3d").Get())
-        self.assertGreaterEqual(after[0], 1e-4)
-        self.assertEqual(after[1], before[1])
+        after = healed.GetPrimAtPath("/World/brep").GetAttribute("brep:intersectTol3d").Get()
+        self.assertGreaterEqual(after, 1e-4)
 
     def prepare_cube_copy(self):
         stage = Usd.Stage.Open(str(self.cube))
@@ -168,13 +157,13 @@ class TestUsdBrepHeal(unittest.TestCase):
 
     def test_shared_material_round_trips_as_array_binding(self):
         stage, layer = self.prepare_cube_copy()
-        # Drop the per-body subsets and bind one material to the BrepArray itself, so the
+        # Drop the per-body subsets and bind one material to the PrelimBrep itself, so the
         # binding lives only in the array-level relationship.
-        for child in list(stage.GetPrimAtPath("/World/brepArray").GetChildren()):
+        for child in list(stage.GetPrimAtPath("/World/brep").GetChildren()):
             self.assertTrue(stage.RemovePrim(child.GetPath()))
         material = "/World/Looks/ABS_Hard_Leather_Brown"
         self.assertTrue(
-            stage.GetPrimAtPath("/World/brepArray").CreateRelationship("material:binding").SetTargets([material])
+            stage.GetPrimAtPath("/World/brep").CreateRelationship("material:binding").SetTargets([material])
         )
         path = self.work / "shared.usda"
         self.assertTrue(layer.Export(str(path)))
@@ -182,7 +171,7 @@ class TestUsdBrepHeal(unittest.TestCase):
         result = self.run_heal(path, output)
         self.assertEqual(result.returncode, 0, result.message)
         healed = Usd.Stage.Open(str(output))
-        prim = healed.GetPrimAtPath("/World/brepArray")
+        prim = healed.GetPrimAtPath("/World/brep")
         targets = prim.GetRelationship("material:binding").GetTargets()
         self.assertEqual([str(t) for t in targets], [material])
 
@@ -196,12 +185,12 @@ class TestUsdBrepHeal(unittest.TestCase):
                         case = self.work / f"{composition}-{element_type}-{edit}"
                         case.mkdir()
                         stage, layer = self.prepare_cube_copy()
-                        array = stage.GetPrimAtPath("/World/brepArray")
+                        array = stage.GetPrimAtPath("/World/brep")
                         for child in list(array.GetChildren()):
                             self.assertTrue(stage.RemovePrim(child.GetPath()))
                         red = UsdShade.Material.Define(stage, "/World/Looks/Red")
                         UsdShade.Material.Define(stage, "/World/Looks/Green")
-                        subset = UsdGeom.Subset.Define(stage, "/World/brepArray/redFaces")
+                        subset = UsdGeom.Subset.Define(stage, "/World/brep/redFaces")
                         self.assertTrue(subset.CreateElementTypeAttr(element_type))
                         self.assertTrue(subset.CreateFamilyNameAttr("materialBind"))
                         self.assertTrue(subset.CreateIndicesAttr([0]))
@@ -223,9 +212,9 @@ class TestUsdBrepHeal(unittest.TestCase):
                                     root.DefinePrim("/Model").GetReferences().AddReference(str(base), "/World")
                                 )
                         model_path = "/World" if composition == "sublayer" else "/Model"
-                        subset_path = model_path + "/brepArray/redFaces"
+                        subset_path = model_path + "/brep/redFaces"
                         if edit == "new_subset":
-                            subset_path = model_path + "/brepArray/greenFaces"
+                            subset_path = model_path + "/brep/greenFaces"
                             added = UsdGeom.Subset.Define(root, subset_path)
                             self.assertTrue(added.CreateElementTypeAttr(element_type))
                             self.assertTrue(added.CreateFamilyNameAttr("materialBind"))
@@ -267,7 +256,7 @@ class TestUsdBrepHeal(unittest.TestCase):
         # This also avoids package-builder temporary files outside the test dir.
         stage, layer = self.prepare_cube_copy()
         self.assertTrue(stage.RemovePrim("/World/Looks"))
-        for child in list(stage.GetPrimAtPath("/World/brepArray").GetChildren()):
+        for child in list(stage.GetPrimAtPath("/World/brep").GetChildren()):
             self.assertTrue(stage.RemovePrim(child.GetPath()))
         geometry_dir = self.work / "geometry"
         geometry_dir.mkdir()
@@ -295,16 +284,16 @@ class TestUsdBrepHeal(unittest.TestCase):
                 output = output_dir / "healed.usda"
                 result = self.run_heal(input_path, output)
                 self.assertEqual(result.returncode, 0, result.message)
-                self.assertEqual([r.brep_count for r in result.results], [2])
+                self.assertEqual([r.brep_count for r in result.results], [1])
                 self.assertEqual(package.read_bytes(), original)
                 moved = self.work / (input_path.stem + "-moved")
                 output_dir.rename(moved)
                 healed = Usd.Stage.Open(str(moved / output.name))
                 self.assertFalse(healed.GetCompositionErrors())
-                array = healed.GetPrimAtPath(model_path + "/brepArray")
-                self.assertEqual(array.GetTypeName(), "BrepArray")
+                array = healed.GetPrimAtPath(model_path + "/brep")
+                self.assertEqual(array.GetTypeName(), "PrelimBrep")
                 self.assertEqual(array.GetCustomDataByKey("source"), "SMLib")
-                self.assertEqual(len(array.GetAttribute("brep:regionCount").Get()), 2)
+                self.assertTrue(array.GetAttribute("region:type").Get())
                 for dependency in healed.GetUsedLayers():
                     if dependency.anonymous or dependency == healed.GetRootLayer():
                         continue
@@ -313,12 +302,12 @@ class TestUsdBrepHeal(unittest.TestCase):
                 # Re-import the serialized geometry, not just the scene description.
                 again = self.run_heal(moved / output.name, self.work / (input_path.stem + "-again.usda"))
                 self.assertEqual(again.returncode, 0, again.message)
-                self.assertEqual([r.brep_count for r in again.results], [2])
+                self.assertEqual([r.brep_count for r in again.results], [1])
 
     def test_external_unselected_variant_keeps_original_reference(self):
         for name in ("a", "b"):
             stage, layer = self.prepare_cube_copy()
-            stage.GetPrimAtPath("/World/brepArray").SetCustomDataByKey("source", "unhealed")
+            stage.GetPrimAtPath("/World/brep").SetCustomDataByKey("source", "unhealed")
             self.assertTrue(layer.Export(str(self.work / f"{name}.usda")))
         source = self.work / "variants.usda"
         stage = Usd.Stage.CreateNew(str(source))
@@ -340,10 +329,10 @@ class TestUsdBrepHeal(unittest.TestCase):
         self.assertEqual(Path(result.results[0].layer), self.work / "a.usda")
         healed = Usd.Stage.Open(str(output))
         self.assertFalse(healed.GetCompositionErrors())
-        self.assertEqual(healed.GetPrimAtPath("/Model/brepArray").GetCustomDataByKey("source"), "SMLib")
+        self.assertEqual(healed.GetPrimAtPath("/Model/brep").GetCustomDataByKey("source"), "SMLib")
         self.assertTrue(healed.GetPrimAtPath("/Model").GetVariantSets().GetVariantSet("shape").SetVariantSelection("b"))
         self.assertFalse(healed.GetCompositionErrors())
-        array = healed.GetPrimAtPath("/Model/brepArray")
+        array = healed.GetPrimAtPath("/Model/brep")
         self.assertEqual(array.GetCustomDataByKey("source"), "unhealed")
         stack = array.GetAttribute("face:loopCount").GetPropertyStack()
         self.assertEqual(Path(stack[0].layer.realPath), unselected)
@@ -356,7 +345,7 @@ class TestUsdBrepHeal(unittest.TestCase):
         for subsets in (False, True):
             with self.subTest(subsets=subsets):
                 stage, layer = self.prepare_cube_copy()
-                array = stage.GetPrimAtPath("/World/brepArray")
+                array = stage.GetPrimAtPath("/World/brep")
                 if not subsets:
                     for child in list(array.GetChildren()):
                         self.assertTrue(stage.RemovePrim(child.GetPath()))
@@ -369,7 +358,7 @@ class TestUsdBrepHeal(unittest.TestCase):
                 result = self.run_heal(path, output)
                 self.assertEqual(result.returncode, 0, result.message)
                 healed_stage = Usd.Stage.Open(str(output))
-                healed = healed_stage.GetPrimAtPath("/World/brepArray").GetRelationship("material:binding")
+                healed = healed_stage.GetPrimAtPath("/World/brep").GetRelationship("material:binding")
                 self.assertEqual([str(t) for t in healed.GetTargets()], [material])
                 self.assertFalse(healed.IsCustom())
                 self.assertEqual(healed.GetMetadata("variability"), Sdf.VariabilityUniform)
@@ -379,7 +368,7 @@ class TestUsdBrepHeal(unittest.TestCase):
         for where in ("array", "subset"):
             with self.subTest(where=where):
                 stage, layer = self.prepare_cube_copy()
-                array = stage.GetPrimAtPath("/World/brepArray")
+                array = stage.GetPrimAtPath("/World/brep")
                 prim = array if where == "array" else array.GetChildren()[0]
                 if where == "array":
                     self.assertTrue(
@@ -398,7 +387,7 @@ class TestUsdBrepHeal(unittest.TestCase):
     def test_unbound_geometry_gets_no_material_binding(self):
         stage, layer = self.prepare_cube_copy()
         # No per-body subsets and no array-level binding: nothing must be authored.
-        for child in list(stage.GetPrimAtPath("/World/brepArray").GetChildren()):
+        for child in list(stage.GetPrimAtPath("/World/brep").GetChildren()):
             self.assertTrue(stage.RemovePrim(child.GetPath()))
         path = self.work / "unbound.usda"
         self.assertTrue(layer.Export(str(path)))
@@ -406,14 +395,14 @@ class TestUsdBrepHeal(unittest.TestCase):
         result = self.run_heal(path, output)
         self.assertEqual(result.returncode, 0, result.message)
         healed = Usd.Stage.Open(str(output))
-        prim = healed.GetPrimAtPath("/World/brepArray")
+        prim = healed.GetPrimAtPath("/World/brep")
         # An empty-target relationship reads back as a binding to nothing.
         self.assertFalse(prim.GetRelationship("material:binding").HasAuthoredTargets())
 
     def test_explicit_unbinding_is_kept(self):
         # A binding to nothing blocks any weaker binding, so it must stay authored.
         stage, layer = self.prepare_cube_copy()
-        array = stage.GetPrimAtPath("/World/brepArray")
+        array = stage.GetPrimAtPath("/World/brep")
         for child in list(array.GetChildren()):
             self.assertTrue(stage.RemovePrim(child.GetPath()))
         self.assertTrue(array.CreateRelationship("material:binding").SetTargets([]))
@@ -423,29 +412,26 @@ class TestUsdBrepHeal(unittest.TestCase):
         result = self.run_heal(path, output)
         self.assertEqual(result.returncode, 0, result.message)
         healed = Sdf.Layer.FindOrOpen(str(output))
-        binding = healed.GetRelationshipAtPath("/World/brepArray.material:binding")
+        binding = healed.GetRelationshipAtPath("/World/brep.material:binding")
         self.assertIsNotNone(binding)
         self.assertTrue(binding.targetPathList.isExplicit)
         self.assertEqual(list(binding.targetPathList.explicitItems), [])
 
-    def test_face_material_subset_stays_within_its_body(self):
+    def test_face_material_subset_survives(self):
         stage = Usd.Stage.Open(str(self.cube))
         layer = Sdf.Layer.CreateAnonymous()
         layer.TransferContent(stage.GetRootLayer())
         UsdUtils.ModifyAssetPaths(layer, stage.GetRootLayer().ComputeAbsolutePath)
         stage = Usd.Stage.Open(layer)
-        # Two cubes of six faces each: bind a face subset to the first body alone.
-        # Face-material indices are global to the BrepArray, so the importer sees them
-        # while converting the second body too, where subtracting that body's face start
-        # underflows and produces a wild index instead of an out-of-range one.
-        subset = UsdGeom.Subset.Define(stage, "/World/brepArray/faceSubset")
+        # Bind a material to two of the cube's faces.
+        subset = UsdGeom.Subset.Define(stage, "/World/brep/faceSubset")
         self.assertTrue(subset.GetElementTypeAttr().Set("face"))
         self.assertTrue(subset.GetFamilyNameAttr().Set("materialBind"))
-        self.assertTrue(subset.GetIndicesAttr().Set(list(range(0, 6))))
+        self.assertTrue(subset.GetIndicesAttr().Set([1, 3]))
         self.assertTrue(
             subset.GetPrim()
             .CreateRelationship("material:binding")
-            .SetTargets(["/World/Looks/ABS_Hard_Leather_Deep_Green"])
+            .SetTargets(["/World/Looks/ABS_Hard_Leather_Brown"])
         )
         path = self.work / "facemats.usda"
         self.assertTrue(layer.Export(str(path)))
@@ -455,14 +441,12 @@ class TestUsdBrepHeal(unittest.TestCase):
         healed = Usd.Stage.Open(str(output))
         faces = [
             UsdGeom.Subset(child)
-            for child in healed.GetPrimAtPath("/World/brepArray").GetChildren()
+            for child in healed.GetPrimAtPath("/World/brep").GetChildren()
             if UsdGeom.Subset(child) and UsdGeom.Subset(child).GetElementTypeAttr().Get() == "face"
         ]
         self.assertEqual(len(faces), 1)
         indices = sorted(faces[0].GetIndicesAttr().Get())
-        # Only the first body's faces may carry the binding. Without the ownership
-        # check the second body indexed far past its face array and this segfaulted.
-        self.assertEqual(indices, list(range(0, 6)))
+        self.assertEqual(indices, [1, 3])
 
     def test_empty_asset_array_entries_survive(self):
         stage = Usd.Stage.Open(str(self.cube))
@@ -518,19 +502,13 @@ class TestUsdBrepHeal(unittest.TestCase):
         self.assertEqual([path.path for path in shader.GetAttribute("customAssets").Get()], urls)
 
     def test_partial_body_failure_does_not_publish_output(self):
-        stage = Usd.Stage.Open(str(self.cube))
-        layer = Sdf.Layer.CreateAnonymous()
-        layer.TransferContent(stage.GetRootLayer())
-        UsdUtils.ModifyAssetPaths(layer, stage.GetRootLayer().ComputeAbsolutePath)
-        # Give the second body's nurb patches an invalid order, so surface construction
-        # fails for that body alone. The file-level operation must not publish
-        # the successfully imported first body as if the whole array healed.
-        spec = layer.GetAttributeAtPath("/World/brepArray.brep:surface:nurb:uOrder")
+        stage, layer = self.prepare_cube_copy()
+        # Copy the cube to a second PrelimBrep and give its nurb patches an invalid order, so surface construction
+        # fails for that body alone. The file-level operation must not publish the first body as if the scene healed.
+        self.assertTrue(Sdf.CopySpec(layer, "/World/brep", layer, "/World/brep2"))
+        spec = layer.GetAttributeAtPath("/World/brep2.brep:surface:nurb:uOrder")
         self.assertIsNotNone(spec)
-        orders = list(spec.default)
-        # Two cubes, six nurb patches each: the second body owns the trailing half.
-        self.assertEqual(len(orders), 12)
-        spec.default = orders[:6] + [0] * 6
+        spec.default = [0] * len(spec.default)
         path = self.work / "partial.usda"
         self.assertTrue(layer.Export(str(path)))
         output = self.work / "partial-healed.usdc"
@@ -547,8 +525,8 @@ class TestUsdBrepHeal(unittest.TestCase):
         variants.AddVariant("a")
         variants.SetVariantSelection("a")
         with variants.GetVariantEditContext():
-            stage.DefinePrim("/Model/Part").GetReferences().AddInternalReference("/World/brepArray")
-            stage.GetPrimAtPath("/Model/Part").CreateAttribute("brep:regionCount", Sdf.ValueTypeNames.UIntArray).Set(
+            stage.DefinePrim("/Model/Part").GetReferences().AddInternalReference("/World/brep")
+            stage.GetPrimAtPath("/Model/Part").CreateAttribute("region:shellCount", Sdf.ValueTypeNames.UIntArray).Set(
                 [2, 2]
             )
         path = self.work / "variant.usda"
@@ -567,12 +545,12 @@ class TestUsdBrepHeal(unittest.TestCase):
         self.assertTrue(layer.Export(str(weak)))
         root = Usd.Stage.CreateNew(str(self.work / "strong.usda"))
         root.GetRootLayer().subLayerPaths.append(str(weak))
-        over = root.OverridePrim("/World/brepArray")
-        self.assertEqual(over.GetTypeName(), "BrepArray")
-        self.assertTrue(over.CreateAttribute("brep:regionCount", Sdf.ValueTypeNames.UIntArray).Set([2, 2]))
+        over = root.OverridePrim("/World/brep")
+        self.assertEqual(over.GetTypeName(), "PrelimBrep")
+        self.assertTrue(over.CreateAttribute("region:shellCount", Sdf.ValueTypeNames.UIntArray).Set([2, 2]))
         self.assertTrue(root.GetRootLayer().Save())
         # The override must be authored as an `over`, not a typed def.
-        spec = root.GetRootLayer().GetPrimAtPath("/World/brepArray")
+        spec = root.GetRootLayer().GetPrimAtPath("/World/brep")
         self.assertEqual(spec.typeName, "")
         output = self.work / "strong-healed.usda"
         result = self.run_heal(self.work / "strong.usda", output)
@@ -588,7 +566,7 @@ class TestUsdBrepHeal(unittest.TestCase):
         self.assertTrue(layer.Export(str(weak)))
         root = Usd.Stage.CreateNew(str(self.work / "topo_strong.usda"))
         root.GetRootLayer().subLayerPaths.append(str(weak))
-        over = root.OverridePrim("/World/brepArray")
+        over = root.OverridePrim("/World/brep")
         self.assertTrue(over.CreateAttribute("face:loopCount", Sdf.ValueTypeNames.UIntArray).Set([1] * 12))
         self.assertTrue(root.GetRootLayer().Save())
         output = self.work / "topo-healed.usda"
@@ -601,7 +579,7 @@ class TestUsdBrepHeal(unittest.TestCase):
         # An internal reference that overrides the geometry it references, in the same layer.
         stage, layer = self.prepare_cube_copy()
         stage.DefinePrim("/A", "Xform").GetReferences().AddInternalReference("/World")
-        over = stage.OverridePrim("/A/brepArray")
+        over = stage.OverridePrim("/A/brep")
         loops = over.GetAttribute("face:loopCount").Get()
         self.assertTrue(over.CreateAttribute("face:loopCount", Sdf.ValueTypeNames.UIntArray).Set(loops))
         path = self.work / "same_layer.usda"
@@ -614,9 +592,9 @@ class TestUsdBrepHeal(unittest.TestCase):
 
     def test_out_of_range_subset_index_is_rejected(self):
         stage, layer = self.prepare_cube_copy()
-        # Two cubes of six faces each, so face 99 belongs to no body. Conversion skips
-        # indices outside the body being converted, which would silently drop this one.
-        subset = UsdGeom.Subset.Define(stage, "/World/brepArray/strayFaces")
+        # The cube has six faces, so face 99 is out of range. Conversion skips
+        # out-of-range indices, which would silently drop this one.
+        subset = UsdGeom.Subset.Define(stage, "/World/brep/strayFaces")
         self.assertTrue(subset.GetElementTypeAttr().Set("face"))
         self.assertTrue(subset.GetFamilyNameAttr().Set("materialBind"))
         self.assertTrue(subset.GetIndicesAttr().Set([99]))
@@ -628,14 +606,14 @@ class TestUsdBrepHeal(unittest.TestCase):
         output = self.work / "stray-healed.usda"
         result = self.run_heal(path, output)
         self.assertNotEqual(result.returncode, 0, result.message)
-        self.assertIn("is outside the BrepArray", result.message)
+        self.assertIn("is outside the PrelimBrep", result.message)
         self.assertFalse(output.exists())
 
     def test_purpose_only_subset_binding_is_rejected(self):
         stage, layer = self.prepare_cube_copy()
         # Passes the family check, but the converter reads only the unqualified
         # material:binding, so this subset would be removed without a replacement.
-        subset = UsdGeom.Subset.Define(stage, "/World/brepArray/previewOnly")
+        subset = UsdGeom.Subset.Define(stage, "/World/brep/previewOnly")
         self.assertTrue(subset.GetElementTypeAttr().Set("brep"))
         self.assertTrue(subset.GetFamilyNameAttr().Set("materialBind"))
         self.assertTrue(subset.GetIndicesAttr().Set([0]))
@@ -654,20 +632,20 @@ class TestUsdBrepHeal(unittest.TestCase):
 
     def test_invalid_geometry_does_not_publish_output(self):
         stage = Usd.Stage.CreateNew(str(self.work / "bad.usda"))
-        stage.DefinePrim("/Bad", "BrepArray")
+        stage.DefinePrim("/Bad", "PrelimBrep")
         self.assertTrue(stage.GetRootLayer().Save())
         output = self.work / "bad-output.usdc"
         result = self.run_heal(self.work / "bad.usda", output)
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(output.exists())
 
-    def test_scene_without_brep_array_is_rejected(self):
+    def test_scene_without_brep_is_rejected(self):
         stage = Usd.Stage.CreateNew(str(self.work / "no-brep.usda"))
         stage.DefinePrim("/World", "Xform")
         self.assertTrue(stage.GetRootLayer().Save())
         output = self.work / "no-brep-healed.usda"
         result = self.run_heal(self.work / "no-brep.usda", output)
-        self.assertIn("no BrepArray prims to heal", result.message)
+        self.assertIn("no PrelimBrep prims to heal", result.message)
         self.assertFalse(output.exists())
 
     def test_existing_output_is_unchanged(self):

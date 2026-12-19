@@ -3,7 +3,7 @@
 
 /*********************************************************************************************************************
  * FILE NAME --- UsdBrepRead.h
- * PURPOSE: UsdBrepArray to UsdBrepArrayData translations
+ * PURPOSE: UsdBrepPrim to UsdBrepPrimData translations
  *
  * CONTAINS:
  *  namespace: UsdBrepData{ // translation functions
@@ -23,13 +23,13 @@ namespace UsdBrepData
 {
 PXR_NAMESPACE_USING_DIRECTIVE
 
-class UsdBrepArrayData;
+class UsdBrepPrimData;
 
-// USD to UsdBrepArrayData. Returns false when required topology data or an
-// applied geometry API selected by the BrepArray type tokens is missing.
+// USD to UsdBrepPrimData. Returns false when required topology data or an
+// applied geometry API selected by the PrelimBrep type tokens is missing.
 USDBREP_EXPORT bool BrepReadFromUsdStage(
-    const pxr::UsdPrim& crUsdBrepArray, // read from Prim
-    UsdBrepArrayData& rArrays
+    const pxr::UsdPrim& crUsdBrepPrim, // read from Prim
+    UsdBrepPrimData& rArrays
 );
 
 } // end namespace UsdBrepData

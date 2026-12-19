@@ -83,16 +83,16 @@ SmStatus run_sm_api_usd(SmBoolean bDoGraphics)
         printf("\n\n******************** End TestSmApiUsdImportRejectsMixedValidInvalidBreps NOT successful ************\n");
     }
 
-    // --- TestSmApiUsdImportRejectsEmptyBrepArray ---
-    printf("\n\n******************** Start TestSmApiUsdImportRejectsEmptyBrepArray ************\n");
-    stat = TestSmApiUsdImportRejectsEmptyBrepArray();
+    // --- TestSmApiUsdImportRejectsEmptyBrep ---
+    printf("\n\n******************** Start TestSmApiUsdImportRejectsEmptyBrep ************\n");
+    stat = TestSmApiUsdImportRejectsEmptyBrep();
     iCnt++;
     if (stat == SM_SUCCESS) {
         nSuccessful++;
-        printf("\n\n******************** End TestSmApiUsdImportRejectsEmptyBrepArray Successful ************\n");
+        printf("\n\n******************** End TestSmApiUsdImportRejectsEmptyBrep Successful ************\n");
     } else {
         nFailed++;
-        printf("\n\n******************** End TestSmApiUsdImportRejectsEmptyBrepArray NOT successful ************\n");
+        printf("\n\n******************** End TestSmApiUsdImportRejectsEmptyBrep NOT successful ************\n");
     }
 
     // --- TestSmApiUsdImportRejectsSingularWorldTransform ---

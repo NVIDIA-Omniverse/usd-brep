@@ -3,18 +3,18 @@
         {
             "Info": {
                 "Types": {
-                    "HdUsdBrepArrayProceduralPlugin": {
+                    "HdUsdBrepProceduralPlugin": {
                         "bases": [
                             "HdGpGenerativeProceduralPlugin"
                         ],
                         "displayName": "usdBrepTessellation",
                         "priority": 0
                     },
-                    "HdUsdBrepArrayAdapter": {
+                    "HdUsdBrepAdapter": {
                         "bases": [
                             "UsdImagingInstanceablePrimAdapter"
                         ],
-                        "primTypeName": "BrepArray"
+                        "primTypeName": "PrelimBrep"
                     },
                     "HdUsdBrepDisplaySceneIndexPlugin": {
                         "bases": [

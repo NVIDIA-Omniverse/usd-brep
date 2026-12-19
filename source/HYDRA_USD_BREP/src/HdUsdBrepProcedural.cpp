@@ -3,7 +3,7 @@
 
 #include "HdUsdBrepImagingHeaders.h"
 
-#include "HdUsdBrepArrayProcedural.h"
+#include "HdUsdBrepProcedural.h"
 #include "HdUsdBrepTokens.h"
 
 #include "pxr/pxr.h"
@@ -115,14 +115,14 @@ HdContainerDataSourceHandle _Primvar(const VtArray<T>& value, const TfToken& int
 } // namespace
 
 // --------------------------------------------------------------------------
-// HdUsdBrepArrayProcedural
+// HdUsdBrepProcedural
 // --------------------------------------------------------------------------
 
-HdUsdBrepArrayProcedural::HdUsdBrepArrayProcedural(const SdfPath& proceduralPrimPath) : HdGpGenerativeProcedural(proceduralPrimPath)
+HdUsdBrepProcedural::HdUsdBrepProcedural(const SdfPath& proceduralPrimPath) : HdGpGenerativeProcedural(proceduralPrimPath)
 {
 }
 
-HdGpGenerativeProcedural::DependencyMap HdUsdBrepArrayProcedural::UpdateDependencies(const HdSceneIndexBaseRefPtr& /*inputScene*/)
+HdGpGenerativeProcedural::DependencyMap HdUsdBrepProcedural::UpdateDependencies(const HdSceneIndexBaseRefPtr& /*inputScene*/)
 {
     DependencyMap deps;
     // Children carry source state too, so any source edit dirties them.
@@ -130,7 +130,7 @@ HdGpGenerativeProcedural::DependencyMap HdUsdBrepArrayProcedural::UpdateDependen
     return deps;
 }
 
-void HdUsdBrepArrayProcedural::_ReadMeshData(const HdSceneIndexBaseRefPtr& inputScene)
+void HdUsdBrepProcedural::_ReadMeshData(const HdSceneIndexBaseRefPtr& inputScene)
 {
     _meshes.clear();
 
@@ -139,7 +139,7 @@ void HdUsdBrepArrayProcedural::_ReadMeshData(const HdSceneIndexBaseRefPtr& input
 
     if (!prim.dataSource)
     {
-        TF_WARN("HdUsdBrepArrayProcedural: No data source for '%s'", primPath.GetText());
+        TF_WARN("HdUsdBrepProcedural: No data source for '%s'", primPath.GetText());
         return;
     }
 
@@ -149,8 +149,8 @@ void HdUsdBrepArrayProcedural::_ReadMeshData(const HdSceneIndexBaseRefPtr& input
     if (!tessDs)
     {
         TF_WARN(
-            "HdUsdBrepArrayProcedural: No tessellation data for '%s'. "
-            "BrepArrayAdapter may not have injected it.",
+            "HdUsdBrepProcedural: No tessellation data for '%s'. "
+            "BrepAdapter may not have injected it.",
             primPath.GetText()
         );
         return;
@@ -163,7 +163,7 @@ void HdUsdBrepArrayProcedural::_ReadMeshData(const HdSceneIndexBaseRefPtr& input
         const HdContainerDataSourceHandle brepDs = HdContainerDataSource::Cast(tessDs->Get(name));
         if (!brepDs || !_ParseIndex(name.GetString(), std::string(), mesh.brepIndex))
         {
-            TF_WARN("HdUsdBrepArrayProcedural: Bad Brep entry '%s' for '%s'", name.GetText(), primPath.GetText());
+            TF_WARN("HdUsdBrepProcedural: Bad Brep entry '%s' for '%s'", name.GetText(), primPath.GetText());
             continue;
         }
 
@@ -189,7 +189,7 @@ void HdUsdBrepArrayProcedural::_ReadMeshData(const HdSceneIndexBaseRefPtr& input
     }
 }
 
-HdGpGenerativeProcedural::ChildPrimTypeMap HdUsdBrepArrayProcedural::Update(
+HdGpGenerativeProcedural::ChildPrimTypeMap HdUsdBrepProcedural::Update(
     const HdSceneIndexBaseRefPtr& inputScene,
     const ChildPrimTypeMap& previousResult,
     const DependencyMap& dirtiedDependencies,
@@ -241,7 +241,7 @@ HdGpGenerativeProcedural::ChildPrimTypeMap HdUsdBrepArrayProcedural::Update(
     return result;
 }
 
-HdSceneIndexPrim HdUsdBrepArrayProcedural::GetChildPrim(const HdSceneIndexBaseRefPtr& inputScene, const SdfPath& childPrimPath)
+HdSceneIndexPrim HdUsdBrepProcedural::GetChildPrim(const HdSceneIndexBaseRefPtr& inputScene, const SdfPath& childPrimPath)
 {
     std::lock_guard<std::mutex> lock(_mutex);
 
@@ -373,7 +373,7 @@ HdSceneIndexPrim HdUsdBrepArrayProcedural::GetChildPrim(const HdSceneIndexBaseRe
             }
             HdDataSourceBaseHandle data = source->Get(name);
             // A "brep" GeomSubset binding is this mesh's all-purpose binding; as in USD, the
-            // BrepArray's purpose-specific bindings still win, and face subsets override both.
+            // PrelimBrep's purpose-specific bindings still win, and face subsets override both.
             if (name == HdMaterialBindingsSchemaTokens->materialBindings && !mesh.brepMaterial.IsEmpty())
             {
                 data = HdOverlayContainerDataSource::OverlayedContainerDataSources(
@@ -396,12 +396,12 @@ HdSceneIndexPrim HdUsdBrepArrayProcedural::GetChildPrim(const HdSceneIndexBaseRe
 }
 
 // --------------------------------------------------------------------------
-// HdUsdBrepArrayProceduralPlugin
+// HdUsdBrepProceduralPlugin
 // --------------------------------------------------------------------------
 
-HdGpGenerativeProcedural* HdUsdBrepArrayProceduralPlugin::Construct(const SdfPath& proceduralPrimPath)
+HdGpGenerativeProcedural* HdUsdBrepProceduralPlugin::Construct(const SdfPath& proceduralPrimPath)
 {
-    return new HdUsdBrepArrayProcedural(proceduralPrimPath);
+    return new HdUsdBrepProcedural(proceduralPrimPath);
 }
 
 // --------------------------------------------------------------------------
@@ -410,7 +410,7 @@ HdGpGenerativeProcedural* HdUsdBrepArrayProceduralPlugin::Construct(const SdfPat
 
 TF_REGISTRY_FUNCTION(TfType)
 {
-    HdGpGenerativeProceduralPluginRegistry::Define<HdUsdBrepArrayProceduralPlugin, HdGpGenerativeProceduralPlugin>();
+    HdGpGenerativeProceduralPluginRegistry::Define<HdUsdBrepProceduralPlugin, HdGpGenerativeProceduralPlugin>();
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE

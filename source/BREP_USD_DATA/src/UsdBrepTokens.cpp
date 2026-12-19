@@ -8,7 +8,7 @@
 
 #include "UsdBrepTokens.h"
 
-// Create tokens for UsdBrepArray attribute access (not exported)
+// Create tokens for UsdBrepPrim attribute access (not exported)
 PXR_NAMESPACE_OPEN_SCOPE
 TF_DEFINE_PUBLIC_TOKENS(UsdBrepSolidTokens, USDBREP_TOKENS);
 TF_DEFINE_PUBLIC_TOKENS(UsdBrepCurveTokens, USDBREP_CURVE_TOKENS);

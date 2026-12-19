@@ -15,7 +15,7 @@ Pipeline:
     3. Emit a single mesh-only USDA file: one ``UsdGeom.Mesh`` per part,
        grouped under a root ``Xform``. Optional per-part ``primvars:displayColor``.
 
-No ``BrepArray`` prims are ever written. No geometry code is reimplemented.
+No ``PrelimBrep`` prims are ever written. No geometry code is reimplemented.
 
 Usage (Windows PowerShell; adapt separators for POSIX)::
 
@@ -101,7 +101,7 @@ def tessellate_parts(parts, **overrides):
 
 
 # ---------------------------------------------------------------------------
-# 4. Write a single mesh-only USDA (UsdGeom.Mesh only, no BrepArray)
+# 4. Write a single mesh-only USDA (UsdGeom.Mesh only, no PrelimBrep)
 # ---------------------------------------------------------------------------
 
 def write_usda(parts, out_path, root_name="ExampleAsset"):

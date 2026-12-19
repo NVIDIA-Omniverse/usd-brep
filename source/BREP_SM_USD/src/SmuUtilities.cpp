@@ -367,7 +367,7 @@ pxr::SdfPrimSpecHandle SMU_BrepConvert::smuGenerateBrepMetadata
     pxr::SdfPrimSpecHandle sNewBrepSpecHandle = pxr::SdfPrimSpec::New(rParentSpec, 
                                                                       sNewName, 
                                                                       pxr::SdfSpecifierDef, 
-                                                                      "BrepArray");
+                                                                      "PrelimBrep");
     if (!sNewBrepSpecHandle)
     {
         // return NULL PrimSpecHandle when New fails

@@ -9,10 +9,10 @@ plugin files at run time, so it needs no compiled code. The design is described 
 [proposal](../../proposals/UsdSolid/README.md) and its
 [problem statement](../../proposals/cad_geometry/README.md).
 
-- **`BrepArray`** is a `UsdGeomGprim` that holds any number of BReps. It stores their
+- **`PrelimBrep`** is a `UsdGeomGprim` that holds one BRep. It stores its
   topology (regions, shells, faces, loops, edges and vertices) as flat arrays, with objects
   referring to each other by index.
-- **Geometry API schemas**, applied to a `BrepArray`, hold the geometry its faces and
+- **Geometry API schemas**, applied to a `PrelimBrep`, hold the geometry its faces and
   edges use:
   - Surfaces: `BrepSurfaceNurbAPI`, `BrepSurfacePlaneAPI`, `BrepSurfaceCylinderAPI`,
     `BrepSurfaceConeAPI`, `BrepSurfaceSphereAPI` and `BrepSurfaceTorusAPI`.
@@ -36,7 +36,7 @@ them to `_build/schema/omniSolid/resources`.
 
 ## Registering the schema
 
-OpenUSD must load the plugin before any stage is opened, or `BrepArray` prims can't be read.
+OpenUSD must load the plugin before any stage is opened, or `PrelimBrep` prims can't be read.
 The libraries and tools register it from `OMNISOLID_PLUGIN_PATH`: set it to
 `_build/schema/omniSolid/resources` in a source build, or `omniSolid/resources` in a release
 package. Importing the `usd_brep` Python package sets it to the package's own copy, if it

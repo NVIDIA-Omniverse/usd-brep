@@ -28,7 +28,7 @@ if exist "%REPO_ROOT%\_build\target-deps\python\python.exe" (
     set "PATH=%REPO_ROOT%\_build\target-deps\python;%PATH%"
 )
 
-REM OmniSolid plugin path (for BrepArray prim discovery)
+REM OmniSolid plugin path (for PrelimBrep prim discovery)
 if not defined OMNISOLID_PLUGIN_PATH (
     if exist "%REPO_ROOT%\_build\schema\omniSolid\resources" (
         set "OMNISOLID_PLUGIN_PATH=%REPO_ROOT%\_build\schema\omniSolid\resources"

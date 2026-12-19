@@ -3,7 +3,7 @@
 
 -- Standalone importer for OCCT-format ASCII/binary `.brep` files. Unlike the PRC front end this
 -- links no kernel SDK: it parses the `.brep` stream directly, resolves the topology, and drives the
--- shared source-neutral BREP_STAGING pipeline to author USD BrepArray prims.
+-- shared source-neutral BREP_STAGING pipeline to author USD PrelimBrep prims.
 
 project "OCCT_BREP_IMPORT"
     kind "StaticLib"

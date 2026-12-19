@@ -67,6 +67,6 @@ if ($env:OMNISOLID_PLUGIN_PATH) {
 Write-Host 'NOTE: usd_validation_nvidia is resolved from the Python environment; if missing, run: pip install "usd-validation-nvidia>=1.22.0,<2"' -ForegroundColor Yellow
 Write-Host ""
 Write-Host "You can now run the brep_usdschema_validator (from repo root):" -ForegroundColor Cyan
-Write-Host '  python tools\brep_usdschema_validator_cli\brep_array_handler.py "path\to\your\file.usda"' -ForegroundColor Cyan
+Write-Host '  python tools\brep_usdschema_validator_cli\brep_handler.py "path\to\your\file.usda"' -ForegroundColor Cyan
 Write-Host ""
 Write-Host "Note: These environment variables are only set for this PowerShell session." -ForegroundColor Magenta

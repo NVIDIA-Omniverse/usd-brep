@@ -12,7 +12,7 @@
 namespace occt
 {
 
-bool ExportBrepArrayToText(const UsdBrepData::UsdBrepArrayData& rArrays, std::string& rText, std::string& rError)
+bool ExportBrepToText(const UsdBrepData::UsdBrepPrimData& rArrays, std::string& rText, std::string& rError)
 {
     SOcctModel sModel;
     if (!BuildOcctModel(rArrays, sModel, rError))
@@ -23,10 +23,10 @@ bool ExportBrepArrayToText(const UsdBrepData::UsdBrepArrayData& rArrays, std::st
     return true;
 }
 
-bool ExportBrepArrayToFile(const UsdBrepData::UsdBrepArrayData& rArrays, const std::string& rPath, std::string& rError)
+bool ExportBrepToFile(const UsdBrepData::UsdBrepPrimData& rArrays, const std::string& rPath, std::string& rError)
 {
     std::string sText;
-    if (!ExportBrepArrayToText(rArrays, sText, rError))
+    if (!ExportBrepToText(rArrays, sText, rError))
     {
         return false;
     }

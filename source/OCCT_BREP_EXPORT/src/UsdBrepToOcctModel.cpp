@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// Build an OCCT SOcctModel from a UsdBrepArrayData.
+// Build an OCCT SOcctModel from a UsdBrepPrimData.
 //
 // The USD staging model represents a closed solid as a solidRegion plus a nested voidRegion,
 // with two faceuses per face (one in each region's shell). To recover the original OCCT shape
@@ -36,7 +36,7 @@ namespace
 
 PXR_NAMESPACE_USING_DIRECTIVE
 using UsdBrep::UsdBrepView;
-using UsdBrepData::UsdBrepArrayData;
+using UsdBrepData::UsdBrepPrimData;
 
 SPnt3 ToPnt3(const GfVec3d& v)
 {
@@ -481,7 +481,7 @@ bool BuildPCurve2dFromEdgeuse(const UsdBrepView& brep, uint32_t eu, SCurve2d& rO
     auto wts = brep.EdgeuseUVNurbsWeights();
 
     // Guard the poles/knots reads against vertex/order metadata that is inconsistent with the flat
-    // arrays (partially written / corrupted BrepArray), matching the weight-copy guard below.
+    // arrays (partially written / corrupted PrelimBrep), matching the weight-copy guard below.
     if (cpStart + vc > cps.size() || kStart + vc + ord > knots.size())
     {
         return false;
@@ -1125,7 +1125,7 @@ bool AppendBrep(const UsdBrepView& brep, SOcctModel& rModel, std::vector<SSubSha
 
                 // Source pcurves are already in the authored surface's parameterization. Use them
                 // for every surface type when all uses of this edge on the face are present. OCCT
-                // cone V is slant distance while BrepArray V is axial distance; frame
+                // cone V is slant distance while PrelimBrep V is axial distance; frame
                 // canonicalization also reflects both UV axes. Apply those affine maps to the
                 // NURBS poles so the source curves remain exact in the emitted OCCT surface.
                 std::vector<SCurve2d> sStoredPCurves;
@@ -1644,7 +1644,7 @@ bool AppendBrep(const UsdBrepView& brep, SOcctModel& rModel, std::vector<SSubSha
 
 } // namespace
 
-bool BuildOcctModel(const UsdBrepArrayData& rArrays, SOcctModel& rModel, std::string& rError)
+bool BuildOcctModel(const UsdBrepPrimData& rArrays, SOcctModel& rModel, std::string& rError)
 {
     rModel = SOcctModel{};
     rModel.iFormatVersion = 3;

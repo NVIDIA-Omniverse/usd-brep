@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Importable USD/BrepArray validation API.
+"""Importable USD/PrelimBrep validation API.
 
 Provides a self-contained entry point that registers the omniSolid schema, runs the USD asset
-validator (full rule set) together with the BrepArray schema rules (BrepUsdSchemaValidator), and returns a
+validator (full rule set) together with the PrelimBrep schema rules (BrepUsdSchemaValidator), and returns a
 structured pass/fail result. Consumers can call ``usdschema_validate_file()`` directly instead of shelling out
 to a CLI and hand-rolling plugin/environment setup; the CLI ``validate_usd.py`` is a thin wrapper
 around this module so the run/pass-fail logic lives in exactly one place.
@@ -51,7 +51,7 @@ class UsdSchemaValidationResult:
     identifier: str
     passed: bool
     failure_count: int
-    brep_array_count: int
+    brep_count: int
     messages: List[str] = field(default_factory=list)
     issue_summary: Dict[str, int] = field(default_factory=dict)
 
@@ -75,7 +75,7 @@ def _bundled_schema_path() -> Optional[Path]:
 
 
 def register_omnisolid_schema(plugin_path: "Optional[str]" = None) -> bool:
-    """Register the codeless omniSolid schema so BrepArray prim types resolve.
+    """Register the codeless omniSolid schema so PrelimBrep prim types resolve.
 
     Uses ``plugin_path`` when given, and nothing else, so a wrong path is reported rather than
     replaced. Otherwise registers the first schema found in the ``OMNISOLID_PLUGIN_PATH``
@@ -101,11 +101,11 @@ def register_omnisolid_schema(plugin_path: "Optional[str]" = None) -> bool:
     return False
 
 
-_BREP_TYPES = ("BrepArray",)
+_BREP_TYPES = ("PrelimBrep", "BrepArray")
 
 
-def brep_array_prim_paths(stage: Usd.Stage) -> List[str]:
-    """Paths of the BrepArray prims to validate, sorted: those ``Usd.Stage.Traverse`` visits, and those inside
+def brep_prim_paths(stage: Usd.Stage) -> List[str]:
+    """Paths of the PrelimBrep (and old BrepArray) prims to validate, sorted: those ``Usd.Stage.Traverse`` visits, and those inside
     instances once per prototype, named below the instance with the smallest path, as the C++ geometry
     validator's ``SmApiUsdFindGeometryPrims`` names them. ``stage.GetPrimAtPath`` gives such a path's instance proxy.
     """
@@ -135,14 +135,14 @@ def brep_array_prim_paths(stage: Usd.Stage) -> List[str]:
     return [str(path) for path in sorted(paths)]
 
 
-def _brep_array_paths(identifier: str) -> List[str]:
+def _brep_paths(identifier: str) -> List[str]:
     layer = Sdf.Layer.FindOrOpen(identifier)
     if not layer:
         return []
     stage = Usd.Stage.Open(layer)
     if not stage:
         return []
-    return brep_array_prim_paths(stage)
+    return brep_prim_paths(stage)
 
 
 def _issue_type_key(issue) -> str:
@@ -229,11 +229,11 @@ def usdschema_validate_file(
     """Validate a single USD file and return a structured pass/fail result.
 
     Registers the omniSolid schema (see :func:`register_omnisolid_schema`), runs
-    the BrepArray schema rules (``BrepUsdSchemaValidator``) when BrepArray prims are present, and by default
+    the PrelimBrep schema rules (``BrepUsdSchemaValidator``) when PrelimBrep prims are present, and by default
     the USD asset-validator rule set (plus any ``extra_rules``). Any FAILURE/ERROR/WARNING issue counts as a
     failure.
 
-    BrepArray prims are validated in parallel (default: one worker per two CPU cores).
+    PrelimBrep prims are validated in parallel (default: one worker per two CPU cores).
     Set ``workers=1`` for a single worker process.
 
     Set ``brep_only=True`` to skip the full asset-validator pass.
@@ -243,8 +243,8 @@ def usdschema_validate_file(
         else the schema bundled with the usd-brep wheel or release package.
     :raises FileNotFoundError: ``omnisolid_plugin_path`` is given but holds no ``plugInfo.json``.
     :param extra_rules: Optional additional validator rule classes for the asset-validator pass.
-    :param workers: Worker count for the BrepArray pass (default: cpu_count/2).
-    :param brep_only: When True, run only the BrepArray pass and skip the asset-validator pass.
+    :param workers: Worker count for the PrelimBrep pass (default: cpu_count/2).
+    :param brep_only: When True, run only the PrelimBrep pass and skip the asset-validator pass.
     :returns: A :class:`UsdSchemaValidationResult` (truthy when validation passed).
     """
     identifier = str(identifier)
@@ -254,10 +254,10 @@ def usdschema_validate_file(
     messages: List[str] = []
     issue_summary: Dict[str, int] = {}
     failure_count = 0
-    brep_array_paths = _brep_array_paths(identifier)
-    brep_array_count = len(brep_array_paths)
+    brep_paths = _brep_paths(identifier)
+    brep_count = len(brep_paths)
 
-    if brep_array_count > 0:
+    if brep_count > 0:
         worker_count = _resolve_worker_count(workers)
         try:
             with ProcessPoolExecutor(
@@ -266,13 +266,13 @@ def usdschema_validate_file(
                 initializer=_init_brep_worker,
                 initargs=(identifier, omnisolid_plugin_path),
             ) as executor:
-                for chunk_issues in executor.map(_validate_brep_path, brep_array_paths, chunksize=1):
+                for chunk_issues in executor.map(_validate_brep_path, brep_paths, chunksize=1):
                     for message, key in chunk_issues:
                         messages.append(message)
                         issue_summary[key] = issue_summary.get(key, 0) + 1
                         failure_count += 1
         except BrokenProcessPool as exc:
-            messages.append(f"ERROR: BrepArray worker pool failed (worker init error?): {exc}")
+            messages.append(f"ERROR: PrelimBrep worker pool failed (worker init error?): {exc}")
             issue_summary["ERROR"] = issue_summary.get("ERROR", 0) + 1
             failure_count += 1
 
@@ -291,7 +291,7 @@ def usdschema_validate_file(
         identifier=identifier,
         passed=failure_count == 0,
         failure_count=failure_count,
-        brep_array_count=brep_array_count,
+        brep_count=brep_count,
         messages=messages,
         issue_summary=issue_summary,
     )

@@ -101,7 +101,7 @@ class BrepUsdSchemaValidatorBaseTestCase(unittest.TestCase):
     def _get_brep_prims(self, usd_file: Path):
         stage = Usd.Stage.Open(str(usd_file))
         self.assertIsNotNone(stage, f"Failed to open USD stage: {usd_file}")
-        return [prim for prim in stage.TraverseAll() if prim.GetTypeName() == "BrepArray"]
+        return [prim for prim in stage.TraverseAll() if prim.GetTypeName() == "PrelimBrep"]
 
     def _has_brep_prims(self, usd_file: Path) -> bool:
         return bool(self._get_brep_prims(usd_file))
@@ -111,8 +111,8 @@ class BrepUsdSchemaValidatorBaseTestCase(unittest.TestCase):
         self.assertIsNotNone(stage, f"Failed to open USD stage: {usd_file}")
 
         checker = BrepUsdSchemaValidator(verbose=True, consumerLevelChecks=["BrepUsdSchemaValidator"], assetLevelChecks=["BrepUsdSchemaValidator"])
-        brep_prims = [prim for prim in stage.TraverseAll() if prim.GetTypeName() == "BrepArray"]
-        self.assertTrue(brep_prims, f"No BrepArray prims found in {usd_file}")
+        brep_prims = [prim for prim in stage.TraverseAll() if prim.GetTypeName() == "PrelimBrep"]
+        self.assertTrue(brep_prims, f"No PrelimBrep prims found in {usd_file}")
 
         for prim in brep_prims:
             checker.CheckPrim(prim)

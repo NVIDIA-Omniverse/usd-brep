@@ -1,6 +1,6 @@
 # brep_usdschema_validator
 
-Checks that a USD file's BrepArray prims follow the BrepArray schema (the `BA.xxx` rules), through
+Checks that a USD file's PrelimBrep prims follow the PrelimBrep schema (the `BA.xxx` rules), through
 the NVIDIA USD asset validator. It does not check the geometry of the Breps themselves.
 
 It needs the validation extra:
@@ -39,9 +39,9 @@ if __name__ == "__main__":
 ```
 
 `usdschema_validate_file()` returns a `UsdSchemaValidationResult` with `passed`, `failure_count`,
-`brep_array_count`, `messages` and `issue_summary`. By default it also runs the standard asset
-validator rules, whose findings are not specific to BrepArray; `brep_only=True` runs only the
-BrepArray rules. To register the rules with the validator without running a file, call
+`brep_count`, `messages` and `issue_summary`. By default it also runs the standard asset
+validator rules, whose findings are not specific to PrelimBrep; `brep_only=True` runs only the
+PrelimBrep rules. To register the rules with the validator without running a file, call
 `brep_usdschema_validator.register_all()`.
 
 The rules run in the validator's OpenUSD and do not import `usd_brep`. They use the omniSolid

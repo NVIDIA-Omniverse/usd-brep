@@ -4,7 +4,7 @@
 /*********************************************************************************************************************
  * FILE NAME --- UsdBrepDebugTools.h
  * PURPOSE: Debugging tools for
-            UsdBrepArrayData and UsdBrepArraySpans classes
+            UsdBrepPrimData and UsdBrepPrimSpans classes
  * ******************************************************************************************************************/
 
 #ifndef _USD_BREP_DEBUG_TOOLS_H_
@@ -17,12 +17,12 @@
 
 namespace UsdBrepData
 {
-class UsdBrepArrayData;
-class UsdBrepArraySpans;
+class UsdBrepPrimData;
+class UsdBrepPrimSpans;
 
-// prettyPrint UsdBrepArrayData and UsdBrepArraySpans
-SMU_EXPORT void Dump_BrepArrayData(const UsdBrepArrayData& rArrays, bool bDumpData = false);
-SMU_EXPORT void Dump_BrepArraySpans(const UsdBrepArrayData& rArrays, const UsdBrepArraySpans& rSpans, bool bDumpData = false);
+// prettyPrint UsdBrepPrimData and UsdBrepPrimSpans
+SMU_EXPORT void Dump_BrepData(const UsdBrepPrimData& rArrays, bool bDumpData = false);
+SMU_EXPORT void Dump_BrepSpans(const UsdBrepPrimData& rArrays, const UsdBrepPrimSpans& rSpans, bool bDumpData = false);
 
 SMU_EXPORT void Dump_PrimProperties(const pxr::UsdPrim& crPrim);
 SMU_EXPORT void Dump_PrimSpecProperties(const pxr::SdfPrimSpecHandle& rPrimSpecHandle);

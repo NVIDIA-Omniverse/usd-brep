@@ -3,7 +3,7 @@
 
 /******************************************************************//**
 * FILE NAME --- SmApiUsdTessellate.cpp
-* PURPOSE: Tessellate a BrepArray prim into UsdGeomMesh-ready arrays, or a whole
+* PURPOSE: Tessellate a PrelimBrep prim into UsdGeomMesh-ready arrays, or a whole
 *          USD file into UsdGeomMesh prims.
 **********************************************************************/
 
@@ -46,9 +46,9 @@
 #include <filesystem>
 #include <memory>
 
-SmStatus SmApiUsdTessellateBrepArray
+SmStatus SmApiUsdTessellateBrep
 (
-    const pxr::UsdPrim                   & crBrepArray,
+    const pxr::UsdPrim                   & crBrep,
     const SmTessellationParams           & crParams,
     SmBoolean                              bHealerIsEnabled,
     double                                 dBoundaryAngleTolDeg,
@@ -58,11 +58,11 @@ SmStatus SmApiUsdTessellateBrepArray
     rResults.clear();
     auto failAll = [&](const std::string& sMessage)
     {
-        rResults.emplace_back().m_sMessage = sMessage + crBrepArray.GetPath().GetString();
+        rResults.emplace_back().m_sMessage = sMessage + crBrep.GetPath().GetString();
         return SM_ERR;
     };
 
-    const pxr::UsdGeomGprim gprim(crBrepArray);
+    const pxr::UsdGeomGprim gprim(crBrep);
     if (!gprim)
         return failAll("prim is not a UsdGeomGprim: ");
 
@@ -76,9 +76,9 @@ SmStatus SmApiUsdTessellateBrepArray
     for (const SMU_BrepConvert::BrepImportResult& rImport : sImports)
         sOwnedBreps.emplace_back(rImport.pBrep);  // null if the import failed
 
-    // The import gives each Brep its "brep" GeomSubset material, else the BrepArray's own
-    // binding; report only the former, so consumers keep their resolved BrepArray binding.
-    const pxr::SdfPath arrayMaterial = pxr::UsdShadeMaterialBindingAPI(crBrepArray).GetDirectBinding().GetMaterialPath();
+    // The import gives each Brep its "brep" GeomSubset material, else the PrelimBrep's own
+    // binding; report only the former, so consumers keep their resolved PrelimBrep binding.
+    const pxr::SdfPath arrayMaterial = pxr::UsdShadeMaterialBindingAPI(crBrep).GetDirectBinding().GetMaterialPath();
 
     for (const SMU_BrepConvert::BrepImportResult& rImport : sImports)
     {
@@ -89,8 +89,7 @@ SmStatus SmApiUsdTessellateBrepArray
         if (!pBrep)
         {
             rResult.m_sStatus = (rImport.status != SM_SUCCESS) ? rImport.status : SM_ERR;
-            rResult.m_sMessage = "Import failed on Brep " + sIndex
-                                 + (rImport.bRemainingMembersSkipped ? "; remaining Breps skipped" : "");
+            rResult.m_sMessage = "Import failed on Brep " + sIndex;
             continue;
         }
 
@@ -260,7 +259,8 @@ SmStatus SmApiUsdTessellateFile
         return pluginStatus;
     if (!UsdBrepData::AreOmniSolidSchemasKnown())
     {
-        ERR_MSG(_T("SmApiUsdTessellateFile: omniSolid schema was registered after a USD stage was opened"));
+        ERR_MSG(_T("SmApiUsdTessellateFile: OpenUSD does not know the PrelimBrep schemas: the omniSolid schema was registered ")
+               _T("after a USD stage was opened, or an earlier version's schema plugin was loaded"));
         return SM_ERR;
     }
 
@@ -269,13 +269,13 @@ SmStatus SmApiUsdTessellateFile
         return SM_ERR;
     // Author on the session layer: the root layer may be shared with stages the caller has open.
     stage->SetEditTarget(stage->GetSessionLayer());
-    std::vector<pxr::UsdPrim> brepArrays;
+    std::vector<pxr::UsdPrim> breps;
     for (const pxr::UsdPrim& prim : stage->Traverse(pxr::UsdTraverseInstanceProxies()))
     {
-        if (prim.IsValid() && prim.IsActive() && UsdBrepData::IsBrepArrayPrim(prim))
-            brepArrays.push_back(prim);
+        if (prim.IsValid() && prim.IsActive() && UsdBrepData::IsBrepPrim(prim))
+            breps.push_back(prim);
     }
-    if (brepArrays.empty())
+    if (breps.empty())
         return SM_ERR_INVALID_INPUT;
 
     pxr::UsdPrim outputParent = stage->GetDefaultPrim();
@@ -315,21 +315,21 @@ SmStatus SmApiUsdTessellateFile
     std::vector<std::vector<SmApiUsdTessellatedBrep>> sBatch;
     std::vector<SmStatus> sStatuses;
     bool bAnyMesh = false;
-    for (size_t lStart = 0; lStart < brepArrays.size(); lStart += lBatchSize)
+    for (size_t lStart = 0; lStart < breps.size(); lStart += lBatchSize)
     {
-        const size_t lEnd = std::min(lStart + lBatchSize, brepArrays.size());
+        const size_t lEnd = std::min(lStart + lBatchSize, breps.size());
         sBatch.assign(lEnd - lStart, {});
         sStatuses.assign(lEnd - lStart, SM_ERR);
         arena.execute([&] {
             tbb::parallel_for(lStart, lEnd, [&](size_t ai) {
-                sStatuses[ai - lStart] = SmApiUsdTessellateBrepArray(brepArrays[ai], crParams, bHealerIsEnabled, 0.0,
+                sStatuses[ai - lStart] = SmApiUsdTessellateBrep(breps[ai], crParams, bHealerIsEnabled, 0.0,
                                                                      sBatch[ai - lStart]);
             });
         });
 
         for (size_t ai = lStart; ai < lEnd; ++ai)
         {
-            const std::string sPrimPath = brepArrays[ai].GetPath().GetString();
+            const std::string sPrimPath = breps[ai].GetPath().GetString();
             if (sStatuses[ai - lStart] != SM_SUCCESS)
             {
                 SmApiUsdMeshTessellationResult& rResult = rResults.emplace_back();
@@ -339,10 +339,10 @@ SmStatus SmApiUsdTessellateFile
                 continue;
             }
             // A Brep's own material comes from its "brep" GeomSubset (m_sMaterialPath); the rest take
-            // the BrepArray's. The meshes are not under the BrepArray, so they cannot inherit it.
+            // the PrelimBrep's. The meshes are not under the PrelimBrep, so they cannot inherit it.
             const pxr::UsdShadeMaterial arrayMaterial =
-                pxr::UsdShadeMaterialBindingAPI(brepArrays[ai]).ComputeBoundMaterial();
-            const pxr::UsdGeomImageable imageable(brepArrays[ai]);
+                pxr::UsdShadeMaterialBindingAPI(breps[ai]).ComputeBoundMaterial();
+            const pxr::UsdGeomImageable imageable(breps[ai]);
             const pxr::TfToken visibility = imageable.ComputeVisibility();
             const pxr::TfToken purpose = imageable.ComputePurpose();
             std::vector<pxr::UsdGeomPrimvar> displayPrimvars;
@@ -350,7 +350,7 @@ SmStatus SmApiUsdTessellateFile
                  {pxr::UsdGeomTokens->primvarsDisplayColor, pxr::UsdGeomTokens->primvarsDisplayOpacity})
             {
                 const pxr::UsdGeomPrimvar primvar =
-                    pxr::UsdGeomPrimvarsAPI(brepArrays[ai]).FindPrimvarWithInheritance(name);
+                    pxr::UsdGeomPrimvarsAPI(breps[ai]).FindPrimvarWithInheritance(name);
                 if (primvar.HasAuthoredValue() && primvar.GetInterpolation() == pxr::UsdGeomTokens->constant)
                     displayPrimvars.push_back(primvar);
             }
@@ -382,7 +382,7 @@ SmStatus SmApiUsdTessellateFile
                     "tess_" + std::to_string(ai) + "_" + std::to_string(brep.m_iPackedBrepIndex))));
                 const pxr::UsdShadeMaterial material = brep.m_sMaterialPath.IsEmpty()
                     ? arrayMaterial : pxr::UsdShadeMaterial(stage->GetPrimAtPath(brep.m_sMaterialPath));
-                sm_AuthorMesh(stage, meshPath, sXformCache.GetLocalToWorldTransform(brepArrays[ai]) * sParentFromWorld,
+                sm_AuthorMesh(stage, meshPath, sXformCache.GetLocalToWorldTransform(breps[ai]) * sParentFromWorld,
                               material, visibility, purpose, displayPrimvars, brep, rResult);
                 bAnyMesh |= rResult.m_sStatus == SM_SUCCESS;
             }

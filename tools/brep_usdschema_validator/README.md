@@ -1,22 +1,22 @@
 <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved. -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# BrepArray Validator
+# PrelimBrep Validator
 
 ## Quick Reference
 
-**System Overview**: Checks USD BrepArray data sanity and selected schema constraints
+**System Overview**: Checks USD PrelimBrep data sanity and selected schema constraints
 **Core Class**: `BrepUsdSchemaValidator` inherits from `BaseRuleChecker`  
-**Requirements Enum**: `BrepArrayRequirements`  
+**Requirements Enum**: `BrepRequirements`  
 **Main Entry Point**: `CheckPrim(prim: Usd.Prim)`  
-**Validation Pattern**: `_AddFailedCheck(requirement=cap.BrepArrayRequirements.BA_XXX, message="...", at=brep_array)`
+**Validation Pattern**: `_AddFailedCheck(requirement=cap.BrepRequirements.BA_XXX, message="...", at=brep)`
 **Analytic Geometry**: Supports analytic surface types (sphere, plane, cylinder, cone, torus) and analytic curve types (line, circle, ellipse)
 
 **Plugin**: `plugin.BrepUsdSchemaValidatorPlugin` registers `BrepUsdSchemaValidator` with usd-validation-nvidia (category `Omni:Geometry`). The usd-brep wheel declares it as an `omni.asset_validator` entry point, so after `pip install "usd-brep[validation]"` the rules run under `nvidia_usd_validate`. Elsewhere, call `register_all()` / `unregister_all()`.
 
 ## Purpose
 
-The BrepArray Validator checks the structural integrity, data consistency, and selected topological relationships of Boundary Representation (Brep) models stored in USD format. It is the data-sanity layer before kernel import, not a replacement for geometric validation.
+The PrelimBrep Validator checks the structural integrity, data consistency, and selected topological relationships of Boundary Representation (Brep) models stored in USD format. It is the data-sanity layer before kernel import, not a replacement for geometric validation.
 
 **Validation Coverage:**
 - **Topology Validation**: Hierarchical relationships between breps, regions, shells, faces, loops, edgeuses, edges, and vertices
@@ -67,13 +67,13 @@ coverage of the schema/proposal's geometric requirements.
 - **Data Type Integrity**: Comprehensive USD schema data type validation for all topology/geometry strata with clear error reporting
 - **Systematic Validation**: Comprehensive CheckPrim method that validates all aspects in logical order: breps → regions → shells → faces → loops → edges → vertices → NURBS geometry → data types
 - **Advanced NURBS Validation**: Full mathematical validation of 3D curves, UV curves, and tensor product surfaces including knot vectors, control points, and weights
-- **Manifold Topology**: Enhanced per-brep manifold topology validation using precomputed partitions for accurate multi-brep analysis
+- **Manifold Topology**: Enhanced per-brep manifold topology validation using precomputed partitions
 - **Schema Consistency**: Comprehensive schema validation ensuring geometric data matches topology declarations and USD type requirements
 
 **Advanced NURBS Mathematics:**
 - **BA_445/BA_450**: Separate U and V direction knot size requirements for granular validation
 - **BA_455/BA_460**: Direction-specific knot ordering validation (non-decreasing constraints)
-- **BA_465/BA_470**: Control point containment and schema consistency validation
+- **BA_470**: Surface schema consistency validation
 - **Comprehensive Geometry Validation**: Full validation of 3D curves (BA_330-BA_370), UV curves (BA_375-BA_415), and surfaces (BA_420-BA_470)
 - Enhanced mathematical correctness for all NURBS geometric entities
 
@@ -92,36 +92,36 @@ coverage of the schema/proposal's geometric requirements.
 class BrepUsdSchemaValidator(BaseRuleChecker):
     def CheckPrim(self, prim: Usd.Prim) -> None  # Main entry point
     def _AddFailedCheck(self, requirement, message, at) -> None  # Error reporting
-    def _validate_array_sizes_and_authored(self, brep_array, attributes, requirement, size=None) -> None
-    def _validate_allowed_tokens(self, brep_array, attr_name, allowed_tokens, requirement) -> None
+    def _validate_array_sizes_and_authored(self, brep, attributes, requirement, size=None) -> None
+    def _validate_allowed_tokens(self, brep, attr_name, allowed_tokens, requirement) -> None
 
 # Requirements enumeration
-class BrepArrayRequirements(Requirement, Enum):
-    BA_000 = ("BA.000", "brep-array-consistent-sizes", "description...", "url", "Core USD", ("correctness",))
-    # ... BA_005, BA_010 through BA_555
+class BrepRequirements(Requirement, Enum):
+    BA_005 = ("BA.005", "brep-schema-attributes-authored", "description...", "url", "Core USD", ("correctness", "authorship"))
+    # ... BA_010 through BA_555
 ```
 
 ### Validation Pattern Template
 ```python
 # Standard validation method pattern:
-def _validate_COMPONENT_arrays(self, brep_array: Usd.Prim) -> None:
+def _validate_COMPONENT_arrays(self, brep: Usd.Prim) -> None:
     # 1. Define attributes to check
     attributes_to_check = ["attr1", "attr2", "attr3"]
     
     # 2. Calculate expected size
-    expected_size = self._calculate_expected_size(brep_array)
+    expected_size = self._calculate_expected_size(brep)
     
     # 3. Validate array sizes and authoring
-    self._validate_array_sizes_and_authored(brep_array, attributes_to_check, 
-                                           cap.BrepArrayRequirements.BA_XXX, expected_size)
+    self._validate_array_sizes_and_authored(brep, attributes_to_check, 
+                                           cap.BrepRequirements.BA_XXX, expected_size)
     
     # 4. Validate token constraints
-    self._validate_allowed_tokens(brep_array, "attr:type", ["token1", "token2"], 
-                                 cap.BrepArrayRequirements.BA_YYY)
+    self._validate_allowed_tokens(brep, "attr:type", ["token1", "token2"], 
+                                 cap.BrepRequirements.BA_YYY)
 ```
 
 ### Files Overview
-- **`brep_usdschema_validator.py`**: Core validation with BrepUsdSchemaValidator class and BrepArrayRequirements enum
+- **`brep_usdschema_validator.py`**: Core validation with BrepUsdSchemaValidator class and BrepRequirements enum
 
 ### Test Files
 Internal test assets live outside the shipped package.
@@ -177,7 +177,7 @@ from brep_usdschema_validator import BrepUsdSchemaValidator
 
 # OMNISOLID_PLUGIN_PATH is expected to be set externally to the omniSolid plugin resources directory.
 stage = Usd.Stage.Open("path/to/your.usda")
-prim = stage.GetPrimAtPath("/World/brepArray")
+prim = stage.GetPrimAtPath("/World/brep")
 
 checker = BrepUsdSchemaValidator(verbose=True, consumerLevelChecks=["BrepUsdSchemaValidator"], assetLevelChecks=["BrepUsdSchemaValidator"])
 checker.CheckPrim(prim)
@@ -195,7 +195,7 @@ for issue in checker.GetIssues():
 ### Validation Philosophy
 The validator follows a **permissive-for-empty, strict-for-authored** approach:
 
-- **Empty Models**: BrepArray prims with no authored attributes pass validation (useful for placeholders)
+- **Empty Models**: PrelimBrep prims with no authored attributes pass validation (useful for placeholders)
 - **Partial Models**: Models with some authored attributes validate only what's present
 - **Complete Models**: Fully authored models undergo comprehensive validation of all relationships
 - **Error Detection**: Any authored data must be structurally correct and consistent
@@ -204,8 +204,8 @@ The validator follows a **permissive-for-empty, strict-for-authored** approach:
 
 The validator implements requirements organized by topology/geometry:
 
-### Core Data Consistency (BA_000-BA_055) + Data Types
-- **Brep Level** (BA_000-BA_055): Array consistency, positive tolerances, extent structure and ordering, extent containment validation, valid type tokens
+### Core Data Consistency (BA_005-BA_035) + Data Types
+- **Brep Level** (BA_005-BA_035): Authorship, positive tolerance, and the structure and ordering of the optional inherited `extent`. Its containment of the Brep is checked by the vertex, shell-point and control-point containment requirements, which are skipped when `extent` is not authored
 - **Brep Data Types** (BA_061): USD schema data type validation for brep attributes
 
 ### Topological Elements (BA_065-BA_291) + Data Types
@@ -234,19 +234,19 @@ WIREEDGE_REQUIREMENTS = [BA_250, BA_255, BA_260, BA_265, BA_270, BA_275, BA_290,
 ```python
 # Geometric validation requirements by component:
 VERTEX_REQUIREMENTS = [BA_295, BA_300, BA_305, BA_310, BA_315, BA_316, BA_320, BA_325, BA_326, BA_327]  # vertex arrays, types, positions, data types
-CURVE3D_REQUIREMENTS = [BA_330, BA_335, BA_340, BA_345, BA_350, BA_355, BA_360, BA_365, BA_370, BA_371]  # 3D NURBS curves, data types
+CURVE3D_REQUIREMENTS = [BA_330, BA_335, BA_340, BA_345, BA_350, BA_355, BA_360, BA_370, BA_371]  # 3D NURBS curves, data types
 CURVEUV_REQUIREMENTS = [BA_375, BA_380, BA_385, BA_390, BA_395, BA_400, BA_405, BA_410, BA_415, BA_416]  # UV curves, data types
-SURFACE_REQUIREMENTS = [BA_420, BA_425, BA_430, BA_435, BA_440, BA_445, BA_450, BA_455, BA_460, BA_465, BA_470, BA_471]  # NURBS surfaces, data types
+SURFACE_REQUIREMENTS = [BA_420, BA_425, BA_430, BA_435, BA_440, BA_445, BA_450, BA_455, BA_460, BA_470, BA_471]  # NURBS surfaces, data types
 
 # Comprehensive validation flow in CheckPrim method:
 def CheckPrim(self, prim: Usd.Prim) -> None:
-    """Complete systematic validation of all BrepArray requirements"""
-    brep_offsets = self._compute_brep_offsets(prim)  # Multi-brep partitioning
+    """Complete systematic validation of all PrelimBrep requirements"""
+    brep_offsets = self._compute_brep_offsets(prim)  # Per-Brep array offsets
     
-    # Core brep validation (BA_000-BA_055)
-    self._validate_brep_extent(prim)      # Extent validation and ordering
+    # Core brep validation (BA_005-BA_035)
+    self._validate_brep_extent(prim)      # Optional extent structure and ordering
     self._validate_brep_tols(prim)        # Tolerance validation
-    self._validate_brep_array(prim)       # Array consistency
+    self._validate_brep(prim)       # Array consistency
     
     # Topology validation (BA_065-BA_290) 
     self._validate_region_arrays(prim)    # Region topology
@@ -287,8 +287,6 @@ def CheckPrim(self, prim: Usd.Prim) -> None:
     
     # Advanced validation
     self._validate_vertex_position_containment(prim)         # Vertex containment
-    self._validate_edge3d_nurbs_control_point_containment(prim)  # Edge containment
-    self._validate_surface_nurbs_control_point_containment(prim) # Surface containment
     self._validate_schema_consistency(prim)       # Schema consistency validation
     self._validate_nurbs_data_completeness(prim)  # NURBS completeness
     self._validate_nurbs_mathematical_consistency(prim)  # NURBS math consistency
@@ -350,15 +348,15 @@ ELLIPSE_DOMAIN = [BA_571]          # edge param span <= 2pi
 
 ## Architecture
 
-### Multi-Brep Support
-The validator correctly handles both single-brep and multi-brep USD models by:
+### One Brep per Prim
+A PrelimBrep prim holds exactly one Brep, whose regions are all `region:type` entries. The topology checks still partition the arrays per Brep by:
 
 1. **Hierarchical Partitioning**: Uses top-down count aggregation for topology elements
 2. **Index Usage Analysis**: Analyzes actual index references for geometry elements
 3. **Per-Brep Validation**: Ensures indices stay within appropriate brep partitions
 
 ### Empty Model Support
-The validator gracefully handles empty or minimal BrepArray models by:
+The validator gracefully handles empty or minimal PrelimBrep models by:
 
 1. **Optional Attributes**: No attributes are required to be authored for empty models
 2. **Conditional Validation**: Topology and geometry validation only occurs when data is present
@@ -373,17 +371,17 @@ The validator gracefully handles empty or minimal BrepArray models by:
 class BrepConstants:
     NUMERICAL_TOLERANCE = 1e-11
     @staticmethod
-    def safe_get_attribute(brep_array, attr_name, default_value=None): # Returns [] if not authored
+    def safe_get_attribute(brep, attr_name, default_value=None): # Returns [] if not authored
     
-# Partition computation for multi-brep models:
-def _compute_brep_offsets(self, brep_array: Usd.Prim) -> dict[str, list[int]]:
+# Partition computation (one Brep per prim; offsets kept for its arrays):
+def _compute_brep_offsets(self, brep: Usd.Prim) -> dict[str, list[int]]:
     # Returns offsets for: "faces", "loops", "edgeuses", "edges", "vertices"
     
 # Standard validation helpers:
-def _validate_array_sizes_and_authored(self, brep_array, attributes, requirement, size=None, require_authored=True):
+def _validate_array_sizes_and_authored(self, brep, attributes, requirement, size=None, require_authored=True):
     # Validates: attribute authoring, consistent sizes, expected counts
     
-def _validate_allowed_tokens(self, brep_array, attr_name, allowed_tokens, requirement):
+def _validate_allowed_tokens(self, brep, attr_name, allowed_tokens, requirement):
     # Token validation with proper error reporting
     
 def _validate_surface_sphere_data(...), _validate_surface_plane_data(...), etc.:
@@ -392,15 +390,15 @@ def _validate_surface_sphere_data(...), _validate_surface_plane_data(...), etc.:
 def _validate_curve3d_circle_data(...), _validate_curve3d_line_data(...), _validate_curve3d_ellipse_data(...):
     # Validate analytic curve geometry (size, radius/direction, axis, refDirection, orthogonality)
     
-def _validate_indexing_relationships(self, brep_counts, arrays, target_array, partition_array, brep_array, requirement):
-    # Multi-brep index validation using partitions
+def _validate_indexing_relationships(self, brep_counts, arrays, target_array, partition_array, brep, requirement):
+    # Index validation using the Brep's offsets
 ```
 
 **Key Components:**
 - **`BrepUsdSchemaValidator`**: Main validation class with comprehensive validation methods
-- **`BrepArrayRequirements`**: Enum with requirement definitions (BA_000, BA_005, ..., BA_555)
+- **`BrepRequirements`**: Enum with requirement definitions (BA_005, BA_010, ..., BA_555)
 - **`BrepConstants`**: Utility class with `NUMERICAL_TOLERANCE = 1e-11` and safe attribute access
-- **`_compute_brep_offsets()`**: Multi-brep partition calculation using hierarchical aggregation
+- **`_compute_brep_offsets()`**: Offsets of the Brep's topology arrays
 - **`_validate_*_arrays()`**: Component-specific validation methods following consistent patterns
 - **`_validate_attribute_data_types()`**: USD schema data type validation for all topology/geometry strata
 - **Manifold validation**: Uses precomputed partitions for per-brep topology constraints
@@ -413,7 +411,7 @@ The validator includes comprehensive USD schema data type validation for all top
 #### Per-Stratum Data Type Requirements
 ```python
 # Data type validation by stratum:
-def _validate_attribute_data_types(self, brep_array: Usd.Prim) -> None:
+def _validate_attribute_data_types(self, brep: Usd.Prim) -> None:
     # BA_061: Brep attributes (int[], double[], double3[], uint[], token[])
     # BA_076: Region attributes (int[], uint[], token[])
     # BA_091: Shell attributes (int[], uint[], token[])
@@ -441,7 +439,7 @@ def _validate_attribute_data_types(self, brep_array: Usd.Prim) -> None:
 
 **Important**: Data type validation has a known limitation when used with the OmniSolid schema plugins.
 
-When the `omniSolid` schema plugins are registered (required to recognize BrepArray prims), USD automatically normalizes attribute types to match the schema definition. For example:
+When the `omniSolid` schema plugins are registered (required to recognize PrelimBrep prims), USD automatically normalizes attribute types to match the schema definition. For example:
 - This makes data type mismatches invisible to the validator
 
 **Impact:**
@@ -449,7 +447,7 @@ When the `omniSolid` schema plugins are registered (required to recognize BrepAr
 - The validation code remains in place for environments without schema plugins
 - Core structural, topology, and NURBS validations are unaffected
 
-**Workaround:** To validate raw data types, use a USD stage without registering the OmniSolid plugins. However, this prevents BrepArray prim recognition.
+**Workaround:** To validate raw data types, use a USD stage without registering the OmniSolid plugins. However, this prevents PrelimBrep prim recognition.
 
 ### Advanced NURBS Validation
 The validator includes comprehensive NURBS (Non-Uniform Rational B-Splines) validation for:
@@ -457,12 +455,12 @@ The validator includes comprehensive NURBS (Non-Uniform Rational B-Splines) vali
 #### 3D Curve Validation (BA_330-BA_370)
 ```python
 # NURBS 3D curve validation pattern:
-def _validate_curve3d_nurb_order_vertex_count(self, brep_array: Usd.Prim):
+def _validate_curve3d_nurb_order_vertex_count(self, brep: Usd.Prim):
     # BA_330: Array size must equal count of "BrepCurve3dNurbAPI" in edge:curveType
     # BA_335: Order values must be positive (> 0)
     # BA_340: Order must be <= vertexCount for each curve
-    orders = brep_array.GetAttribute("brep:edge3dNurb:curve3d:nurb:order").Get() or []
-    vertex_counts = brep_array.GetAttribute("brep:edge3dNurb:curve3d:nurb:vertexCount").Get() or []
+    orders = brep.GetAttribute("brep:edge3dNurb:curve3d:nurb:order").Get() or []
+    vertex_counts = brep.GetAttribute("brep:edge3dNurb:curve3d:nurb:vertexCount").Get() or []
     
     for idx, (order, vertex_count) in enumerate(zip(orders, vertex_counts)):
         if order <= 0:  # BA_335 violation
@@ -476,7 +474,6 @@ def _validate_curve3d_nurb_order_vertex_count(self, brep_array: Usd.Prim):
 - **BA_350**: Weight values must be positive
 - **BA_355**: Knot vector size = `order + vertexCount`
 - **BA_360**: Knot vector non-decreasing order
-- **BA_365**: Edge NURBS control point containment
 - **BA_370**: Edge 3D NURBS schema and data consistency
 
 #### UV Curve Validation (BA_375-BA_415)
@@ -494,15 +491,15 @@ def _validate_curve3d_nurb_order_vertex_count(self, brep_array: Usd.Prim):
 #### Surface Validation (BA_420-BA_470)
 ```python
 # NURBS surface validation implementation:
-def _validate_surface_knots(self, brep_array: Usd.Prim):
+def _validate_surface_knots(self, brep: Usd.Prim):
     # Get surface counts and attributes
-    surface_type_values = brep_array.GetAttribute("face:surfaceType").Get() or []
+    surface_type_values = brep.GetAttribute("face:surfaceType").Get() or []
     nurb_surface_count = sum(1 for surface_type in surface_type_values if surface_type == "BrepSurfaceNurbAPI")
     
-    u_orders = brep_array.GetAttribute("brep:surface:nurb:uOrder").Get() or []
-    v_orders = brep_array.GetAttribute("brep:surface:nurb:vOrder").Get() or []
-    u_vertex_counts = brep_array.GetAttribute("brep:surface:nurb:uVertexCount").Get() or []
-    v_vertex_counts = brep_array.GetAttribute("brep:surface:nurb:vVertexCount").Get() or []
+    u_orders = brep.GetAttribute("brep:surface:nurb:uOrder").Get() or []
+    v_orders = brep.GetAttribute("brep:surface:nurb:vOrder").Get() or []
+    u_vertex_counts = brep.GetAttribute("brep:surface:nurb:uVertexCount").Get() or []
+    v_vertex_counts = brep.GetAttribute("brep:surface:nurb:vVertexCount").Get() or []
     
     # BA_445: U knot vector size validation
     expected_count_u = u_orders[surface_idx] + u_vertex_counts[surface_idx]
@@ -512,12 +509,12 @@ def _validate_surface_knots(self, brep_array: Usd.Prim):
     # BA_455: U knot ordering (non-decreasing)
     uKnots_slice = uKnots[u_offset:u_offset + expected_count_u]
     if any(y < (x - BrepConstants.NUMERICAL_TOLERANCE) for x, y in zip(uKnots_slice, uKnots_slice[1:])):
-        self._AddFailedCheck(requirement=cap.BrepArrayRequirements.BA_455, ...)
+        self._AddFailedCheck(requirement=cap.BrepRequirements.BA_455, ...)
         
     # BA_460: V knot ordering (non-decreasing)
     vKnots_slice = vKnots[v_offset:v_offset + expected_count_v]
     if any(y < (x - BrepConstants.NUMERICAL_TOLERANCE) for x, y in zip(vKnots_slice, vKnots_slice[1:])):
-        self._AddFailedCheck(requirement=cap.BrepArrayRequirements.BA_460, ...)
+        self._AddFailedCheck(requirement=cap.BrepRequirements.BA_460, ...)
 ```
 
 **Surface Requirements:**
@@ -530,16 +527,14 @@ def _validate_surface_knots(self, brep_array: Usd.Prim):
 - **BA_450**: V knot vector size = `vOrder + vVertexCount` per surface
 - **BA_455**: U knot vector non-decreasing order
 - **BA_460**: V knot vector non-decreasing order
-- **BA_465**: Surface NURBS control point containment
 - **BA_470**: Surface schema consistency
 
 ### Performance Considerations
-- **Efficient partitioning**: Hierarchical brep offset computation enables fast multi-brep validation
 - **Conditional validation**: Smart validation flow that skips unnecessary checks based on data presence
 - **Robust error handling**: Graceful handling of malformed data with comprehensive bounds checking
 - **Memory efficiency**: Processes large models with complex NURBS geometry without excessive memory usage
 - **Optimized algorithms**: Specialized validation algorithms for NURBS mathematics and topology relationships
-- **Scalable architecture**: Handles models from simple empty breps to complex multi-brep assemblies
+- **Scalable architecture**: Handles models from simple empty breps to complex assemblies of PrelimBrep prims
 
 ## Troubleshooting
 
@@ -583,22 +578,22 @@ When modifying the validator:
 
 ```python
 # Template for adding new validation methods:
-def _validate_NEW_COMPONENT_arrays(self, brep_array: Usd.Prim) -> None:
-    """Validate NEW_COMPONENT attributes for BrepArray."""
+def _validate_NEW_COMPONENT_arrays(self, brep: Usd.Prim) -> None:
+    """Validate NEW_COMPONENT attributes for PrelimBrep."""
     # 1. Define required attributes
     attributes_to_check = ["component:attr1", "component:attr2"]
     
     # 2. Calculate expected size using existing patterns
-    expected_size = self._calculate_component_count(brep_array)
+    expected_size = self._calculate_component_count(brep)
     
     # 3. Apply standard validations
-    self._validate_array_sizes_and_authored(brep_array, attributes_to_check, 
-                                           cap.BrepArrayRequirements.BA_XXX, expected_size)
+    self._validate_array_sizes_and_authored(brep, attributes_to_check, 
+                                           cap.BrepRequirements.BA_XXX, expected_size)
     
     # 4. Add component-specific validations
-    self._validate_allowed_tokens(brep_array, "component:type", 
+    self._validate_allowed_tokens(brep, "component:type", 
                                  ["validToken1", "validToken2"], 
-                                 cap.BrepArrayRequirements.BA_YYY)
+                                 cap.BrepRequirements.BA_YYY)
 
 # Requirement definition pattern:
 BA_XXX = (
@@ -612,12 +607,12 @@ BA_XXX = (
 ```
 
 **Development Rules:**
-1. **Requirement numbering**: BA_000 through BA_555; core topology/geometry use increments of 5, analytic surface/curve requirements use increments of 1
-2. **Consistent labeling**: Use correct `cap.BrepArrayRequirements.BA_XXX` in all `_AddFailedCheck()` calls
+1. **Requirement numbering**: BA_005 through BA_555 (BA_000, one Brep per prim, was retired with `brep:regionCount`, BA_040-BA_050, `brep:extent` within `extent`, with `brep:extent`, and BA_365, BA_465 and BA_657, NURBS control points within `extent`: a correct `extent` need not contain them, and the geometry validator checks that `extent` contains the curves and surfaces); core topology/geometry use increments of 5, analytic surface/curve requirements use increments of 1
+2. **Consistent labeling**: Use correct `cap.BrepRequirements.BA_XXX` in all `_AddFailedCheck()` calls
 3. **URL patterns**: All URLs start with `"brep-"` prefix
 4. **Data type validation**: Use `_validate_stratum_data_types()` for USD schema type checking
 5. **Manifold validation**: Use `_compute_brep_offsets()` partitions for per-brep checks
-6. **Error reporting**: `self._AddFailedCheck(requirement=BA_XXX, message="...", at=brep_array)`
+6. **Error reporting**: `self._AddFailedCheck(requirement=BA_XXX, message="...", at=brep)`
 7. **Attribute access**: Use `BrepConstants.safe_get_attribute()` for robustness
 8. **Numerical tolerance**: Use `BrepConstants.NUMERICAL_TOLERANCE = 1e-10` for comparisons
 9. **Array validation**: Follow `_validate_array_sizes_and_authored()` pattern

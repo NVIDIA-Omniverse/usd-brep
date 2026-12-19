@@ -2,11 +2,12 @@
 
 ## UsdSolid
 
-`UsdSolid/` and its linked `cad_geometry/` problem statement are unmodified
-snapshots of two AOUSD Geometry Working Group proposals, submitted to Pixar's
+`UsdSolid/` and its linked `cad_geometry/` problem statement are snapshots of
+two AOUSD Geometry Working Group proposals, submitted to Pixar's
 OpenUSD-proposals repository. They are retained beside the SMLib implementation
 so schema, validator, and documentation changes can be reviewed against the
-proposal's full design contract. `NOTICE` records their attribution and terms.
+proposal's full design contract. `cad_geometry/` is unmodified; `UsdSolid/`
+carries the local change listed below. `NOTICE` records their attribution and terms.
 
 - Sources (pull requests opened 2026-05-20):
   - `UsdSolid`: <https://github.com/PixarAnimationStudios/OpenUSD-proposals/pull/109>
@@ -31,5 +32,9 @@ USD schema plugin. SMLib's runtime schema remains
 `source/schema/omniSolid/resources/schema.usda`.
 
 To update the snapshot, replace both complete upstream subtrees from a single
-revision and update the revision and tree identifiers above. Do not edit files
-inside the snapshots locally.
+revision, update the revision and tree identifiers above, and reapply or drop
+each local change below. Make no other local edits.
+
+Local change, so the `UsdSolid` tree identifier above is that of the unpatched
+upstream tree: `brep:extent` is removed from `UsdSolid/schema.usda` and the
+`UsdSolid/README.md` examples, as in aousd/OpenUSD-proposals pull request #5.

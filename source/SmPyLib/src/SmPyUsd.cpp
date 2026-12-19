@@ -78,10 +78,10 @@ static py::list BrepReferencesToList(const std::vector<SmBrep*>& rBreps)
 void bind_usd(py::module_& parent)
 {
     auto m = parent.def_submodule("usd",
-        "USD import/export: BrepArray <-> Brep and UsdGeomMesh <-> PolyBrep");
+        "USD import/export: PrelimBrep <-> Brep and UsdGeomMesh <-> PolyBrep");
 
     py::class_<SmApiUsdBrepImportResult>(m, "BrepImportResult",
-        "Read-only, hashable outcome of one attempted packed-Brep import.")
+        "Read-only, hashable outcome of one attempted Brep import.")
         .def_property_readonly("prim_path", [](const SmApiUsdBrepImportResult& rResult) {
             return rResult.m_sPrimPath;
         })
@@ -127,7 +127,7 @@ void bind_usd(py::module_& parent)
         });
 
     py::class_<SmApiUsdMeshTessellationResult>(m, "MeshTessellationResult",
-        "Read-only outcome of tessellating one packed Brep in ``tessellate_file``.")
+        "Read-only outcome of tessellating one Brep in ``tessellate_file``.")
         .def_property_readonly("prim_path", [](const SmApiUsdMeshTessellationResult& r) { return r.m_sPrimPath; })
         .def_property_readonly("packed_index", [](const SmApiUsdMeshTessellationResult& r) -> py::object {
             if (r.m_iPackedBrepIndex < 0)
@@ -151,29 +151,29 @@ void bind_usd(py::module_& parent)
                                [](const SmApiUsdMeshTessellationResult& r) { return r.m_lFailedFaceCount; })
         .def_property_readonly("point_count", [](const SmApiUsdMeshTessellationResult& r) { return r.m_lPointCount; });
 
-    py::class_<SmApiUsdBrepArrayHealResult>(m, "BrepArrayHealResult",
-        "Read-only outcome of healing one BrepArray prim in ``heal_file``.")
-        .def_property_readonly("prim_path", [](const SmApiUsdBrepArrayHealResult& r) -> py::object {
+    py::class_<SmApiUsdBrepHealResult>(m, "BrepHealResult",
+        "Read-only outcome of healing one PrelimBrep prim in ``heal_file``.")
+        .def_property_readonly("prim_path", [](const SmApiUsdBrepHealResult& r) -> py::object {
             if (r.m_sPrimPath.empty())
                 return py::none(); // a problem with the file as a whole
             return py::str(r.m_sPrimPath);
         })
-        .def_property_readonly("layer", [](const SmApiUsdBrepArrayHealResult& r) { return r.m_sLayer; })
-        .def_property_readonly("status_code", [](const SmApiUsdBrepArrayHealResult& r) { return static_cast<long>(r.m_sStatus); })
-        .def_property_readonly("status_name", [](const SmApiUsdBrepArrayHealResult& r) { return std::string(sm_status_name(r.m_sStatus)); })
-        .def_property_readonly("ok", [](const SmApiUsdBrepArrayHealResult& r) { return r.m_sStatus == SM_SUCCESS; })
-        .def_property_readonly("brep_count", [](const SmApiUsdBrepArrayHealResult& r) { return r.m_lBrepCount; })
-        .def_property_readonly("message", [](const SmApiUsdBrepArrayHealResult& r) { return r.m_sMessage; });
+        .def_property_readonly("layer", [](const SmApiUsdBrepHealResult& r) { return r.m_sLayer; })
+        .def_property_readonly("status_code", [](const SmApiUsdBrepHealResult& r) { return static_cast<long>(r.m_sStatus); })
+        .def_property_readonly("status_name", [](const SmApiUsdBrepHealResult& r) { return std::string(sm_status_name(r.m_sStatus)); })
+        .def_property_readonly("ok", [](const SmApiUsdBrepHealResult& r) { return r.m_sStatus == SM_SUCCESS; })
+        .def_property_readonly("brep_count", [](const SmApiUsdBrepHealResult& r) { return r.m_lBrepCount; })
+        .def_property_readonly("message", [](const SmApiUsdBrepHealResult& r) { return r.m_sMessage; });
 
     py::class_<SmApiUsdGeometryPrimResult>(m, "GeometryValidationResult",
-        "Read-only outcome of validating one BrepArray prim in ``validate_geometry_file``.")
+        "Read-only outcome of validating one PrelimBrep prim in ``validate_geometry_file``.")
         .def_property_readonly("prim_path", [](const SmApiUsdGeometryPrimResult& r) { return r.m_sPrimPath; })
         .def_property_readonly("ok", [](const SmApiUsdGeometryPrimResult& r) { return r.m_sFailures.empty() && r.m_sMessage.empty(); })
         .def_property_readonly("failures", [](const SmApiUsdGeometryPrimResult& r) { return r.m_sFailures; })
         .def_property_readonly("message", [](const SmApiUsdGeometryPrimResult& r) { return r.m_sMessage; });
 
     py::class_<SmApiUsdOverlap>(m, "BrepOverlap",
-        "Read-only pair from ``find_brep_overlaps_file``. A Brep is a BrepArray prim and a member index.")
+        "Read-only pair from ``find_brep_overlaps_file``. A Brep is a PrelimBrep prim; ``brep_a`` and ``brep_b`` are always 0.")
         .def_property_readonly("path_a", [](const SmApiUsdOverlap& r) { return r.m_sPathA; })
         .def_property_readonly("brep_a", [](const SmApiUsdOverlap& r) { return r.m_lBrepA; })
         .def_property_readonly("path_b", [](const SmApiUsdOverlap& r) { return r.m_sPathB; })
@@ -227,12 +227,12 @@ void bind_usd(py::module_& parent)
     m.def("ensure_plugin_registered", []() {
         CHECK_STATUS(SmApiUsdEnsurePluginRegistered());
     },
-       "Register the omniSolid BrepArray schema plugin with USD.\n"
+       "Register the omniSolid PrelimBrep schema plugin with USD.\n"
        "\n"
        "Idempotent. ``import usd_brep`` already calls it, and the import/export\n"
        "functions in this submodule register the plugin on demand. Call it to\n"
        "register explicitly at startup (failing fast on a bad or unset\n"
-       "``OMNISOLID_PLUGIN_PATH``) or before reading ``BrepArray`` prims\n"
+       "``OMNISOLID_PLUGIN_PATH``) or before reading ``PrelimBrep`` prims\n"
        "through the raw ``pxr`` USD API.\n"
        "\n"
        "Raises:\n"
@@ -285,8 +285,8 @@ void bind_usd(py::module_& parent)
        "        failed import. Healing can change topology and tolerances;\n"
        "        there is no fixed tolerance multiplier. Disabling healing does\n"
        "        not disable conversion normalization or approximation.\n"
-       "    allow_partial: If ``True``, attempt every locatable packed Brep\n"
-       "        and retain successful imports when another member fails.\n"
+       "    allow_partial: If ``True``, attempt every ``PrelimBrep`` prim\n"
+       "        and retain successful imports when another prim fails.\n"
        "        Keyword-only.\n"
        "\n"
        "Returns:\n"
@@ -294,12 +294,12 @@ void bind_usd(py::module_& parent)
        "        default), or a structured report when ``allow_partial=True``.\n"
        "\n"
        "Notes:\n"
-       "    Strict mode is all-or-nothing and raises if any packed Brep fails.\n"
-       "    Partial mode reports member and prim-level failures without\n"
+       "    Strict mode is all-or-nothing and raises if any Brep fails.\n"
+       "    Partial mode reports prim failures without\n"
        "    raising after a completed scan; stage-level and fatal process\n"
        "    failures still raise.\n"
-       "    Report items are ordered by stage traversal and packed index. A\n"
-       "    prim-level failure has ``packed_index=None``. Successful item\n"
+       "    Report items are ordered by stage traversal. ``packed_index`` is 0,\n"
+       "    or ``None`` for a prim that could not be read. Successful item\n"
        "    ``brep`` values alias objects in the report's ``breps`` list.\n"
        "\n"
        "See Also:\n"
@@ -320,8 +320,8 @@ void bind_usd(py::module_& parent)
        "Args:\n"
        "    filename: Path to a USD file.\n"
        "    prim_path: Absolute SdfPath of the target prim, e.g.\n"
-       "        ``\"/World/Brep0\"``. Must point to a prim with\n"
-       "        ``BrepArray`` data.\n"
+       "        ``\"/World/Brep0\"``. Must point to a ``PrelimBrep``\n"
+       "        prim; it holds exactly one Brep.\n"
        "    heal: If ``True``, enable metadata-selected healing of the Brep.\n"
        "        Defaults to ``False`` (see ``import_breps`` for the\n"
        "        rationale and side-effects).\n"
@@ -330,8 +330,8 @@ void bind_usd(py::module_& parent)
        "    Brep: the loaded Brep. Caller owns the object.\n"
        "\n"
        "Raises:\n"
-       "    RuntimeError: if the prim cannot be read or any packed Brep in\n"
-       "        the selected ``BrepArray`` fails conversion.\n"
+       "    RuntimeError: if the prim cannot be read or its Brep fails\n"
+       "        conversion.\n"
        "\n"
        "Notes:\n"
        "    More efficient than ``import_breps`` plus filtering when you\n"
@@ -362,7 +362,7 @@ void bind_usd(py::module_& parent)
        "        consumers; this option does not guarantee an exact round-trip.\n"
        "        Keyword-only.\n"
        "    shrink_face_domains: If ``True`` (default), replace unbounded\n"
-       "        ``face:range`` values in the exported BrepArray with bounds\n"
+       "        ``face:range`` values in the exported PrelimBrep with bounds\n"
        "        computed from UV trim curves. Geometry and source face domains\n"
        "        are not shrunk. Set ``False`` to skip trim-derived bounding.\n"
        "        Analytic ranges still use the exported surface's parameters.\n"
@@ -396,12 +396,15 @@ void bind_usd(py::module_& parent)
        "    export_uv_curves: If ``True`` (default), include UV trim\n"
        "        curves. See ``export_brep`` for trade-offs. Keyword-only.\n"
        "    shrink_face_domains: If ``True`` (default), replace unbounded\n"
-       "        ``face:range`` values in the exported BrepArray with bounds\n"
+       "        ``face:range`` values in the exported PrelimBrep with bounds\n"
        "        computed from UV trim curves. Set ``False`` to\n"
        "        skip trim-derived bounding.\n"
        "        Keyword-only.\n"
        "\n"
        "Notes:\n"
+       "    One Brep is written as the ``PrelimBrep`` prim ``/World/Brep0``;\n"
+       "    several as an ``Xform`` ``/World/Brep0`` with one ``PrelimBrep``\n"
+       "    child per Brep (``Brep_0``, ``Brep_1``, ...).\n"
        "    Face-range bounding is best-effort: if the kernel cannot create UV\n"
        "    trim curves for an unbounded face, that face keeps its existing domain.\n"
        "\n"
@@ -419,16 +422,19 @@ void bind_usd(py::module_& parent)
        "Append Breps to an existing USD file.\n"
        "\n"
        "Args:\n"
-       "    breps: Breps to append. New ``BrepArray`` prims are added with\n"
-       "        auto-generated names that avoid collisions with existing\n"
-       "        prims. Inputs are exported directly with the same retained-trim,\n"
-       "        attribute, and cache side effects as ``export_brep``.\n"
+       "    breps: Breps to append, written as ``/World/Brep<N>``, the first\n"
+       "        such path no prim uses, counting N from the number of\n"
+       "        ``PrelimBrep`` prims already on the stage: one Brep\n"
+       "        as a ``PrelimBrep`` prim, several as an ``Xform`` with one\n"
+       "        ``PrelimBrep`` child per Brep. Inputs are exported directly with\n"
+       "        the same retained-trim, attribute, and cache side effects as\n"
+       "        ``export_brep``.\n"
        "    filename: Path to an existing USD file. Opened, modified, and\n"
        "        re-saved.\n"
        "    export_uv_curves: If ``True`` (default), include UV trim\n"
        "        curves. See ``export_brep`` for trade-offs. Keyword-only.\n"
        "    shrink_face_domains: If ``True`` (default), replace unbounded\n"
-       "        ``face:range`` values in the exported BrepArray with bounds\n"
+       "        ``face:range`` values in the exported PrelimBrep with bounds\n"
        "        computed from UV trim curves. Set ``False`` to\n"
        "        skip trim-derived bounding.\n"
        "        Keyword-only.\n"
@@ -594,19 +600,19 @@ void bind_usd(py::module_& parent)
         py::arg("max_edge_length") = SmTessellationDefaults::kMaxEdgeLength,
         py::arg("max_aspect_ratio") = SmTessellationDefaults::kMaxAspectRatio,
         py::arg("heal") = false, py::arg("threads") = 0,
-       "Tessellate every BrepArray prim in a USD file and write the scene with meshes.\n"
+       "Tessellate every PrelimBrep prim in a USD file and write the scene with meshes.\n"
        "\n"
-       "Writes a copy of the input stage with one ``UsdGeomMesh`` per Brep, named\n"
-       "``tess_<prim>_<brep>`` under the default prim (or ``/World``). Each mesh is\n"
+       "Writes a copy of the input stage with one ``UsdGeomMesh`` per PrelimBrep prim,\n"
+       "named ``tess_<prim>_0`` under the default prim (or ``/World``). Each mesh is\n"
        "bound to the material of its Brep's brep-element ``GeomSubset``, or else to the\n"
-       "BrepArray's material, and keeps the Brep's visibility and purpose. Prims are\n"
+       "PrelimBrep's material, and keeps the Brep's visibility and purpose. Prims are\n"
        "tessellated in parallel. A failed Brep is reported and skipped; a partial mesh\n"
        "is kept. An unusable parent is reported as a mesh failure; an alternate root\n"
        "is never selected. The input layer is not modified, and its defaultPrim metadata\n"
        "is preserved, including when absent.\n"
        "\n"
        "Args:\n"
-       "    input: USD file with BrepArray prims.\n"
+       "    input: USD file with PrelimBrep prims.\n"
        "    output: USD file to write.\n"
        "    chord_height_tolerance, curve_angle_tolerance_deg,\n"
        "        surface_angle_tolerance_deg, max_edge_length, max_aspect_ratio:\n"
@@ -621,7 +627,7 @@ void bind_usd(py::module_& parent)
        "    prim that could not be read (``packed_index`` is ``None``).\n"
        "\n"
        "Raises:\n"
-       "    RuntimeError: The file cannot be opened, has no BrepArray prims, no mesh\n"
+       "    RuntimeError: The file cannot be opened, has no PrelimBrep prims, no mesh\n"
        "        was authored, or the output cannot be written. When no mesh was\n"
        "        authored, the message names each failed Brep and why.\n"
        "\n"
@@ -629,43 +635,43 @@ void bind_usd(py::module_& parent)
 
     m.def("heal_file",
         [](const std::string& input, const std::string& output, int threads) {
-            std::vector<SmApiUsdBrepArrayHealResult> results;
+            std::vector<SmApiUsdBrepHealResult> results;
             SmPyErrorTrail::clear();
             const SmStatus status = SmApiUsdHealFile(input.c_str(), output.c_str(), threads, results);
             if (status != SM_SUCCESS)
-                RaiseWithFailures(status, "SmApiUsdHealFile()", results, [](const SmApiUsdBrepArrayHealResult& r) {
+                RaiseWithFailures(status, "SmApiUsdHealFile()", results, [](const SmApiUsdBrepHealResult& r) {
                     return r.m_sPrimPath.empty() ? std::string("file") : r.m_sPrimPath;
                 });
             SmPyErrorTrail::clear();
             return results;
         },
         py::arg("input"), py::arg("output"), py::kw_only(), py::arg("threads") = 0,
-       "Heal BrepArray definitions in the layers used by the current USD composition.\n"
+       "Heal PrelimBrep definitions in the layers used by the current USD composition.\n"
        "\n"
        "Keeps the scene's layers, references, native instancing, transforms and materials:\n"
-       "each BrepArray is healed in the layer that defines it, and the other layers are\n"
+       "each PrelimBrep is healed in the layer that defines it, and the other layers are\n"
        "written to ``<output stem>_layers/`` beside ``output``. Package members are\n"
-       "written as standalone layers. All or nothing: if any BrepArray fails,\n"
+       "written as standalone layers. All or nothing: if any PrelimBrep fails,\n"
        "nothing is written. External layers used only by unselected variants are\n"
        "not enumerated or healed; their references keep pointing at the original\n"
        "assets.\n"
        "\n"
        "Args:\n"
-       "    input: USD file with BrepArray prims.\n"
+       "    input: USD file with PrelimBrep prims.\n"
        "    output: Standalone .usd/.usda/.usdc file to write; must not exist.\n"
        "    threads: Healing threads; ``0`` (default) is automatic. Keyword-only.\n"
        "\n"
        "Returns:\n"
-       "    list[BrepArrayHealResult]: one entry per BrepArray.\n"
+       "    list[BrepHealResult]: one entry per PrelimBrep.\n"
        "\n"
        "Raises:\n"
-       "    RuntimeError: Any BrepArray fails, the output exists, the scene has no\n"
-       "        BrepArray, or it cannot be healed faithfully (BRep geometry in a variant or\n"
+       "    RuntimeError: Any PrelimBrep fails, the output exists, the scene has no\n"
+       "        PrelimBrep, or it cannot be healed faithfully (BRep geometry in a variant or\n"
        "        composed from several layers, or GeomSubsets other than face or Brep\n"
        "        material bindings). Material subsets with opinions outside the\n"
        "        BRep's defining prim spec are also rejected, including overrides\n"
        "        or additional subsets in consuming layers or internal references.\n"
-       "        The message names each failed BrepArray and why.\n"
+       "        The message names each failed PrelimBrep and why.\n"
        "\n"
        "Wraps: SmApiUsdHealFile");
 
@@ -679,17 +685,18 @@ void bind_usd(py::module_& parent)
             return results;
         },
         py::arg("input"), py::kw_only(), py::arg("level") = 2,
-       "Run the kernel's validity checks on every BrepArray prim in a USD file.\n"
+       "Run the kernel's validity checks on every PrelimBrep prim in a USD file, and check\n"
+       "that an authored ``extent`` contains each Brep's curves and surfaces.\n"
        "\n"
        "Args:\n"
-       "    input: USD file with BrepArray prims.\n"
+       "    input: USD file with PrelimBrep prims.\n"
        "    level: Check depth, 0 (fastest) to 2 (every check). Keyword-only.\n"
        "\n"
        "Returns:\n"
-       "    list[GeometryValidationResult]: one per BrepArray, in prim path order. An invalid\n"
+       "    list[GeometryValidationResult]: one per PrelimBrep, in prim path order. An invalid\n"
        "    Brep is a result (``ok`` is ``False``, ``failures`` lists the checks), not an exception.\n"
        "    A failure reads ``check: Brep 0 face 3 edge 12 SmEdgeuse: what was found``. Face, edge\n"
-       "    and vertex indices are positions within that Brep, in BrepArray order: face 0 is the\n"
+       "    and vertex indices are positions within that Brep, in PrelimBrep order: face 0 is the\n"
        "    Brep's first face. Any of them is left out when the failing object has none.\n"
        "\n"
        "Notes:\n"
@@ -716,7 +723,7 @@ void bind_usd(py::module_& parent)
        "Find Breps in a USD file that interpenetrate, touch, contain each other or are closer than a clearance.\n"
        "\n"
        "Args:\n"
-       "    input: USD file with BrepArray prims. Each instance is a placement of its own.\n"
+       "    input: USD file with PrelimBrep prims. Each instance is a placement of its own.\n"
        "    clearance: Also report separate Breps closer than this, in stage units. Keyword-only.\n"
        "    exact_check: Confirm touching pairs with a Boolean intersection, catching overlaps the sampled\n"
        "        test misses (default ``True``). Keyword-only.\n"
@@ -726,7 +733,7 @@ void bind_usd(py::module_& parent)
        "        skipped by default. Keyword-only.\n"
        "\n"
        "Returns:\n"
-       "    BrepOverlapReport: the reported pairs, failed imports, and skipped placements. Hidden BrepArrays\n"
+       "    BrepOverlapReport: the reported pairs, failed imports, and skipped placements. Hidden PrelimBreps\n"
        "    (see include_hidden), those under a PointInstancer and those with a projective transform are\n"
        "    skipped. PointInstancer instances are not placed; a prototype outside its PointInstancer is\n"
        "    tested where it is.\n"

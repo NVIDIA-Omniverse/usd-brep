@@ -3,7 +3,8 @@
 
 /******************************************************************//**
 * FILE NAME --- SmApiUsdGeometryValidate.cpp
-* PURPOSE: Import a BrepArray prim's Breps and run SmBrep::AssertValid on each.
+* PURPOSE: Import a PrelimBrep prim's Breps, run SmBrep::AssertValid on each, and check that an authored extent
+*          contains each.
 **********************************************************************/
 
 #include "SmApiUsdGeometryValidate.h"
@@ -12,6 +13,7 @@
 #include "UsdBrepSuppressPixarWarningsPush.h"
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usdGeom/gprim.h>
+#include <pxr/usd/usdGeom/tokens.h>
 #include "UsdBrepSuppressPixarWarningsPop.h"
 
 #include "SmuConvert.h"
@@ -22,6 +24,7 @@
 #include "SmCurve.h"
 #include "SmEdge.h"
 #include "SmEdgeuse.h"
+#include "SmExtent3d.h"
 #include "SmFaceuse.h"
 #include "SmLoop.h"
 #include "SmLoopuse.h"
@@ -31,6 +34,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <memory>
 #include <map>
 #include <set>
@@ -46,7 +50,7 @@ double SecondsSince(std::chrono::steady_clock::time_point sStart)
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - sStart).count();
 }
 
-// The index of each face, edge and vertex of a Brep. Import creates them in BrepArray order, which these lists keep.
+// The index of each face, edge and vertex of a Brep. Import creates them in the prim's order, which these lists keep.
 struct ElementIndices
 {
     std::map<const SmObject*, std::size_t> m_sIndex;
@@ -125,7 +129,53 @@ struct ElementIndices
     }
 };
 
-SmStatus Validate(const UsdPrim& crBrepArray, int iLevel, SmApiUsdGeometryResult& rResult)
+// The prim's authored extent, if it has a well-formed one; a malformed one is the schema validator's to report.
+bool AuthoredExtent(const UsdPrim& crBrep, SmExtent3d& rExtent)
+{
+    const UsdAttribute sAttr = crBrep.GetAttribute(UsdGeomTokens->extent);
+    VtArray<GfVec3f> aExtent;
+    if (!sAttr.HasAuthoredValue() || !sAttr.Get(&aExtent, UsdTimeCode::Default()) || aExtent.size() != 2)
+        return false;
+    for (int ii = 0; ii < 3; ++ii)
+    {
+        if (!(aExtent[0][ii] <= aExtent[1][ii]))
+            return false;
+    }
+    rExtent = SmExtent3d(SmPoint3d(aExtent[0][0], aExtent[0][1], aExtent[0][2]), SmPoint3d(aExtent[1][0], aExtent[1][1], aExtent[1][2]));
+    return true;
+}
+
+// Whether crBox lies in crExtent grown by dTol on every side.
+bool ExtentContains(const SmExtent3d& crExtent, const SmExtent3d& crBox, double dTol)
+{
+    return crBox.GetUMin() >= crExtent.GetUMin() - dTol && crBox.GetUMax() <= crExtent.GetUMax() + dTol &&
+           crBox.GetVMin() >= crExtent.GetVMin() - dTol && crBox.GetVMax() <= crExtent.GetVMax() + dTol &&
+           crBox.GetWMin() >= crExtent.GetWMin() - dTol && crBox.GetWMax() <= crExtent.GetWMax() + dTol;
+}
+
+// The authored extent must contain the Brep: its curves and surfaces, not their control points, which can lie
+// outside a correct extent. The tight box is expensive, so it is computed only when the cheap box sticks out.
+// Returns an empty string, or what was found.
+std::string CheckExtentContainsBrep(const SmExtent3d& crExtent, const SmBrep& crBrep)
+{
+    const double dTol = crBrep.GetTolerance();
+    SmExtent3d sBox;
+    if (crBrep.CalculateBoundingBox(sBox, FALSE, FALSE, FALSE) == SM_SUCCESS && ExtentContains(crExtent, sBox, dTol))
+        return "";
+    if (crBrep.CalculateTightBoundingBox(sBox) != SM_SUCCESS)
+        return "cannot compute the Brep's box to compare with extent";
+    if (ExtentContains(crExtent, sBox, dTol))
+        return "";
+    char sMsg[512];
+    std::snprintf(sMsg, sizeof(sMsg),
+                  "extent [(%.9g, %.9g, %.9g), (%.9g, %.9g, %.9g)] does not contain the Brep's box [(%.9g, %.9g, %.9g), (%.9g, %.9g, %.9g)] "
+                  "within tolerance %.3g",
+                  crExtent.GetUMin(), crExtent.GetVMin(), crExtent.GetWMin(), crExtent.GetUMax(), crExtent.GetVMax(), crExtent.GetWMax(),
+                  sBox.GetUMin(), sBox.GetVMin(), sBox.GetWMin(), sBox.GetUMax(), sBox.GetVMax(), sBox.GetWMax(), dTol);
+    return sMsg;
+}
+
+SmStatus Validate(const UsdPrim& crBrep, int iLevel, SmApiUsdGeometryResult& rResult)
 {
     // One SmContext per prim: deleting Breps while reusing a shared context corrupts
     // kernel marks and caches.
@@ -133,7 +183,7 @@ SmStatus Validate(const UsdPrim& crBrepArray, int iLevel, SmApiUsdGeometryResult
     std::vector<SmBrep*> vImported;
     auto sStart = std::chrono::steady_clock::now();
     // Don't heal: healing can repair the defects being looked for, and the healer can crash on invalid Breps.
-    const SmStatus sStat = SMU_BrepConvert::BrepMove_UsdToSMLib(sContext, UsdGeomGprim(crBrepArray), vImported,
+    const SmStatus sStat = SMU_BrepConvert::BrepMove_UsdToSMLib(sContext, UsdGeomGprim(crBrep), vImported,
                                                                 /*bHealerIsEnabled*/ FALSE);
     rResult.m_dImportSeconds = SecondsSince(sStart);
     std::vector<std::unique_ptr<SmBrep>> vBreps(vImported.begin(), vImported.end());
@@ -148,13 +198,17 @@ SmStatus Validate(const UsdPrim& crBrepArray, int iLevel, SmApiUsdGeometryResult
         return SM_ERR;
     }
 
+    SmExtent3d sExtent;
+    const bool bHasExtent = AuthoredExtent(crBrep, sExtent);
+
     sStart = std::chrono::steady_clock::now();
     for (std::size_t lBrep = 0; lBrep < vBreps.size(); ++lBrep)
     {
+        bool bInvalid = false;
         SmAssertArray sAList;
         if (!vBreps[lBrep]->AssertValid(&sAList, static_cast<SmAssertTestLevel>(iLevel)))
         {
-            ++rResult.m_lInvalidBreps;
+            bInvalid = true;
             const ElementIndices sIndices(*vBreps[lBrep]);
             for (ULONG jj = 0; jj < sAList.GetSize(); ++jj)
             {
@@ -171,6 +225,17 @@ SmStatus Validate(const UsdPrim& crBrepArray, int iLevel, SmApiUsdGeometryResult
                       sIndices.Locate(pRep->GetOwnerObject()) });
             }
         }
+        if (bHasExtent)
+        {
+            std::string sDetail = CheckExtentContainsBrep(sExtent, *vBreps[lBrep]);
+            if (!sDetail.empty())
+            {
+                bInvalid = true;
+                rResult.m_sFailures.push_back({ lBrep, "SmBrep", "Extent", std::move(sDetail), "" });
+            }
+        }
+        if (bInvalid)
+            ++rResult.m_lInvalidBreps;
     }
     rResult.m_lBrepCount = vBreps.size();
     rResult.m_dValidateSeconds = SecondsSince(sStart);
@@ -179,17 +244,17 @@ SmStatus Validate(const UsdPrim& crBrepArray, int iLevel, SmApiUsdGeometryResult
 
 } // namespace
 
-SmStatus SmApiUsdGeometryValidate(const UsdPrim& crBrepArray, int iLevel, SmApiUsdGeometryResult& rResult)
+SmStatus SmApiUsdGeometryValidate(const UsdPrim& crBrep, int iLevel, SmApiUsdGeometryResult& rResult)
 {
     rResult = SmApiUsdGeometryResult();
     if (iLevel < 0 || iLevel > 2)
     {
         return SM_ERR_INVALID_INPUT;
     }
-    // Report a kernel exception as a failure, as SmApiUsdHealBrepArray does.
+    // Report a kernel exception as a failure, as SmApiUsdHealBrep does.
     try
     {
-        return Validate(crBrepArray, iLevel, rResult);
+        return Validate(crBrep, iLevel, rResult);
     }
     catch (const std::exception& error)
     {
@@ -232,7 +297,7 @@ SmStatus SmApiUsdFindGeometryPrims(const UsdStagePtr& crStage, std::vector<std::
         {
             sPendingPrototypes.emplace(sPrim.GetPath(), sPrim.GetPrototype());
         }
-        if (UsdBrepData::IsBrepArrayPrim(sPrim))
+        if (UsdBrepData::IsBrepPrim(sPrim))
         {
             sBreps.emplace(sPrim.GetPath(), sPrim);
         }
@@ -264,7 +329,7 @@ SmStatus SmApiUsdFindGeometryPrims(const UsdStagePtr& crStage, std::vector<std::
             {
                 sPendingPrototypes.emplace(sStablePath, sPrim.GetPrototype());
             }
-            if (UsdBrepData::IsBrepArrayPrim(sPrim))
+            if (UsdBrepData::IsBrepPrim(sPrim))
             {
                 sBreps.emplace(sStablePath, sPrim);
             }
@@ -314,7 +379,7 @@ SmStatus SmApiUsdValidateGeometryFile(const char* pInputFile, int iLevel, std::v
     const SmStatus sFindStat = SmApiUsdFindGeometryPrims(sStage, vPrims);
     if (sFindStat != SM_SUCCESS)
     {
-        return fail(sFindStat, std::string("cannot search for BrepArray prims in: ") + pInputFile);
+        return fail(sFindStat, std::string("cannot search for PrelimBrep prims in: ") + pInputFile);
     }
     for (const auto& rFound : vPrims)
     {
@@ -330,6 +395,6 @@ SmStatus SmApiUsdValidateGeometryFile(const char* pInputFile, int iLevel, std::v
                                               sWhere + rFailure.m_sOwner + ": " + rFailure.m_sDetail));
         }
     }
-    return rResults.empty() ? fail(SM_ERR_INVALID_INPUT, std::string("no BrepArray prims found in ") + pInputFile)
+    return rResults.empty() ? fail(SM_ERR_INVALID_INPUT, std::string("no PrelimBrep prims found in ") + pInputFile)
                             : SM_SUCCESS;
 }

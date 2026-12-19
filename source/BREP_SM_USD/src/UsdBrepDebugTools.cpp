@@ -4,12 +4,12 @@
 /*********************************************************************************************************************
  * FILE NAME --- UsdBrepDebugTools.cpp
  * PURPOSE: Debugging tools for
-            UsdBrepArrayData and UsdBrepArraySpans classes
+            UsdBrepPrimData and UsdBrepPrimSpans classes
  * ******************************************************************************************************************/
 
 #include "UsdBrepDebugTools.h"
 
-#include "UsdBrepArrayData.h"
+#include "UsdBrepPrimData.h"
 #include "UsdBrepTokens.h"
 
 #include <filesystem>
@@ -111,7 +111,7 @@ bool usdBrep_CreateOutputFiles()
 } // end usdBrep_CreateOutputFiles
 
 /*********************************************************************************************************************
- PURPOSE: UsdBrepArrayData method implementations
+ PURPOSE: UsdBrepPrimData method implementations
 
  NOTES:
  ********************************************************************************************************************/
@@ -284,21 +284,21 @@ void Dump_PrimProperties_fromPrimSpecHandle(const pxr::SdfPrimSpecHandle& crPrim
 } // end Dump_PrimProperties_fromPrimSpecHandle
 
 /*********************************************************************************************************************
-PURPOSE: pretty print UsdBrepArrayData through usdBrep_WriteString() calls
+PURPOSE: pretty print UsdBrepPrimData through usdBrep_WriteString() calls
 
 NOTES: To write to files and output window use:
      usdBrepSet_OutputLong()     - sets b_OutputLong state for usdBrep_WriteString() calls
      usdBrepSet_OutputThin()     - sets b_OutputThin state for usdBrep_WriteString() calls
-     Dump_BrepArrayData()    - on windows   in debug - tgt OutputDebugString()
+     Dump_BrepData()    - on windows   in debug - tgt OutputDebugString()
                                on Linux/MAC in debug - tgt stderr
                                if(b_OutputLong)      - tgt LongFile (if pBuff use pBuff else pBuffForFile)
                                if(b_OutputThin)      - tgt ThinFile (if pBuffForFile use pBuffForFile else pBuff)
 
  PARAMETERS:
-    rArrays   : in : Tgt UsdBrepArrayData to pretty print
+    rArrays   : in : Tgt UsdBrepPrimData to pretty print
     bDumpData : in : false = dump only Topology obj counts true  = also dump array data values default:[false]
 *********************************************************************************************************************/
-void Dump_BrepArrayData(const UsdBrepArrayData& rArrays, bool bDumpData)
+void Dump_BrepData(const UsdBrepPrimData& rArrays, bool bDumpData)
 {
 
     // Used by macros but declared here to avoid redefinition
@@ -499,13 +499,13 @@ void Dump_BrepArrayData(const UsdBrepArrayData& rArrays, bool bDumpData)
 
 
     sstring = TfStringPrintf(
-        "\n\nBegin UsdBrepArrayData Dump, BrepCount:[%4u], SdfPath:[%.900s]",
+        "\n\nBegin UsdBrepPrimData Dump, BrepCount:[%4u], SdfPath:[%.900s]",
         rArrays.TotalBrepCount(),
         rArrays.m_sPrimPath.GetAsString().c_str()
     );
     usdBrep_WriteString(sstring);
 
-    sstring = TfStringPrintf("\n  Total Topology counts for all %4u Breps in BrepArray", rArrays.TotalBrepCount());
+    sstring = TfStringPrintf("\n  Total Topology counts for all %4u Breps in PrelimBrep", rArrays.TotalBrepCount());
     usdBrep_WriteString(sstring);
 
     sstring = TfStringPrintf("\n    TotalBrepCount          :[%4u]", rArrays.TotalBrepCount());
@@ -544,7 +544,7 @@ void Dump_BrepArrayData(const UsdBrepArrayData& rArrays, bool bDumpData)
     sstring = TfStringPrintf("\n    TotalVertexCount        :[%4u]", rArrays.TotalVertexCount());
     usdBrep_WriteString(sstring);
 
-    sstring = TfStringPrintf("\n notes:1. TotalCounts = Sum of BrepCounts for all Breps in a BrepArray.");
+    sstring = TfStringPrintf("\n notes:1. TotalCounts = Sum of BrepCounts for all Breps in a PrelimBrep.");
     usdBrep_WriteString(sstring);
 
     sstring = TfStringPrintf("\n       2. TotalEdgeCount    includes edges connecting to faces. Excludes WireEdges");
@@ -625,7 +625,7 @@ void Dump_BrepArrayData(const UsdBrepArrayData& rArrays, bool bDumpData)
     {
         // simple header - for tighter logs
         sstring = TfStringPrintf(
-            "\n   --- Begin UsdBrepArrayData USD Stage Data, SdfPath:[%.900s], TotalBrepCnt:[%4u] ------",
+            "\n   --- Begin UsdBrepPrimData USD Stage Data, SdfPath:[%.900s], TotalBrepCnt:[%4u] ------",
             rArrays.m_sPrimPath.GetAsString().c_str(),
             rArrays.TotalBrepCount()
         );
@@ -635,23 +635,23 @@ void Dump_BrepArrayData(const UsdBrepArrayData& rArrays, bool bDumpData)
         sstring = TfStringPrintf("\n  Brep USD Stage Metadata");
         usdBrep_WriteString(sstring);
 
-        sstring = TfStringPrintf("\n    BrepArray PrimPath                    :[%.900s]", rArrays.m_sPrimPath.GetAsString().c_str());
+        sstring = TfStringPrintf("\n    PrelimBrep PrimPath                   :[%.900s]", rArrays.m_sPrimPath.GetAsString().c_str());
         usdBrep_WriteString(sstring);
 
-        sstring = (std::ostringstream() << "\n    BrepArray BBox                        :" << rArrays.m_sBrepArray_BBox).str();
+        sstring = (std::ostringstream() << "\n    PrelimBrep BBox                       :" << rArrays.m_sBrep_BBox).str();
         usdBrep_WriteString(sstring);
 
-        sstring = TfStringPrintf("\n    BrepArray MaterialPath                :[%.900s]", rArrays.m_sBrepArray_MaterialPath.GetAsString().c_str());
+        sstring = TfStringPrintf("\n    PrelimBrep MaterialPath               :[%.900s]", rArrays.m_sBrep_MaterialPath.GetAsString().c_str());
         usdBrep_WriteString(sstring);
 
         if (rArrays.m_sBrepMaterial_BrepPathArray.empty())
         {
-            sstring = TfStringPrintf("\n    BrepArray Brep MaterialPathVector size:[0]");
+            sstring = TfStringPrintf("\n    PrelimBrep BrepMaterialPathVector size:[0]");
             usdBrep_WriteString(sstring);
         }
         else
         {
-            sstring = TfStringPrintf("\n    BrepArray Brep MaterialPathVector size:[%4lu]", rArrays.m_sBrepMaterial_BrepPathArray.size());
+            sstring = TfStringPrintf("\n    PrelimBrep BrepMaterialPathVector size:[%4lu]", rArrays.m_sBrepMaterial_BrepPathArray.size());
             usdBrep_WriteString(sstring);
 
             for (ii = 0; ii < rArrays.m_sBrepMaterial_BrepPathArray.size(); ii++)
@@ -695,10 +695,6 @@ void Dump_BrepArrayData(const UsdBrepArrayData& rArrays, bool bDumpData)
         {
             MY_INDEX_ARRAY("BrepIndex                ", TotalBrepCount(), 20);
             MY_ARRAY_double("BrepXSectTol3dArray      ", TotalBrepCount(), rArrays.m_sBrepXSectTol3dArray, 20, 6);
-
-            MY_ARRAY_GfVec3d("BrepExtentArray Min/Max X", TotalBrepCount() * 2, (rArrays.m_sBrepExtentArray), i0, 6, 6);
-            MY_ARRAY_GfVec3d("                Min/Max Y", TotalBrepCount() * 2, (rArrays.m_sBrepExtentArray), i1, 6, 6);
-            MY_ARRAY_GfVec3d("                Min/Max Z", TotalBrepCount() * 2, (rArrays.m_sBrepExtentArray), i2, 6, 6);
 
             MY_ARRAY_uint32("BrepRegionCountArray     ", TotalBrepCount(), rArrays.m_sBrepRegionCountArray, 20);
         }
@@ -992,7 +988,7 @@ void Dump_BrepArrayData(const UsdBrepArrayData& rArrays, bool bDumpData)
 #undef MY_ARRAY_GfVec3d
 
     // locals - rArrays start Indices and counts perBrep
-    UsdBrepArraySpans sSpans;
+    UsdBrepPrimSpans sSpans;
     sSpans.ClearStartsAndCounts();
 
     // for multiple Breps - output one brep at a time
@@ -1014,7 +1010,7 @@ void Dump_BrepArrayData(const UsdBrepArrayData& rArrays, bool bDumpData)
                //          Brep call.
 
             // pretty print this Brep
-            Dump_BrepArraySpans(rArrays, sSpans, bDumpData);
+            Dump_BrepSpans(rArrays, sSpans, bDumpData);
 
             // add counts to StartIndices to set up for next iter SetStartsAndCountsForBrepIndex() call
             sSpans.IncrementStartIndices(false); // in : bSaveCounts: false=clear counts, true=don't, default:[false]
@@ -1024,29 +1020,29 @@ void Dump_BrepArrayData(const UsdBrepArrayData& rArrays, bool bDumpData)
 
     // footer
     sstring = TfStringPrintf(
-        "\nEnd UsdBrepArrayData Dump, BrepCount:[%4u], SdfPath:[%s]",
+        "\nEnd UsdBrepPrimData Dump, BrepCount:[%4u], SdfPath:[%s]",
         rArrays.TotalBrepCount(),
         rArrays.m_sPrimPath.GetAsString().c_str()
     );
     usdBrep_WriteString(sstring);
 
-} // end Dump_BrepArrayData
+} // end Dump_BrepData
 
 /*********************************************************************************************************************
-PURPOSE: pretty print UsdBrepArrayData through usdBrep_WriteString() calls
+PURPOSE: pretty print UsdBrepPrimData through usdBrep_WriteString() calls
 
 NOTES: To write to files and output window use:
      usdBrepSet_OutputLong()            - sets b_OutputLong state for usdBrep_WriteString() calls
      usdBrepSet_OutputThin()            - sets b_OutputThin state for usdBrep_WriteString() calls
-     Dump_BrepArrayData()           - on windows   in debug - tgt OutputDebugString()
+     Dump_BrepData()           - on windows   in debug - tgt OutputDebugString()
                                       on Linux/MAC in debug - tgt stderr
 
  PARAMETERS:
-    rArrays   : in : associated UsdBrepArrayData for this BrepArraySpans
-    rSpans    : in : Tgt BrepArraySpans to pretty print
+    rArrays   : in : associated UsdBrepPrimData for this BrepSpans
+    rSpans    : in : Tgt BrepSpans to pretty print
     bDumpData : in : false = dump only Topology obj counts, true = also dump array data values, default:[false]
 *********************************************************************************************************************/
-void Dump_BrepArraySpans(const UsdBrepArrayData& rArrays, const UsdBrepArraySpans& rSpans, bool bDumpData)
+void Dump_BrepSpans(const UsdBrepPrimData& rArrays, const UsdBrepPrimSpans& rSpans, bool bDumpData)
 {
     uint32_t ii;
     std::string sstring;
@@ -1275,39 +1271,6 @@ void Dump_BrepArraySpans(const UsdBrepArrayData& rArrays, const UsdBrepArraySpan
             usdBrep_WriteString(sstring);
         }
 
-        // Check array bounds for extent array access
-        size_t extentIndex0 = rSpans.m_lBrepIndex * 2 + 0;
-        size_t extentIndex1 = rSpans.m_lBrepIndex * 2 + 1;
-
-        if (extentIndex0 >= rArrays.m_sBrepExtentArray.size() || extentIndex1 >= rArrays.m_sBrepExtentArray.size())
-        {
-            sstring = "Error: BrepIndex out of bounds for BrepExtentArray: " + std::to_string(rSpans.m_lBrepIndex) + " (indices " +
-                      std::to_string(extentIndex0) + ", " + std::to_string(extentIndex1) +
-                      ") >= " + std::to_string(rArrays.m_sBrepExtentArray.size()) + "\n";
-            usdBrep_WriteString(sstring);
-        }
-        else
-        {
-            sstring = TfStringPrintf(
-                "\n  Extent X  :[min=%9.6lf, max=%9.6lf]",
-                rArrays.m_sBrepExtentArray[extentIndex0][0],
-                rArrays.m_sBrepExtentArray[extentIndex1][0]
-            );
-            usdBrep_WriteString(sstring);
-            sstring = TfStringPrintf(
-                "\n  Extent Y  :[min=%9.6lf, max=%9.6lf]",
-                rArrays.m_sBrepExtentArray[extentIndex0][1],
-                rArrays.m_sBrepExtentArray[extentIndex1][1]
-            );
-            usdBrep_WriteString(sstring);
-            sstring = TfStringPrintf(
-                "\n  Extent Z  :[min=%9.6lf, max=%9.6lf]",
-                rArrays.m_sBrepExtentArray[extentIndex0][2],
-                rArrays.m_sBrepExtentArray[extentIndex1][2]
-            );
-            usdBrep_WriteString(sstring);
-        }
-
         if (rSpans.m_lBrepIndex >= rArrays.m_sBrepRegionCountArray.size())
         {
             sstring = "Error: BrepIndex out of bounds for BrepRegionCountArray: " + std::to_string(rSpans.m_lBrepIndex) +
@@ -1512,6 +1475,6 @@ void Dump_BrepArraySpans(const UsdBrepArrayData& rArrays, const UsdBrepArraySpan
 
     // no footer when bDumpData == false
 
-} // end Dump_BrepArraySpans
+} // end Dump_BrepSpans
 
 } // end namespace UsdBrepData

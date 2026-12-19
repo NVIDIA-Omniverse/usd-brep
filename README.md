@@ -2,7 +2,7 @@
 
 Solid modeling for [OpenUSD](https://openusd.org/). USD BRep creates and edits
 boundary-representation (BRep) solids and reads and writes them in USD as
-`BrepArray` prims.
+`PrelimBrep` prims.
 
 The repo includes a BRep CAD geometry kernel which provides:
 
@@ -27,19 +27,19 @@ for the SMLib class names.
 
 Libraries and tools that work on BReps stored in USD files:
 
-- **[USD BRep schema](source/schema/README.md) (omniSolid):** defines the `BrepArray` prim, which stores BReps in
+- **[USD BRep schema](source/schema/README.md) (omniSolid):** defines the `PrelimBrep` prim, which stores BReps in
   USD with their full topology and NURBS or analytic geometry; see the
   [proposal](proposals/UsdSolid/README.md) and its
   [problem statement](proposals/cad_geometry/README.md).
-- **[Import/export](source/SM_API_USD/inc/SmApiUsd.h):** reads `BrepArray` prims into
+- **[Import/export](source/SM_API_USD/inc/SmApiUsd.h):** reads `PrelimBrep` prims into
   SMLib BReps and writes SMLib BReps back to USD.
 - **[USD Validator](tools/brep_usdschema_validator/README.md):** checks that the BReps in a USD file comply with the BRep
   schema.
 - **[Healer](source/SM_API_USD/inc/SmApiUsdHeal.h):** heals the BReps across a whole USD scene, preserving layers,
   references, instancing, transforms and materials.
 - **[Geometry validator](tools/brep_geometry_validator/README.md):** runs AssertValid (see [Kernel](#kernel)) on every
-  `BrepArray` prim in a USD file.
-- **[Tessellator](source/SM_API_USD/inc/SmApiUsdTessellate.h):** writes a `UsdGeomMesh` for each BRep in the `BrepArray`
+  `PrelimBrep` prim in a USD file.
+- **[Tessellator](source/SM_API_USD/inc/SmApiUsdTessellate.h):** writes a `UsdGeomMesh` for each BRep in the `PrelimBrep`
   prims of a USD file.
 - **Viewers:**
   - **[hdUsdBrep](source/HYDRA_USD_BREP/README.md):** Hydra plugin for viewing USD BReps in usdview.
@@ -102,7 +102,7 @@ usd_brep.usd.export_brep(cut, "cut.usda")
 (brep,) = usd_brep.usd.import_breps("cut.usda")
 ```
 
-To repair the BReps in an existing USD scene, `usd.heal_file` heals the `BrepArray`
+To repair the BReps in an existing USD scene, `usd.heal_file` heals the `PrelimBrep`
 geometry in the layers the scene uses and writes the scene with its layers,
 references, instancing, transforms and materials kept:
 

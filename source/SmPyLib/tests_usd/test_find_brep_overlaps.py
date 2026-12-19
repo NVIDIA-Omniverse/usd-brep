@@ -60,7 +60,7 @@ class TestFindBrepOverlaps(unittest.TestCase):
             xform.AddTranslateOp().Set(Gf.Vec3d(*translate))
             xform.AddScaleOp().Set(Gf.Vec3f(*scale))
             solid = stage.DefinePrim(f"/World/{xform_name}/Solid")
-            # Reference the parent of the BrepArray, so an instanceable Solid makes it an instance proxy.
+            # Reference the parent of the PrelimBrep, so an instanceable Solid makes it an instance proxy.
             solid.GetReferences().AddReference(f"./{part}.usda", Sdf.Path("/World"))
             if instanceable:
                 solid.SetInstanceable(True)
@@ -71,7 +71,7 @@ class TestFindBrepOverlaps(unittest.TestCase):
 
     @classmethod
     def _write_untyped_cube(cls):
-        """cube_untyped.usda: the cube's BrepArray without the schema's type name."""
+        """cube_untyped.usda: the cube's PrelimBrep without the schema's type name."""
         untyped = Sdf.Layer.FindOrOpen(str(cls.work / "cube_untyped.usda"))
         if untyped:
             return
@@ -81,7 +81,7 @@ class TestFindBrepOverlaps(unittest.TestCase):
         untyped.Traverse(Sdf.Path.absoluteRootPath, paths.append)
         for path in paths:
             spec = untyped.GetPrimAtPath(path)
-            if spec and spec.typeName == "BrepArray":
+            if spec and spec.typeName == "PrelimBrep":
                 spec.ClearInfo("typeName")
         untyped.Save()
 
@@ -144,8 +144,8 @@ class TestFindBrepOverlaps(unittest.TestCase):
         self.assertAlmostEqual(separate[("D", "E")], 1.0, places=6)
         self.assertAlmostEqual(separate[("D", "F")], 1.25, places=6)
 
-    def test_brep_array_without_type_name(self):
-        """A BrepArray written without the schema's type name is found by its brep:regionCount, as
+    def test_brep_without_type_name(self):
+        """A PrelimBrep written without the schema's type name is found by its region:type, as
         validate_geometry_file and tessellate_file find it."""
         self._write_untyped_cube()
         stage = self._write_stage("untyped.usda", {"A": ("cube_untyped", (0, 0, 0), (1, 1, 1)), "B": PLACEMENTS["B"]})
@@ -164,7 +164,7 @@ class TestFindBrepOverlaps(unittest.TestCase):
 
     def test_hidden_prims_are_skipped(self):
         """Invisible, guide and proxy copies of A are skipped, with the reason, unless include_hidden is on.
-        A BrepArray without the schema's type name is not a UsdGeomImageable, but inherits from its parents too."""
+        A PrelimBrep without the schema's type name is not a UsdGeomImageable, but inherits from its parents too."""
         self._write_untyped_cube()
 
         def hide(stage):
@@ -278,15 +278,15 @@ class TestFindBrepOverlaps(unittest.TestCase):
                          ("interpenetrating", "sampled; volume check inconclusive (zero volume)"))
         self.assertIsNone(measured.overlap_volume)
 
-    def test_malformed_member_reports_skipped_members(self):
-        """A malformed member stops the import; the report says later members were skipped."""
+    def test_malformed_brep_is_reported_and_others_checked(self):
+        """A Brep that cannot be imported is reported; the other Breps are still checked."""
         path = str(self.work / "malformed.usda")
         sm.usd.export_breps([sm.create_sphere((0, 0, 0), 1.0), sm.create_sphere((5, 0, 0), 1.0)], path)
         stage = Usd.Stage.Open(path)
-        prim = stage.GetPrimAtPath("/World/Brep0")
-        # Claim a NURBS first face with truncated metadata, as in usd_regression_test.cpp.
+        prim = stage.GetPrimAtPath("/World/Brep0/Brep_0")
+        # Claim a NURBS face with truncated metadata, as in usd_regression_test.cpp.
         prim.AddAppliedSchema("BrepSurfaceNurbAPI")
-        prim.GetAttribute("face:surfaceType").Set(["BrepSurfaceNurbAPI", "BrepSurfaceSphereAPI"])
+        prim.GetAttribute("face:surfaceType").Set(["BrepSurfaceNurbAPI"])
         prim.CreateAttribute("brep:surface:nurb:controlVertices", Sdf.ValueTypeNames.Point3dArray).Set([Gf.Vec3d(0)])
         for name in ("uKnots", "vKnots", "weights"):
             prim.CreateAttribute(f"brep:surface:nurb:{name}", Sdf.ValueTypeNames.DoubleArray).Set([])
@@ -294,8 +294,8 @@ class TestFindBrepOverlaps(unittest.TestCase):
             prim.CreateAttribute(f"brep:surface:nurb:{name}", Sdf.ValueTypeNames.UIntArray).Set([])
         stage.Save()
         report = sm.usd.find_brep_overlaps_file(path)
-        self.assertEqual(report.brep_count, 0)
-        self.assertEqual(report.failed, [("/World/Brep0", "Brep 0 could not be imported; remaining Breps skipped")])
+        self.assertEqual(report.brep_count, 1)
+        self.assertEqual(report.failed, [("/World/Brep0/Brep_0", "Brep 0 could not be imported")])
 
     def test_bad_input(self):
         with self.assertRaisesRegex(RuntimeError, "clearance"):

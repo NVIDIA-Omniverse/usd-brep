@@ -23,7 +23,7 @@ requires-python = ">=3.12,<3.13"
 # links that build's libraries, and is only tested against them.
 dependencies = ["usd-exchange==3.1.0"]
 
-# `pip install usd-brep[validation]` adds the validator that runs the BrepArray schema
+# `pip install usd-brep[validation]` adds the validator that runs the PrelimBrep schema
 # rules (`brep_usdschema_validator`), on usd-exchange's OpenUSD. Not its `usd` extra: that installs
 # usd-core, a second OpenUSD in the same `pxr` package, which the validator refuses to run with.
 [project.optional-dependencies]

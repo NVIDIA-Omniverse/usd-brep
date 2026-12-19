@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /*********************************************************************************************************************
- * FILE NAME --- UsdBrepArrayData.cpp
- * PURPOSE: UsdBrepArrayData, UsdBrepArraySpans methods and global functions
+ * FILE NAME --- UsdBrepPrimData.cpp
+ * PURPOSE: UsdBrepPrimData, UsdBrepPrimSpans methods and global functions
  * ******************************************************************************************************************/
 
-#include "UsdBrepArrayData.h"
+#include "UsdBrepPrimData.h"
 
 #include "UsdBrepDiagnostics.h"
 #include "UsdBrepTokens.h"
@@ -18,128 +18,128 @@
 #include "UsdBrepHeaders.h"
 
 /*********************************************************************************************************************
- PURPOSE: UsdBrepArrayData method implementations
+ PURPOSE: UsdBrepPrimData method implementations
 
  ********************************************************************************************************************/
 namespace UsdBrepData
 {
 
 /*********************************************************************************************************************
- * UsdBrepArrayData Topology Object counts
+ * UsdBrepPrimData Topology Object counts
  * ******************************************************************************************************************/
 
-// total brep count in UsdBrepArrayData
-uint32_t UsdBrepArrayData::TotalBrepCount() const
+// total brep count in UsdBrepPrimData
+uint32_t UsdBrepPrimData::TotalBrepCount() const
 {
     return m_sBrepRegionCountArray.size();
 }
 
-// total region count = Sum(Brep_ii->regionCount)
-uint32_t UsdBrepArrayData::TotalRegionCount() const
+// total region count = Sum(Brep_ii->regionCount): region:type has one entry per region
+uint32_t UsdBrepPrimData::TotalRegionCount() const
 {
-    return m_sRegionShellCountArray.size();
+    return m_sRegionTypeArray.size();
 }
 
 // total shell count = Sum(Brep_ii->shellCount)
-uint32_t UsdBrepArrayData::TotalShellCount() const
+uint32_t UsdBrepPrimData::TotalShellCount() const
 {
     return m_sShellFaceuseCountArray.size();
 }
 
 // total faceuse count = Sum(Brep_ii->faceuseCount)
-uint32_t UsdBrepArrayData::TotalFaceuseCount() const
+uint32_t UsdBrepPrimData::TotalFaceuseCount() const
 {
     return m_sFaceuseFaceIndexArray.size();
 }
 
 // total face count = Sum(Brep_ii->faceCount)
-uint32_t UsdBrepArrayData::TotalFaceCount() const
+uint32_t UsdBrepPrimData::TotalFaceCount() const
 {
     return m_sFaceLoopCountArray.size();
 }
 
 // total loop count = Sum(Brep_ii->loopCount)
-uint32_t UsdBrepArrayData::TotalLoopCount() const
+uint32_t UsdBrepPrimData::TotalLoopCount() const
 {
     return m_sLoopEdgeuseCountArray.size();
 }
 
 // total edgeuse count = Sum(Brep_ii->edgeuseCount)
-uint32_t UsdBrepArrayData::TotalEdgeuseCount() const
+uint32_t UsdBrepPrimData::TotalEdgeuseCount() const
 {
     return m_sEdgeuseEdgeIndexArray.size();
 }
 
 // total faceEdge count = Sum(Brep_ii->faceEdgeCount)
-uint32_t UsdBrepArrayData::TotalEdgeCount() const
+uint32_t UsdBrepPrimData::TotalEdgeCount() const
 {
     return m_sEdgeCurveTypeArray.size();
 }
 
 // total wireEdge count = Sum(Brep_ii->wireEdgeCount)
-uint32_t UsdBrepArrayData::TotalWireEdgeCount() const
+uint32_t UsdBrepPrimData::TotalWireEdgeCount() const
 {
     return m_sWireEdgeCurveTypeArray.size();
 }
 
 // total vertex count = Sum(Brep_ii->LoopVertexCount + EdgeVertexCount)
-uint32_t UsdBrepArrayData::TotalVertexCount() const
+uint32_t UsdBrepPrimData::TotalVertexCount() const
 {
     return m_sVertexPointTypeArray.size();
 }
 
 /*********************************************************************************************************************
- * UsdBrepArrayData Geometry Object counts
+ * UsdBrepPrimData Geometry Object counts
  * ******************************************************************************************************************/
 
-uint32_t UsdBrepArrayData::TotalShellVertexPositionCount() const
+uint32_t UsdBrepPrimData::TotalShellVertexPositionCount() const
 {
     return m_sShell_PointPositionArray.empty() ? 0 : m_sShell_PointPositionArray.size();
 }
 
-uint32_t UsdBrepArrayData::TotalVertexPositionCount() const
+uint32_t UsdBrepPrimData::TotalVertexPositionCount() const
 {
     return m_sVertex_PointPositionArray.empty() ? 0 : m_sVertex_PointPositionArray.size();
 }
 
-uint32_t UsdBrepArrayData::TotalEdgeCurveCount() const
+uint32_t UsdBrepPrimData::TotalEdgeCurveCount() const
 {
     return m_sEdge_CurveNurb_OrderArray.empty() ? 0 : m_sEdge_CurveNurb_OrderArray.size();
 }
 
-uint32_t UsdBrepArrayData::TotalEdgeControlVerticesCount() const
+uint32_t UsdBrepPrimData::TotalEdgeControlVerticesCount() const
 {
     return m_sEdge_CurveNurb_ControlVerticesArray.empty() ? 0 : m_sEdge_CurveNurb_ControlVerticesArray.size();
 }
 
-uint32_t UsdBrepArrayData::TotalEdgeKnotCount() const
+uint32_t UsdBrepPrimData::TotalEdgeKnotCount() const
 {
     return m_sEdge_CurveNurb_KnotsArray.empty() ? 0 : m_sEdge_CurveNurb_KnotsArray.size();
 }
 
-uint32_t UsdBrepArrayData::TotalWireEdgeCurveCount() const
+uint32_t UsdBrepPrimData::TotalWireEdgeCurveCount() const
 {
     return m_sWireEdge_CurveNurb_OrderArray.empty() ? 0 : m_sWireEdge_CurveNurb_OrderArray.size();
 }
 
-uint32_t UsdBrepArrayData::TotalWireEdgeControlVerticesCount() const
+uint32_t UsdBrepPrimData::TotalWireEdgeControlVerticesCount() const
 {
     return m_sWireEdge_CurveNurb_ControlVerticesArray.empty() ? 0 : m_sWireEdge_CurveNurb_ControlVerticesArray.size();
 }
 
-uint32_t UsdBrepArrayData::TotalWireEdgeKnotCount() const
+uint32_t UsdBrepPrimData::TotalWireEdgeKnotCount() const
 {
     return m_sWireEdge_CurveNurb_KnotsArray.empty() ? 0 : m_sWireEdge_CurveNurb_KnotsArray.size();
 }
 
 // count Edgeuse entries with and without Zero entries
-uint32_t UsdBrepArrayData::TotalEdgeuseCurveCount() const
+uint32_t UsdBrepPrimData::TotalEdgeuseCurveCount() const
 {
     return m_sEdgeuse_CurveNurb_VertexCountArray.empty() ? 0 : m_sEdgeuse_CurveNurb_VertexCountArray.size();
 }
 
 // Count Edgeuse entries with nonZero entries.
-uint32_t UsdBrepArrayData::TotalEdgeuseNonNullCurveCount() const
+uint32_t UsdBrepPrimData::TotalEdgeuseNonNullCurveCount() const
 {
     uint32_t lCnt = 0;
 
@@ -155,27 +155,27 @@ uint32_t UsdBrepArrayData::TotalEdgeuseNonNullCurveCount() const
     }
     return lCnt;
 }
-uint32_t UsdBrepArrayData::TotalEdgeuseControlVerticesCount() const
+uint32_t UsdBrepPrimData::TotalEdgeuseControlVerticesCount() const
 {
     return m_sEdgeuse_CurveNurb_ControlVerticesArray.empty() ? 0 : m_sEdgeuse_CurveNurb_ControlVerticesArray.size();
 }
-uint32_t UsdBrepArrayData::TotalEdgeuseKnotCount() const
+uint32_t UsdBrepPrimData::TotalEdgeuseKnotCount() const
 {
     return m_sEdgeuse_CurveNurb_KnotsArray.empty() ? 0 : m_sEdgeuse_CurveNurb_KnotsArray.size();
 }
-uint32_t UsdBrepArrayData::TotalFaceSurfaceCount() const
+uint32_t UsdBrepPrimData::TotalFaceSurfaceCount() const
 {
     return m_sFace_SurfaceNurb_UOrderArray.empty() ? 0 : m_sFace_SurfaceNurb_UOrderArray.size();
 }
-uint32_t UsdBrepArrayData::TotalFaceControlVerticesCount() const
+uint32_t UsdBrepPrimData::TotalFaceControlVerticesCount() const
 {
     return m_sFace_SurfaceNurb_ControlVerticesArray.empty() ? 0 : m_sFace_SurfaceNurb_ControlVerticesArray.size();
 }
-uint32_t UsdBrepArrayData::TotalFaceKnot_UCount() const
+uint32_t UsdBrepPrimData::TotalFaceKnot_UCount() const
 {
     return m_sFace_SurfaceNurb_UKnotsArray.empty() ? 0 : m_sFace_SurfaceNurb_UKnotsArray.size();
 }
-uint32_t UsdBrepArrayData::TotalFaceKnot_VCount() const
+uint32_t UsdBrepPrimData::TotalFaceKnot_VCount() const
 {
     return m_sFace_SurfaceNurb_VKnotsArray.empty() ? 0 : m_sFace_SurfaceNurb_VKnotsArray.size();
 }
@@ -210,7 +210,7 @@ bool UsdBrepGetAttribute(const UsdPrim& crPrim, const TfToken& crProp, T& rValue
     {
         if (!crAttributeName.empty())
         {
-            USDBREP_WARN("%s", ("Failed to get " + crAttributeName + " attribute from BrepArray " + crPrim.GetPath().GetString()).c_str());
+            USDBREP_WARN("%s", ("Failed to get " + crAttributeName + " attribute from PrelimBrep " + crPrim.GetPath().GetString()).c_str());
         }
         return false;
     }
@@ -292,30 +292,24 @@ uint32_t GetArray2Subscript(const VtArray<GfVec2i>& array, size_t index_i, size_
 } // end GetArray2Subscript
 
 /*********************************************************************************************************************
- PURPOSE: return number of Breps in a UsdBrepArray
+ PURPOSE: return number of Breps in a UsdBrepPrim: 1, or 0 when it has no regions
 
  NOTES:
  ********************************************************************************************************************/
-uint32_t GetUsdBrepArray_BrepCount(const pxr::UsdPrim& crUsdBrepArray) // in : target UsdBrepArray to Query
+uint32_t GetUsdBrepPrim_BrepCount(const pxr::UsdPrim& crUsdBrepPrim) // in : target UsdBrepPrim to Query
 {
     // Check if prim is valid
-    if (!crUsdBrepArray)
+    if (!crUsdBrepPrim)
     {
-        USDBREP_ERROR("Invalid UsdPrim provided to GetUsdBrepArray_BrepCount");
+        USDBREP_ERROR("Invalid UsdPrim provided to GetUsdBrepPrim_BrepCount");
         return 0;
     }
 
-    uint32_t lBrepCount = 0;
-    VtArray<uint32_t> sBrepRegionCountArray;
+    // A PrelimBrep prim holds one Brep, which exists once it has regions.
+    VtArray<TfToken> sRegionTypeArray;
+    return UsdBrepGetAttribute(crUsdBrepPrim, UsdBrepSolidTokens->regionType, sRegionTypeArray, "") && !sRegionTypeArray.empty() ? 1U : 0U;
 
-    if (UsdBrepGetAttribute(crUsdBrepArray, UsdBrepSolidTokens->brepRegionCount, sBrepRegionCountArray, ""))
-    {
-        lBrepCount = static_cast<uint32_t>(sBrepRegionCountArray.size());
-    }
-
-    return lBrepCount;
-
-} // end GetUsdBrepArray_BrepCount
+} // end GetUsdBrepPrim_BrepCount
 
 /*********************************************************************************************************************
  PURPOSE: Return whether a shell is a BrepPoint shell.
@@ -323,7 +317,7 @@ uint32_t GetUsdBrepArray_BrepCount(const pxr::UsdPrim& crUsdBrepArray) // in : t
  NOTES: shell:pointType is ignored when the shell contains faceuses or wire edges.
         Return false for mismatched/truncated parallel shell arrays.
  ********************************************************************************************************************/
-bool UsdBrepArrayData::IsBrepPointShell(uint32_t iShellIndex) const
+bool UsdBrepPrimData::IsBrepPointShell(uint32_t iShellIndex) const
 {
     return iShellIndex < m_sShellFaceuseCountArray.size() && iShellIndex < m_sShellWireEdgeCountArray.size() &&
            iShellIndex < m_sShellPointTypeArray.size() && m_sShellFaceuseCountArray[iShellIndex] == 0 &&
@@ -331,11 +325,11 @@ bool UsdBrepArrayData::IsBrepPointShell(uint32_t iShellIndex) const
 }
 
 /*********************************************************************************************************************
- PURPOSE: Count total number of VertexShells in all Breps in UsdBrepArrayData
+ PURPOSE: Count total number of VertexShells in all Breps in UsdBrepPrimData
 
  NOTES: return count of shells satisfying the exact BrepPoint-shell occurrence rule.
  ********************************************************************************************************************/
-uint32_t UsdBrepArrayData::TotalShellVertexCount() const
+uint32_t UsdBrepPrimData::TotalShellVertexCount() const
 {
     uint32_t lVSCnt = 0;
 
@@ -351,15 +345,15 @@ uint32_t UsdBrepArrayData::TotalShellVertexCount() const
     // all done
     return lVSCnt;
 
-} // end UsdBrepArrayData::TotalShellVertexCount()
+} // end UsdBrepPrimData::TotalShellVertexCount()
 
 /*********************************************************************************************************************
- PURPOSE: Count total number of LoopVerticess in all Breps in UsdBrepArrayData
+ PURPOSE: Count total number of LoopVerticess in all Breps in UsdBrepPrimData
 
  NOTES: return count of LoopVertices that store
         a m_sShellPointTypeArray token value != "none"
  ********************************************************************************************************************/
-uint32_t UsdBrepArrayData::TotalLoopVertexCount() const
+uint32_t UsdBrepPrimData::TotalLoopVertexCount() const
 {
     uint32_t lLSCnt = 0;
 
@@ -375,16 +369,16 @@ uint32_t UsdBrepArrayData::TotalLoopVertexCount() const
     // all done
     return lLSCnt;
 
-} // end UsdBrepArrayData::TotalLoopVertexCount()
+} // end UsdBrepPrimData::TotalLoopVertexCount()
 
 /*********************************************************************************************************************
- PURPOSE: Map global UsdBrepArrayData indices to local indices
+ PURPOSE: Map global UsdBrepPrimData indices to local indices
 
  NOTES: 1. index vals   : An index value stored in one Brep object within one array of data
                           represents a connection to another Brep object which is found in
                           another array of data at the stored index value.
-        3. global index : global index values are used in USD BrepArray prim and UsdBrepArrayData objects to access
-                          connected-object data in the associated UsdBrepArray and UsdBrepArrayData object arrays.
+        3. global index : global index values are used in USD PrelimBrep prim and UsdBrepPrimData objects to access
+                          connected-object data in the associated UsdBrepPrim and UsdBrepPrimData object arrays.
                           The first entry for the first Brep will be index 0.  The index entries for the second Brep
                           will start at the first Brep counts.
         2. local index  : local index values for Brep_ii are just the global indices offset so that the first
@@ -392,7 +386,7 @@ uint32_t UsdBrepArrayData::TotalLoopVertexCount() const
         4. index mapping: The difference between a global and local index for a common
                           brep_ii object is just an offset value.
  ********************************************************************************************************************/
-uint32_t UsdBrepArrayData::MapGlobalToLocal(uint32_t uiGlobalIndex, uint32_t uiGlobalStartIndex)
+uint32_t UsdBrepPrimData::MapGlobalToLocal(uint32_t uiGlobalIndex, uint32_t uiGlobalStartIndex)
 {
     return (
         uiGlobalIndex == USDBREP_NO_OBJECT_INDEX ? (USDBREP_NO_OBJECT_INDEX) // EdgeuseLoops store USDBREP_NO_OBJECT_INDEX for
@@ -404,13 +398,13 @@ uint32_t UsdBrepArrayData::MapGlobalToLocal(uint32_t uiGlobalIndex, uint32_t uiG
 } // end UsdBrepData::usdBrep_MapGlobal_ToLocal
 
 /*********************************************************************************************************************
- PURPOSE: Map local UsdBrepArrayData indices to global indices.
+ PURPOSE: Map local UsdBrepPrimData indices to global indices.
 
  NOTES: 1. index vals   : An index value stored in one Brep object within one array of data
                           represents a connection to another Brep object which is found in
                           another array of data at the stored index value.
-        3. global index : global index values are used in USD BrepArray prim and UsdBrepArrayData objects to access
-                          connected-object data in the associated UsdBrepArray and UsdBrepArrayData object arrays.
+        3. global index : global index values are used in USD PrelimBrep prim and UsdBrepPrimData objects to access
+                          connected-object data in the associated UsdBrepPrim and UsdBrepPrimData object arrays.
                           The first entry for the first Brep will be index 0.  The index entries for the second Brep
                           will start at the first Brep counts.
         2. local index  : local index values for Brep_ii are just the global indices offset so that the first
@@ -418,7 +412,7 @@ uint32_t UsdBrepArrayData::MapGlobalToLocal(uint32_t uiGlobalIndex, uint32_t uiG
         4. index mapping: The difference between a global and local index for a common
                           brep_ii object is just an offset value.
  ********************************************************************************************************************/
-uint32_t UsdBrepArrayData::MapLocalToGlobal(uint32_t uiLocalIndex, uint32_t uiGlobalStartIndex)
+uint32_t UsdBrepPrimData::MapLocalToGlobal(uint32_t uiLocalIndex, uint32_t uiGlobalStartIndex)
 {
     return (
         uiLocalIndex == USDBREP_NO_OBJECT_INDEX ? (USDBREP_NO_OBJECT_INDEX) // EdgeuseLoops store USDBREP_NO_OBJECT_INDEX for
@@ -431,29 +425,28 @@ uint32_t UsdBrepArrayData::MapLocalToGlobal(uint32_t uiLocalIndex, uint32_t uiGl
 
 /*********************************************************************************************************************
  PURPOSE: Clear all count and startIndex values in
-          Tgt UsdBrepArraySpans object.
+          Tgt UsdBrepPrimSpans object.
 
  NOTES: None
  ********************************************************************************************************************/
-void UsdBrepArrayData::ReSet()
+void UsdBrepPrimData::ReSet()
 {
-    // clear BrepArray metadata
+    // clear PrelimBrep metadata
     m_sPrimPath = pxr::SdfPath::EmptyPath();
-    m_sBrepArray_BBox = GfRange3f();
+    m_sBrep_BBox = GfRange3f();
     m_sCADSource = "";
-    m_sBrepArray_MaterialPath = pxr::SdfPath::EmptyPath();
+    m_sBrep_MaterialPath = pxr::SdfPath::EmptyPath();
     m_sBrepMaterial_BrepPathArray.clear();
     m_sBrepMaterial_BrepIndexArray.clear();
     m_sFaceMaterial_FacePathArray.clear();
     m_sFaceMaterial_FaceIndexArray.clear();
 
-    // clear BrepArray Schema attributes - one value per BrepArray
+    // clear PrelimBrep Schema attributes - one value per PrelimBrep
     m_sBrepXSectTol3dArray.clear();
-    m_sBrepExtentArray.clear();
     m_sBrepRegionCountArray.clear();
 
-    // clear BrepArray Topology - one block of values per BrepTopologyObj -
-    // lists of Brep topology object values for all the Breps in a BrepArray organized
+    // clear PrelimBrep Topology - one block of values per BrepTopologyObj -
+    // lists of Brep topology object values for all the Breps in a PrelimBrep organized
 
     // region USD format
     m_sRegionShellCountArray.clear();
@@ -605,15 +598,15 @@ void UsdBrepArrayData::ReSet()
     m_sWireEdge_CurveEllipse_XRadiusArray.clear();
     m_sWireEdge_CurveEllipse_YRadiusArray.clear();
 
-} // end UsdBrepArrayData::ReSet
+} // end UsdBrepPrimData::ReSet
 
 /*********************************************************************************************************************
  PURPOSE: Clear all count and startIndex values in
-          Tgt UsdBrepArraySpans object.
+          Tgt UsdBrepPrimSpans object.
 
  NOTES: None
  ********************************************************************************************************************/
-void UsdBrepArraySpans::ClearStartsAndCounts()
+void UsdBrepPrimSpans::ClearStartsAndCounts()
 {
     m_lBrepIndex = 0;
 
@@ -621,20 +614,20 @@ void UsdBrepArraySpans::ClearStartsAndCounts()
     ClearCounts();
 
     // Brep_ii topology global start indices - accumulated as sequence of Breps get parsed
-    m_lRegionStartIndex = 0; // global region      startIndex for Brep_ii in the UsdBrepArrayData::m_sRegions...arrays
-    m_lShellStartIndex = 0; // global shell       startIndex for Brep_ii in the UsdBrepArrayData::m_sShells...  arrays
+    m_lRegionStartIndex = 0; // global region      startIndex for Brep_ii in the UsdBrepPrimData::m_sRegions...arrays
+    m_lShellStartIndex = 0; // global shell       startIndex for Brep_ii in the UsdBrepPrimData::m_sShells...  arrays
     m_lShellVertexStartIndex = 0; // global shellVertex startIndex for Brep_ii in the
-                                  // UsdBrepArrayData::m_lShellPointPosition_Count array
-    m_lFaceuseStartIndex = 0; // global faceuse     startIndex for Brep_ii in the UsdBrepArrayData::m_sFaceuses...
+                                  // UsdBrepPrimData::m_lShellPointPosition_Count array
+    m_lFaceuseStartIndex = 0; // global faceuse     startIndex for Brep_ii in the UsdBrepPrimData::m_sFaceuses...
                               // arrays
-    m_lFaceStartIndex = 0; // global face        startIndex for Brep_ii in the UsdBrepArrayData::m_sFaces...    arrays
-    m_lLoopStartIndex = 0; // global loop        startIndex for Brep_ii in the UsdBrepArrayData::m_sLoops...    arrays
-    m_lEdgeuseStartIndex = 0; // global edgeuse     startIndex for Brep_ii in the UsdBrepArrayData::m_sEdgeuses...
+    m_lFaceStartIndex = 0; // global face        startIndex for Brep_ii in the UsdBrepPrimData::m_sFaces...    arrays
+    m_lLoopStartIndex = 0; // global loop        startIndex for Brep_ii in the UsdBrepPrimData::m_sLoops...    arrays
+    m_lEdgeuseStartIndex = 0; // global edgeuse     startIndex for Brep_ii in the UsdBrepPrimData::m_sEdgeuses...
                               // arrays
-    m_lEdgeStartIndex = 0; // global edge        startIndex for Brep_ii in the UsdBrepArrayData::m_sEdges...    arrays
-    m_lWireEdgeStartIndex = 0; // global wireEdge    startIndex for Brep_ii in the UsdBrepArrayData::m_sWireEdges...
+    m_lEdgeStartIndex = 0; // global edge        startIndex for Brep_ii in the UsdBrepPrimData::m_sEdges...    arrays
+    m_lWireEdgeStartIndex = 0; // global wireEdge    startIndex for Brep_ii in the UsdBrepPrimData::m_sWireEdges...
                                // arrays
-    m_lVertexStartIndex = 0; // global vertex    startIndex for Brep_ii in the UsdBrepArrayData::m_sVertices...arrays
+    m_lVertexStartIndex = 0; // global vertex    startIndex for Brep_ii in the UsdBrepPrimData::m_sVertices...arrays
 
     // BrepData_ii shape global start indices - accumulated as sequence of Breps get parsed
     m_lVertexPointPosition_StartIndex = 0; // global Index
@@ -680,15 +673,15 @@ void UsdBrepArraySpans::ClearStartsAndCounts()
     m_iProcessedEdge_1stEdgeuses.clear();
     m_bProcessedVertices.clear();
 
-} // end UsdBrepArraySpans::ClearStartsAndCounts
+} // end UsdBrepPrimSpans::ClearStartsAndCounts
 
 /*********************************************************************************************************************
- PURPOSE: Clear UsdBrepArraySpans count objects
+ PURPOSE: Clear UsdBrepPrimSpans count objects
 
  NOTES: leaves Brep topology object and topology object geometry
         StartIndex values untouched
  ********************************************************************************************************************/
-void UsdBrepArraySpans::ClearCounts()
+void UsdBrepPrimSpans::ClearCounts()
 {
     // clear all count values
     m_lRegionCount = 0;
@@ -737,14 +730,14 @@ void UsdBrepArraySpans::ClearCounts()
     m_lFaceConeSurface_Count = 0;
     m_lFaceTorusSurface_Count = 0;
 
-} // end UsdBrepArraySpans::ClearCounts
+} // end UsdBrepPrimSpans::ClearCounts
 
 /*********************************************************************************************************************
  PURPOSE: increment StartIndex values with count values and clear count values
 
  NOTES: None
  ********************************************************************************************************************/
-void UsdBrepArraySpans::IncrementStartIndices // eff: increment StartIndex values with current counts.
+void UsdBrepPrimSpans::IncrementStartIndices // eff: increment StartIndex values with current counts.
     (bool bSaveCounts) // in : false = clear counts,
                        //      true  = don't, default:[false]
 
@@ -802,14 +795,14 @@ void UsdBrepArraySpans::IncrementStartIndices // eff: increment StartIndex value
         ClearCounts();
     }
 
-} // end UsdBrepArraySpans::IncrementStartIndices
+} // end UsdBrepPrimSpans::IncrementStartIndices
 
 /*********************************************************************************************************************
  PURPOSE: Find StartIndices for TgtBrep index
 
  NOTES:
  ********************************************************************************************************************/
-bool UsdBrepArraySpans::SetStartsForNextBrepAdd(const UsdBrepArrayData& rArrays) // in : UsdBrepArrayData to parse
+bool UsdBrepPrimSpans::SetStartsForNextBrepAdd(const UsdBrepPrimData& rArrays) // in : UsdBrepPrimData to parse
 {
     // next Brep index
     m_lBrepIndex = rArrays.TotalBrepCount();
@@ -914,7 +907,7 @@ bool UsdBrepArraySpans::SetStartsForNextBrepAdd(const UsdBrepArrayData& rArrays)
 
     return true;
 
-} // end UsdBrepArraySpans::SetStartsForNextBrepAdd
+} // end UsdBrepPrimSpans::SetStartsForNextBrepAdd
 
 /*********************************************************************************************************************
  PURPOSE: Find start index values and optionally the count values
@@ -929,29 +922,17 @@ bool UsdBrepArraySpans::SetStartsForNextBrepAdd(const UsdBrepArrayData& rArrays)
              also set the Brep_ii count values.
 
         Save some time and leave the Brep_ii count values at 0 when
-        those values are not needed for the next BrepArray call.
+        those values are not needed for the next PrelimBrep call.
 
 Errors: returns false when iBrepIndex is out of range or the arrays are malformed (a count or index runs past
         an array); starts and counts are then partly updated. Else returns true after updating them as asked
  ********************************************************************************************************************/
-bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
-    const UsdBrepArrayData& rArrays, // eff: set Brep_ii start
-                                     // index and count values by
-                                     // walking
-                                     //      array data for every
-                                     //      Brep up to Brep_ii
-    uint32_t iBrepIndex, // in : Tgt Brep_ii index
-    bool bSetStarts, // in : true = set Brep_ii start Indices
-                     // by walking rArrays data for every
-                     // Brep prior to Brep_ii
-                     //      false= use StartIndices as is
-                     //      assuming they are set for
-                     //      Brep_ii. default:[true]
-    bool bSetCounts
-) // in : true = set Brep_ii counts,
-  //      false= set Brep_ii icounts=0,
-  //      ready for next move Brep call.
-  //      default:[false]
+bool UsdBrepPrimSpans::SetStartsAndCountsForBrepIndex(
+    const UsdBrepPrimData& rArrays, // in : arrays to walk
+    uint32_t iBrepIndex, // in : target Brep_ii index
+    bool bSetStarts, // in : true = set Brep_ii's starts by walking every earlier Brep; false = keep them
+    bool bSetCounts // in : true = also set Brep_ii's counts; false = set them to 0 for the next append
+)
 {
     // locals
     uint32_t lBrepCount = rArrays.TotalBrepCount();
@@ -983,7 +964,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
     }
 
 
-    // for every rUsdBrepArray Brep item - count topology objects to acccumulate start index values
+    // for every rUsdBrepPrim Brep item - count topology objects to acccumulate start index values
     for (size_t ii = lStartIter; ii < lEndIter; ii++)
     {
         // Regions
@@ -991,7 +972,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
         if (!IsSpanInRange(rArrays.m_sRegionShellCountArray, m_lRegionStartIndex, m_lRegionCount) ||
             !IsSpanInRange(rArrays.m_sRegionTypeArray, m_lRegionStartIndex, m_lRegionCount))
         {
-            USDBREP_ERROR("Malformed BrepArray: truncated region data");
+            USDBREP_ERROR("Malformed PrelimBrep: truncated region data");
             return false;
         }
         for (uint32_t iGlobal = m_lRegionStartIndex, iLocal = 0; iLocal < m_lRegionCount; iGlobal++, iLocal++)
@@ -999,7 +980,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
             // accumulate topology counts
             if (!AddCountWithin(m_lShellCount, GetArraySubscript(rArrays.m_sRegionShellCountArray, iGlobal), rArrays.m_sShellFaceuseCountArray.size()))
             {
-                USDBREP_ERROR("Malformed BrepArray: region shell counts run past the shell data");
+                USDBREP_ERROR("Malformed PrelimBrep: region shell counts run past the shell data");
                 return false;
             }
         } // end iter every Region
@@ -1010,7 +991,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
             if (iGlobal >= rArrays.m_sShellFaceuseCountArray.size() || iGlobal >= rArrays.m_sShellWireEdgeCountArray.size() ||
                 iGlobal >= rArrays.m_sShellPointTypeArray.size())
             {
-                USDBREP_ERROR("Malformed BrepArray: truncated shell topology data");
+                USDBREP_ERROR("Malformed PrelimBrep: truncated shell topology data");
                 return false;
             }
 
@@ -1026,7 +1007,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
                     rArrays.m_sWireEdgeVertexIndicesArray.size()
                 ))
             {
-                USDBREP_ERROR("Malformed BrepArray: shell faceuse or wire edge counts run past their data");
+                USDBREP_ERROR("Malformed PrelimBrep: shell faceuse or wire edge counts run past their data");
                 return false;
             }
             if (rArrays.IsBrepPointShell(iGlobal))
@@ -1034,7 +1015,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
                 const uint32_t iPointPosition = m_lShellPointPosition_StartIndex + m_lShellPointPosition_Count;
                 if (iPointPosition >= rArrays.m_sShell_PointPositionArray.size())
                 {
-                    USDBREP_ERROR("Malformed BrepArray: truncated shell-point position data");
+                    USDBREP_ERROR("Malformed PrelimBrep: truncated shell-point position data");
                     return false;
                 }
 
@@ -1053,14 +1034,14 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
         if (!IsSpanInRange(rArrays.m_sFaceuseFaceIndexArray, m_lFaceuseStartIndex, m_lFaceuseCount) ||
             !IsSpanInRange(rArrays.m_sFaceuseOrientationTypeArray, m_lFaceuseStartIndex, m_lFaceuseCount))
         {
-            USDBREP_ERROR("Malformed BrepArray: truncated faceuse data");
+            USDBREP_ERROR("Malformed PrelimBrep: truncated faceuse data");
             return false;
         }
         for (uint32_t iGlobal = m_lFaceuseStartIndex, iLocal = 0; iLocal < m_lFaceuseCount; iGlobal++, iLocal++)
         {
             if (rArrays.MapGlobalToLocal(rArrays.m_sFaceuseFaceIndexArray[iGlobal], m_lFaceStartIndex) >= m_lFaceCount)
             {
-                USDBREP_ERROR("Malformed BrepArray: faceuse face index out of range");
+                USDBREP_ERROR("Malformed PrelimBrep: faceuse face index out of range");
                 return false;
             }
         }
@@ -1069,7 +1050,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
             !IsSpanInRange(rArrays.m_sFaceTrimTypeArray, m_lFaceStartIndex, m_lFaceCount) ||
             !IsSpanInRange(rArrays.m_sFaceRangeArray, m_lFaceStartIndex, m_lFaceCount, 2))
         {
-            USDBREP_ERROR("Malformed BrepArray: truncated face data");
+            USDBREP_ERROR("Malformed PrelimBrep: truncated face data");
             return false;
         }
 
@@ -1080,12 +1061,12 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
             const uint32_t lFaceLoopCount = GetArraySubscript(rArrays.m_sFaceLoopCountArray, iGlobal);
             if (lFaceLoopCount == 0)
             {
-                USDBREP_ERROR("Malformed BrepArray: face with no loops");
+                USDBREP_ERROR("Malformed PrelimBrep: face with no loops");
                 return false;
             }
             if (!AddCountWithin(m_lLoopCount, lFaceLoopCount, rArrays.m_sLoopEdgeuseCountArray.size()))
             {
-                USDBREP_ERROR("Malformed BrepArray: face loop counts run past the loop data");
+                USDBREP_ERROR("Malformed PrelimBrep: face loop counts run past the loop data");
                 return false;
             }
 
@@ -1099,7 +1080,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
                     iNurbIdx >= rArrays.m_sFace_SurfaceNurb_VVertexCountArray.size() || iNurbIdx >= rArrays.m_sFace_SurfaceNurb_UOrderArray.size() ||
                     iNurbIdx >= rArrays.m_sFace_SurfaceNurb_VOrderArray.size())
                 {
-                    USDBREP_ERROR("Malformed BrepArray: truncated NURBS surface metadata");
+                    USDBREP_ERROR("Malformed PrelimBrep: truncated NURBS surface metadata");
                     return false;
                 }
 
@@ -1138,7 +1119,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
         if (!IsSpanInRange(rArrays.m_sLoopEdgeuseCountArray, m_lLoopStartIndex, m_lLoopCount) ||
             !IsSpanInRange(rArrays.m_sLoopVertexIndexArray, m_lLoopStartIndex, m_lLoopCount))
         {
-            USDBREP_ERROR("Malformed BrepArray: truncated loop data");
+            USDBREP_ERROR("Malformed PrelimBrep: truncated loop data");
             return false;
         }
         for (uint32_t iGlobal = m_lLoopStartIndex, iLocal = 0; iLocal < m_lLoopCount; iGlobal++, iLocal++)
@@ -1150,7 +1131,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
                     rArrays.m_sEdgeuseEdgeIndexArray.size()
                 ))
             {
-                USDBREP_ERROR("Malformed BrepArray: loop edgeuse counts run past the edgeuse data");
+                USDBREP_ERROR("Malformed PrelimBrep: loop edgeuse counts run past the edgeuse data");
                 return false;
             }
             m_lLoopVertexCount += ((!rArrays.m_sLoopEdgeuseCountArray.empty()) && (rArrays.m_sLoopEdgeuseCountArray[iGlobal] == 0)) ?
@@ -1170,7 +1151,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
             !IsOptionalSpanInRange(rArrays.m_sEdgeuse_CurveNurb_OrderArray, m_lEdgeuseStartIndex, m_lEdgeuseCount) ||
             rArrays.m_sEdgeuse_CurveNurb_VertexCountArray.empty() != rArrays.m_sEdgeuse_CurveNurb_OrderArray.empty()) // a pair
         {
-            USDBREP_ERROR("Malformed BrepArray: truncated edgeuse data");
+            USDBREP_ERROR("Malformed PrelimBrep: truncated edgeuse data");
             return false;
         }
 
@@ -1185,7 +1166,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
             uint32_t iLocalEdgeuseEdgeIndex = rArrays.MapGlobalToLocal(iGlobalEdgeuseEdgeIndex, m_lEdgeStartIndex);
             if (iLocalEdgeuseEdgeIndex >= bEdgeReference.size())
             {
-                USDBREP_ERROR("Malformed BrepArray: edgeuse edge index out of range");
+                USDBREP_ERROR("Malformed PrelimBrep: edgeuse edge index out of range");
                 return false;
             }
 
@@ -1211,7 +1192,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
         {
             if (bEdgeReference[iLocal])
             {
-                USDBREP_ERROR("Malformed BrepArray: edgeuse edge index out of range");
+                USDBREP_ERROR("Malformed PrelimBrep: edgeuse edge index out of range");
                 return false;
             }
         }
@@ -1220,7 +1201,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
             !IsSpanInRange(rArrays.m_sWireEdgeCurveTypeArray, m_lWireEdgeStartIndex, m_lWireEdgeCount) ||
             !IsSpanInRange(rArrays.m_sWireEdgeRangeArray, m_lWireEdgeStartIndex, m_lWireEdgeCount, 2))
         {
-            USDBREP_ERROR("Malformed BrepArray: truncated wire edge data");
+            USDBREP_ERROR("Malformed PrelimBrep: truncated wire edge data");
             return false;
         }
 
@@ -1241,13 +1222,13 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
             {
                 continue;
             }
-            // loop:vertexIndex is global to the BrepArray; the reference table is local to this Brep.
+            // loop:vertexIndex is global to the PrelimBrep; the reference table is local to this Brep.
             const uint32_t iLocalVertexIndex = rArrays.MapGlobalToLocal(rArrays.m_sLoopVertexIndexArray[iGlobal], m_lVertexStartIndex);
-            // The index must also name a vertex of the BrepArray at or after this Brep's first one.
+            // The index must also name a vertex of the PrelimBrep at or after this Brep's first one.
             const uint32_t iGlobalVertexIndex = rArrays.m_sLoopVertexIndexArray[iGlobal];
             if (iLocalVertexIndex >= bVertexReference.size() || iGlobalVertexIndex >= rArrays.TotalVertexCount())
             {
-                USDBREP_ERROR("Malformed BrepArray: loop vertex index out of range");
+                USDBREP_ERROR("Malformed PrelimBrep: loop vertex index out of range");
                 return false;
             }
             bVertexReference[iLocalVertexIndex] = true;
@@ -1258,7 +1239,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
             !IsSpanInRange(rArrays.m_sEdgeCurveTypeArray, m_lEdgeStartIndex, m_lEdgeCount) ||
             !IsSpanInRange(rArrays.m_sEdgeRangeArray, m_lEdgeStartIndex, m_lEdgeCount, 2))
         {
-            USDBREP_ERROR("Malformed BrepArray: truncated edge data");
+            USDBREP_ERROR("Malformed PrelimBrep: truncated edge data");
             return false;
         }
         for (uint32_t iGlobal = m_lEdgeStartIndex, iLocal = 0; iLocal < m_lEdgeCount; iGlobal++, iLocal++)
@@ -1276,7 +1257,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
 
             if (iStartVertexLocalIndex >= bVertexReference.size() || iEndVertexLocalIndex >= bVertexReference.size())
             {
-                USDBREP_ERROR("Malformed BrepArray: edge vertex index out of range");
+                USDBREP_ERROR("Malformed PrelimBrep: edge vertex index out of range");
                 return false;
             }
 
@@ -1301,7 +1282,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
                 m_lEdgeBSplineCurve3d_Count++;
                 if (iNurbIdx >= rArrays.m_sEdge_CurveNurb_VertexCountArray.size() || iNurbIdx >= rArrays.m_sEdge_CurveNurb_OrderArray.size())
                 {
-                    USDBREP_ERROR("Malformed BrepArray: truncated NURBS curve metadata");
+                    USDBREP_ERROR("Malformed PrelimBrep: truncated NURBS curve metadata");
                     return false;
                 }
                 {
@@ -1340,7 +1321,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
 
             if (iStartVertexLocalIndex >= bVertexReference.size() || iEndVertexLocalIndex >= bVertexReference.size())
             {
-                USDBREP_ERROR("Malformed BrepArray: edge vertex index out of range");
+                USDBREP_ERROR("Malformed PrelimBrep: edge vertex index out of range");
                 return false;
             }
 
@@ -1363,7 +1344,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
                 m_lWireEdgeBSplineCurve3d_Count++;
                 if (iNurbIdx >= rArrays.m_sWireEdge_CurveNurb_VertexCountArray.size() || iNurbIdx >= rArrays.m_sWireEdge_CurveNurb_OrderArray.size())
                 {
-                    USDBREP_ERROR("Malformed BrepArray: truncated NURBS curve metadata");
+                    USDBREP_ERROR("Malformed PrelimBrep: truncated NURBS curve metadata");
                     return false;
                 }
                 {
@@ -1391,7 +1372,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
         {
             if (bVertexReference[iLocal])
             {
-                USDBREP_ERROR("Malformed BrepArray: vertex index out of range");
+                USDBREP_ERROR("Malformed PrelimBrep: vertex index out of range");
                 return false;
             }
         }
@@ -1400,7 +1381,7 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
         if (!IsSpanInRange(rArrays.m_sVertexPointTypeArray, m_lVertexStartIndex, m_lVertexCount) ||
             !IsSpanInRange(rArrays.m_sVertex_PointPositionArray, m_lVertexStartIndex, m_lVertexCount))
         {
-            USDBREP_ERROR("Malformed BrepArray: truncated vertex data");
+            USDBREP_ERROR("Malformed PrelimBrep: truncated vertex data");
             return false;
         }
         for (uint32_t iGlobal = m_lVertexStartIndex, iLocal = 0; iLocal < m_lVertexCount; iGlobal++, iLocal++)
@@ -1425,6 +1406,6 @@ bool UsdBrepArraySpans::SetStartsAndCountsForBrepIndex(
 
     return true;
 
-} // end UsdBrepArraySpans::SetStartsAndCountsForBrepIndex
+} // end UsdBrepPrimSpans::SetStartsAndCountsForBrepIndex
 
 } // end namespace UsdBrepData

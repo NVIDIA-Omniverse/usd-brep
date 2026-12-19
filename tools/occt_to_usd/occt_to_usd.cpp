@@ -16,7 +16,7 @@ int main(int argc, char** argv)
         return 2;
     }
 
-    // Register the omniSolid schema plugin before writing BrepArray prims (required on macOS
+    // Register the omniSolid schema plugin before writing PrelimBrep prims (required on macOS
     // release builds where NDEBUG is not yet defined, and for consistent behavior everywhere).
     if (!UsdBrepData::IsOmniSolidResourcesPluginRegistered())
     {

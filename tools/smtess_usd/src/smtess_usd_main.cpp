@@ -7,7 +7,7 @@
 #include "SmFace.h"
 #include "SmPoly.h"
 #include "SmContext.h"
-#include "UsdBrepArrayData.h"
+#include "UsdBrepPrimData.h"
 #include "UsdBrepUtilities.h"
 #include "SmuConvert.h"
 
@@ -263,7 +263,7 @@ static size_t CountFaces(const MeshOutput& mesh)
     return n;
 }
 
-// A unique BRep to tessellate once: the prim whose BrepArray geometry is
+// A unique BRep to tessellate once: the prim whose PrelimBrep geometry is
 // imported (a prototype prim for instanced parts, or a non-instanced prim).
 struct BrepProto
 {
@@ -291,7 +291,7 @@ static void CollectBrepPlacements(const UsdPrim& root, size_t maxBreps,
     UsdPrimRange range(root, UsdTraverseInstanceProxies());
     for (const UsdPrim& prim : range)
     {
-        if (prim.GetPrimTypeInfo().GetTypeName() != TfToken("BrepArray"))
+        if (prim.GetPrimTypeInfo().GetTypeName() != TfToken("PrelimBrep"))
             continue;
         // Prototype *definitions* are drawn through their instance proxies, not
         // directly (IsInPrototype is the authoritative, naming-agnostic test).
@@ -424,7 +424,7 @@ static void PrintUsage(const char* prog)
         "  --smooth                  Enable smoothing\n"
         "  --advancing-front         Use advancing front tessellation\n"
         "  --heal                    Enable BRep healer (default: off)\n"
-        "  --max-breps <n>           Stop after n BrepArray placements (0 = all)\n"
+        "  --max-breps <n>           Stop after n PrelimBrep placements (0 = all)\n"
         "  --workers <n>             Max prototypes in flight (default: auto; 1 = serial)\n"
         "  --wireframe               Sample edge curves instead of ConvertToPolyBrep -- fast\n"
         "                            (no SmSurfaceCache subdivision) even for breps whose\n"
@@ -629,12 +629,12 @@ int main(int argc, char** argv)
 
     if (placements.empty())
     {
-        fprintf(stderr, "Error: no BrepArray prims found in %s\n", inputPath.c_str());
+        fprintf(stderr, "Error: no PrelimBrep prims found in %s\n", inputPath.c_str());
         return 1;
     }
 
     fprintf(stderr,
-            "Found %zu BrepArray placement(s), %zu unique prototype(s)%s in %s\n",
+            "Found %zu PrelimBrep placement(s), %zu unique prototype(s)%s in %s\n",
             placements.size(), protos.size(),
             maxBreps > 0 ? " [capped by --max-breps]" : "", inputPath.c_str());
 

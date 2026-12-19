@@ -1,7 +1,7 @@
 -- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 -- SPDX-License-Identifier: Apache-2.0
 
--- Standalone exporter: turns a USD BrepArray (UsdBrepArrayData) into OCCT-format ASCII `.brep`
+-- Standalone exporter: turns a USD PrelimBrep (UsdBrepPrimData) into OCCT-format ASCII `.brep`
 -- text. Like OCCT_BREP_IMPORT it links no kernel SDK; it consumes USD via USD_BREP_UTILS and
 -- reuses the importer's record structs (occbrep::SBrepModel) for symmetry.
 
@@ -18,7 +18,7 @@ project "OCCT_BREP_EXPORT"
         root.."/source/OCCT_BREP_EXPORT/inc",
         root.."/source/OCCT_BREP_IMPORT/inc",  -- occbrep::SBrepModel records (header-only here)
         root.."/source/USD_BREP_UTILS/inc",    -- UsdBrepView iteration + geometry helpers
-        root.."/source/BREP_USD_DATA/inc",     -- UsdBrepArrayData + tokens
+        root.."/source/BREP_USD_DATA/inc",     -- UsdBrepPrimData + tokens
     }
     vpaths { [''] = "*.cpp" }
 

@@ -25,11 +25,11 @@
 
 // Following are used by USD to store metadata
 #define SM_AI_MATERIAL_BINDING   (SM_AI_USER_1 + 1)  // Material binding path used by USD 
-#define SM_AI_BREP_ARRAY         (SM_AI_USER_1 + 2)  // USD path to associated UsdSolidBrepAPI instance
+#define SM_AI_BREP         (SM_AI_USER_1 + 2)  // USD path to associated UsdSolidBrepAPI instance
 #define SM_AI_XFORM_OP           (SM_AI_USER_1 + 3)  // USD Xform ops
 
 /*******************************************************************//**
-PURPOSE: A SMLib attribute for UsdBrepArray UsdPrimPath name for preserving
+PURPOSE: A SMLib attribute for UsdBrepPrim UsdPrimPath name for preserving
          PrimPath names during USD<->SMLib translation roundtrips
 
 NOTES: 
@@ -62,12 +62,12 @@ public:
     return( new (crContext) SmSdfPathAttribute( m_lAttributeID, m_eBehavior, m_sMaterialPaths) ) ;
   }
 
-  // Attach Path attribute data to a UsdBrepArraySpecHandle - used when moving data from SMLib -> USD
-  SMU_EXPORT bool AttachAttributeToBrepInstance(const pxr::SdfPrimSpecHandle & crUsdBrepArraySpecHandle, 
+  // Attach Path attribute data to a UsdBrepPrimSpecHandle - used when moving data from SMLib -> USD
+  SMU_EXPORT bool AttachAttributeToBrepInstance(const pxr::SdfPrimSpecHandle & crUsdBrepPrimSpecHandle, 
                                                 pxr::TfToken & tInstanceName);
 
-  // Attach Xform attributes to a UsdBrepArraySpecHandle - used when moving data from SMLib -> USD
-  SMU_EXPORT bool AttachAttributeToXformable(const pxr::SdfPrimSpecHandle &crUsdBrepArraySpecHandle);
+  // Attach Xform attributes to a UsdBrepPrimSpecHandle - used when moving data from SMLib -> USD
+  SMU_EXPORT bool AttachAttributeToXformable(const pxr::SdfPrimSpecHandle &crUsdBrepPrimSpecHandle);
 
   // simple data access
   SMU_EXPORT pxr::SdfPathVector * GetMaterialPaths()                                    { return &m_sMaterialPaths ; }
@@ -83,7 +83,7 @@ PURPOSE: A SMLib attribute for space transformations for preserving
          transformation data during USD<->SMLib translation roundtrips
 
 NOTES: Transformation matrices that get preserved through USD<->SMLib
-       roundtrip translations are the one-to-one UsdBrepArray or OmniMesh 
+       roundtrip translations are the one-to-one UsdBrepPrim or OmniMesh 
        transformation matrix inherited through the base class Gprim
        to the transformation class usdGeomXformable represented by
        attribute xformOp:transform.
@@ -159,8 +159,8 @@ public:
                                                 &m_sXformOpOrder) ) ;
   }                                                                            
 
-  // Attach Xform attribute data to a UsdBrepArraySpecHandle - used when moving data from SMLib -> USD
-  SMU_EXPORT bool AttachAttributeToBrepInstance(const pxr::SdfPrimSpecHandle & crUsdBrepArraySpecHandle, pxr::TfToken & rtInstanceName);
+  // Attach Xform attribute data to a UsdBrepPrimSpecHandle - used when moving data from SMLib -> USD
+  SMU_EXPORT bool AttachAttributeToBrepInstance(const pxr::SdfPrimSpecHandle & crUsdBrepPrimSpecHandle, pxr::TfToken & rtInstanceName);
   
   // Attach Xform attribute data to a UsdGeomXformable  primSpec - used when moving data from SMLib -> USD
   SMU_EXPORT bool AttachAttributeToXformable(const pxr::SdfPrimSpecHandle & crPrimSpecHandle);

@@ -1,15 +1,15 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Regression tests for the standalone USD BrepArray -> OCCT `.brep` exporter (`usd_to_occt`).
+"""Regression tests for the standalone USD PrelimBrep -> OCCT `.brep` exporter (`usd_to_occt`).
 
-There is no committed USD BrepArray corpus authored specifically for the exporter, so these
+There is no committed USD PrelimBrep corpus authored specifically for the exporter, so these
 tests drive it through a **round-trip** seeded by the importer:
 
     .brep fixture --occt_to_usd--> A.usda --usd_to_occt--> out.brep --occt_to_usd--> B.usda
 
 The exporter (`usd_to_occt`) is the step under test. Re-importing its output and validating the
-resulting BrepArray catches exporter bugs that produce a malformed or unparseable `.brep`, or a
+resulting PrelimBrep catches exporter bugs that produce a malformed or unparseable `.brep`, or a
 `.brep` whose geometry/topology no longer round-trips. Concretely each emitted `B.usda` is:
 
   * schema-validated with the same `BrepUsdSchemaValidator` the importer suite uses (zero failed checks), and
@@ -151,7 +151,6 @@ class _UsdToOcctRoundTripMixin(BrepUsdSchemaValidatorBaseTestCase):
 
     inputs_dir: Path = None
     _topology_attributes = (
-        "brep:regionCount",
         "region:type",
         "region:shellCount",
         "shell:faceuseCount",
@@ -190,7 +189,7 @@ class _UsdToOcctRoundTripMixin(BrepUsdSchemaValidatorBaseTestCase):
         return result
 
     def _import(self, brep_path: Path, out_name: str) -> Path:
-        """Seed step: import a .brep to a USD BrepArray (occt_to_usd)."""
+        """Seed step: import a .brep to a USD PrelimBrep (occt_to_usd)."""
         out_path = Path(self._tmp) / out_name
         out_path.parent.mkdir(parents=True, exist_ok=True)
         self._run([self.importer, brep_path, out_path], "occt_to_usd (seed import)", brep_path)
@@ -198,7 +197,7 @@ class _UsdToOcctRoundTripMixin(BrepUsdSchemaValidatorBaseTestCase):
         return out_path
 
     def _export(self, usd_path: Path, out_name: str, src: Path) -> Path:
-        """Step under test: export a USD BrepArray to OCCT .brep (usd_to_occt)."""
+        """Step under test: export a USD PrelimBrep to OCCT .brep (usd_to_occt)."""
         out_path = Path(self._tmp) / out_name
         self._run([self.exporter, usd_path, out_path], "usd_to_occt (export)", src)
         self.assertTrue(out_path.is_file(), msg=f"usd_to_occt produced no .brep for {src}")
@@ -206,7 +205,7 @@ class _UsdToOcctRoundTripMixin(BrepUsdSchemaValidatorBaseTestCase):
         return out_path
 
     def _validate_schema(self, out_path: Path, src: Path):
-        """USD-level validation: run BrepUsdSchemaValidator on the re-imported BrepArray."""
+        """USD-level validation: run BrepUsdSchemaValidator on the re-imported PrelimBrep."""
         issues = self._collect_issues(out_path)
         if issues:
             detail = "; ".join(
@@ -215,7 +214,7 @@ class _UsdToOcctRoundTripMixin(BrepUsdSchemaValidatorBaseTestCase):
             self.fail(f"BrepUsdSchemaValidator reported {len(issues)} failed check(s) for {src.name}: {detail}")
 
     def _assert_valid(self, out_path: Path, src: Path):
-        """SMLib-level validation: re-import the BrepArray to an SmBrep and run AssertValid."""
+        """SMLib-level validation: re-import the PrelimBrep to an SmBrep and run AssertValid."""
         app = _usd_test_app_path()
         if not app.is_file():
             self.skipTest(f"usd_test_app not built at {app}")
@@ -231,7 +230,7 @@ class _UsdToOcctRoundTripMixin(BrepUsdSchemaValidatorBaseTestCase):
             self.fail(f"AssertValid round-trip failed for {src.name} (rc={result.returncode}): {detail}")
 
     def _roundtrip(self, brep_path: Path, *, assert_valid: bool):
-        """import (seed) -> export (under test) -> re-import -> validate the re-imported BrepArray."""
+        """import (seed) -> export (under test) -> re-import -> validate the re-imported PrelimBrep."""
         stem = brep_path.stem
         seed_usd = self._import(brep_path, f"{stem}.A.usda")
         exported = self._export(seed_usd, f"{stem}.out.brep", brep_path)
@@ -242,7 +241,7 @@ class _UsdToOcctRoundTripMixin(BrepUsdSchemaValidatorBaseTestCase):
             self._assert_valid(reimported, brep_path)
 
     def _import_reimport(self, brep_path: Path, out_name: str) -> Path:
-        """Re-import the exporter's output to validate it parses back to a BrepArray."""
+        """Re-import the exporter's output to validate it parses back to a PrelimBrep."""
         out_path = Path(self._tmp) / out_name
         self._run([self.importer, brep_path, out_path], "occt_to_usd (re-import of export)", brep_path)
         self.assertTrue(out_path.is_file(), msg=f"exporter output did not re-import: {brep_path}")
@@ -251,8 +250,8 @@ class _UsdToOcctRoundTripMixin(BrepUsdSchemaValidatorBaseTestCase):
     def _topology_signature(self, usd_path: Path):
         stage = Usd.Stage.Open(str(usd_path))
         self.assertIsNotNone(stage, msg=f"failed to open {usd_path}")
-        brep_prims = [prim for prim in stage.TraverseAll() if prim.GetTypeName() == "BrepArray"]
-        self.assertEqual(len(brep_prims), 1, msg=f"expected one BrepArray in {usd_path}")
+        brep_prims = [prim for prim in stage.TraverseAll() if prim.GetTypeName() == "PrelimBrep"]
+        self.assertEqual(len(brep_prims), 1, msg=f"expected one PrelimBrep in {usd_path}")
         prim = brep_prims[0]
         return {
             attribute: [str(value) for value in prim.GetAttribute(attribute).Get()]
@@ -262,8 +261,8 @@ class _UsdToOcctRoundTripMixin(BrepUsdSchemaValidatorBaseTestCase):
     def _attribute_signature(self, usd_path: Path, attributes):
         stage = Usd.Stage.Open(str(usd_path))
         self.assertIsNotNone(stage, msg=f"failed to open {usd_path}")
-        brep_prims = [prim for prim in stage.TraverseAll() if prim.GetTypeName() == "BrepArray"]
-        self.assertEqual(len(brep_prims), 1, msg=f"expected one BrepArray in {usd_path}")
+        brep_prims = [prim for prim in stage.TraverseAll() if prim.GetTypeName() == "PrelimBrep"]
+        self.assertEqual(len(brep_prims), 1, msg=f"expected one PrelimBrep in {usd_path}")
         prim = brep_prims[0]
         signature = {}
         for attribute in attributes:
@@ -440,7 +439,7 @@ class UsdToOcctCorpusRoundTripTestCase(_UsdToOcctRoundTripMixin):
 
         self.assertEqual(circle_pcurves(seed, "plate_with_hole.brep"), 1)
         stage = Usd.Stage.Open(str(seed))
-        prim = next(p for p in stage.Traverse() if p.GetTypeName() == "BrepArray")
+        prim = next(p for p in stage.Traverse() if p.GetTypeName() == "PrelimBrep")
         centers = prim.GetAttribute("brep:edge3dCircle:curve3d:circle:center")
         centers.Set([center + (0.0, 0.0, 0.5) for center in centers.Get()])
         lifted = Path(self._tmp) / "plate_with_lifted_hole.usda"
@@ -535,7 +534,7 @@ class UsdToOcctExternalRoundTripTestCase(_UsdToOcctRoundTripMixin):
                     raise
                 except AssertionError as exc:
                     if "no Solid/Shell/Face component found" in str(exc):
-                        reason = f"{sample.name} has no Solid/Shell/Face topology for BrepArray import"
+                        reason = f"{sample.name} has no Solid/Shell/Face topology for PrelimBrep import"
                         _SUMMARY.record_skip("external", sample, reason)
                         self.skipTest(reason)
                     _SUMMARY.record_failure("external", sample, exc)

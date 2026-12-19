@@ -4,7 +4,7 @@
 -- Unit tests for the kernel-free, pure-math surface of USD_BREP_UTILS:
 -- knot-vector conversions (UsdBrepKnots) and the stand-alone analytic / NURBS evaluators
 -- and inverse-projection routines (UsdBrepGeometryEval). These need only the USD core
--- libraries at runtime (no BrepArray stage / omniSolid plugin), so this is a plain ConsoleApp.
+-- libraries at runtime (no PrelimBrep stage / omniSolid plugin), so this is a plain ConsoleApp.
 
 project "usd_brep_utils_test"
     kind "ConsoleApp"

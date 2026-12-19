@@ -7,7 +7,7 @@ view_usd.py - Tessellate USD BReps and/or display UsdGeom.Mesh prims interactive
 
 Workflow:
   1. Loads UsdGeom.Mesh prims from the USD stage
-  2. Calls smtess_usd to tessellate BRepArray prims via SmTess
+  2. Calls smtess_usd to tessellate PrelimBrep prims via SmTess
   3. Displays combined meshes with pyvista in shaded + wireframe overlay
 
 Usage:
@@ -203,7 +203,7 @@ except ImportError:
 
 import vtk
 
-# Traverse instance proxies so UsdGeom.Mesh / BrepArray under USD instances are found.
+# Traverse instance proxies so UsdGeom.Mesh / PrelimBrep under USD instances are found.
 _USD_TRAVERSE_INSTANCES = Usd.TraverseInstanceProxies()
 
 
@@ -590,7 +590,7 @@ class _MeshBatch:
             poly.field_data["FailedFaces"] = np.array([1], dtype=np.int8)
 
         return MeshEntry(
-            f"BRepArray batch {batch_index}", poly, "BrepArray", None,
+            f"PrelimBrep batch {batch_index}", poly, "PrelimBrep", None,
             tuple(self.pick_ranges))
 
 
@@ -1609,7 +1609,7 @@ def main():
     parser.add_argument("--heal", action="store_true",
                         help="Enable BRep healer (off by default)")
     parser.add_argument("--max-breps", type=int, default=0, metavar="N",
-                        help="Stop after N BrepArray placements, then display what "
+                        help="Stop after N PrelimBrep placements, then display what "
                              "was loaded (0 = all)")
     parser.add_argument("--workers", type=int, default=0, metavar="N",
                         help="Max prototypes tessellated concurrently by smtess_usd "
@@ -1637,7 +1637,7 @@ def main():
     parser.add_argument("--no-usd-meshes", action="store_true",
                         help="Skip UsdGeom.Mesh prims (BRep tessellation only)")
     parser.add_argument("--no-breps", action="store_true",
-                        help="Skip BRepArray tessellation (USD meshes only)")
+                        help="Skip PrelimBrep tessellation (USD meshes only)")
     parser.add_argument(
         "--screenshot",
         metavar="PATH",
@@ -1683,7 +1683,7 @@ def main():
             print(f"Error: could not open USD stage: {input_path}", file=sys.stderr)
             return
 
-        # TraverseInstanceProxies expands instances, so BrepArrays are counted once
+        # TraverseInstanceProxies expands instances, so PrelimBreps are counted once
         # per placement. Unique prototypes are deduped in the same pass, keyed as
         # CollectBrepPlacements() keys them, so both ends report the same split.
         n_meshes = 0
@@ -1692,7 +1692,7 @@ def main():
         for prim in stage.Traverse(_USD_TRAVERSE_INSTANCES):
             if prim.IsA(UsdGeom.Mesh):
                 n_meshes += 1
-            if prim.GetTypeName() == "BrepArray":
+            if prim.GetTypeName() == "PrelimBrep":
                 n_brep_placements += 1
                 proto = prim.GetPrimInPrototype() if prim.IsInstanceProxy() else prim
                 brep_protos.add(proto.GetPath())
@@ -1700,10 +1700,10 @@ def main():
         stage_elapsed = time.perf_counter() - stage_start
 
         if n_brep_placements != n_brep_unique:
-            brep_desc = (f"{n_brep_unique} unique BrepArray prim(s) "
+            brep_desc = (f"{n_brep_unique} unique PrelimBrep prim(s) "
                          f"({n_brep_placements} instance placements)")
         else:
-            brep_desc = f"{n_brep_unique} BrepArray prim(s)"
+            brep_desc = f"{n_brep_unique} PrelimBrep prim(s)"
         print(
             f"Stage: {n_meshes} UsdGeom.Mesh prim(s), {brep_desc} "
             f"(open+traverse {stage_elapsed:.2f}s)",

@@ -3,7 +3,7 @@
 
 /*********************************************************************************************************************
  * FILE NAME --- UsdBrepWrite.h
- * PURPOSE: UsdBrepArrayData to UsdBrepArray translations
+ * PURPOSE: UsdBrepPrimData to UsdBrepPrim translations
  *
  * CONTAINS:
  *  namespace: UsdBrepData{ // translation functions
@@ -23,10 +23,10 @@ namespace UsdBrepData
 {
 PXR_NAMESPACE_USING_DIRECTIVE
 
-class UsdBrepArrayData;
+class UsdBrepPrimData;
 
-// UsdBrepArrayData to USD
-USDBREP_EXPORT bool BrepWriteToUsdStage(const UsdBrepArrayData& rArrays, pxr::UsdPrim& rUsdBrepArray);
+// UsdBrepPrimData to USD
+USDBREP_EXPORT bool BrepWriteToUsdStage(const UsdBrepPrimData& rArrays, pxr::UsdPrim& rUsdBrepPrim);
 
 } // end namespace UsdBrepData
 

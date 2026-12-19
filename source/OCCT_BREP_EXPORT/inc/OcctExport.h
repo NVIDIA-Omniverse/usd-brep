@@ -4,7 +4,7 @@
 #ifndef OCCT_BREP_EXPORT_OCCT_EXPORT_H
 #define OCCT_BREP_EXPORT_OCCT_EXPORT_H
 
-#include "UsdBrepArrayData.h"
+#include "UsdBrepPrimData.h"
 #include "UsdBrepToOcctModel.h"
 
 #include <string>
@@ -12,12 +12,12 @@
 namespace occt
 {
 
-// Convert a UsdBrepArrayData into OCCT ASCII `.brep` text.
+// Convert a UsdBrepPrimData into OCCT ASCII `.brep` text.
 // Returns false and sets rError on failure (see BuildOcctModel for scope).
-bool ExportBrepArrayToText(const UsdBrepData::UsdBrepArrayData& rArrays, std::string& rText, std::string& rError);
+bool ExportBrepToText(const UsdBrepData::UsdBrepPrimData& rArrays, std::string& rText, std::string& rError);
 
-// Convert a UsdBrepArrayData and write the resulting `.brep` text to a file.
-bool ExportBrepArrayToFile(const UsdBrepData::UsdBrepArrayData& rArrays, const std::string& rPath, std::string& rError);
+// Convert a UsdBrepPrimData and write the resulting `.brep` text to a file.
+bool ExportBrepToFile(const UsdBrepData::UsdBrepPrimData& rArrays, const std::string& rPath, std::string& rError);
 
 } // namespace occt
 

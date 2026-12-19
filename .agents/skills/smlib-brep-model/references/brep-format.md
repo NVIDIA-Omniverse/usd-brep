@@ -6,7 +6,7 @@
 This document describes the in-memory SMLib boundary-representation model rooted at `SmBrep`,
 the flattened `SmBrepData` transfer form, and the validity assumptions implemented by the kernel.
 It is a source-oriented reference for answering format questions, reviewing malformed topology,
-writing constructors and tests, and translating between SMLib and USD `BrepArray`.
+writing constructors and tests, and translating between SMLib and USD `PrelimBrep`.
 
 Source names below are navigation aids, not a pinned baseline. Verify every named symbol and
 executable predicate in the current checkout.
@@ -29,7 +29,7 @@ executable predicate in the current checkout.
 14. [Validation model](#validation-model)
 15. [Known validator gaps and hazards](#known-validator-gaps-and-hazards)
 16. [Worked structural examples](#worked-structural-examples)
-17. [SMLib and USD BrepArray](#smlib-and-usd-breparray)
+17. [SMLib and USD PrelimBrep](#smlib-and-usd-prelimbrep)
 18. [Translation and normalization rules](#translation-and-normalization-rules)
 19. [Testing checklist](#testing-checklist)
 20. [Source index](#source-index)
@@ -372,7 +372,7 @@ Face F
 ```
 
 The pair belongs to the same logical loop and face but runs in opposite directions. This pair is one
-logical face-edge occurrence. It is important not to count it as two independent BrepArray edgeuse
+logical face-edge occurrence. It is important not to count it as two independent PrelimBrep edgeuse
 records; `SmBrepData` and USD both collapse the pair.
 
 ### Radial list order
@@ -514,7 +514,7 @@ opposite orientations.
 
 ### Geometry ownership and supported runtime types
 
-Runtime SMLib is more general than USD BrepArray's analytic/NURBS schema subset:
+Runtime SMLib is more general than USD PrelimBrep's analytic/NURBS schema subset:
 
 - A face can own any valid `SmSurface` subclass accepted by the kernel, including B-spline, plane,
   cone, cylinder, sphere, torus, revolution, extrusion, blend, curve-bounded, offset, and STEP
@@ -733,7 +733,7 @@ The broader wording in the bridge crosswalk in `SmuConvert.cpp` mixes runtime us
 flattened records, and regenerated import data. Treat it as conversion guidance, not as the current
 `FromBrep` array-cardinality contract or proof that loop/shell vertex records must be present.
 
-This representation-level collapse is the direct conceptual precursor to BrepArray's one stored
+This representation-level collapse is the direct conceptual precursor to PrelimBrep's one stored
 edgeuse record per logical face-edge occurrence.
 
 ## Construction and mutation
@@ -993,13 +993,13 @@ E has two logical occurrences on F:
 Runtime E radial list has four individual edgeuses.
 ```
 
-Flattening produces two `SmEUData` records, and BrepArray likewise stores two logical edgeuse
+Flattening produces two `SmEUData` records, and PrelimBrep likewise stores two logical edgeuse
 records, one for each UV-side occurrence.
 
 The two occurrences share one 3D edge/vertices but have distinct trim placement. They are not
 duplicate coincident edges.
 
-## SMLib and USD BrepArray
+## SMLib and USD PrelimBrep
 
 For USD schema correctness, use the `$usd-brep-schema` skill and the authoritative
 `source/schema/omniSolid/resources/schema.usda` layer. This section describes correspondence and
@@ -1007,9 +1007,9 @@ current bridge behavior; it does not add SMLib rules to the USD schema or vice v
 
 ### Conceptual topology crosswalk
 
-| SMLib runtime | `SmBrepData` | USD BrepArray | Translation note |
+| SMLib runtime | `SmBrepData` | USD PrelimBrep | Translation note |
 |---|---|---|---|
-| One `SmBrep` object | One indexed data object | One partition in packed arrays | USD prim can contain many BReps. |
+| One `SmBrep` object | One indexed data object | One `PrelimBrep` prim | A `PrelimBrep` prim holds exactly one BRep; several BReps are several prims. |
 | Ordered regions, first infinite | `m_vRegions` blocks | region counts/types | Preserve order and void classification. |
 | Shell direct use kind | shell type + indices | faceuse count, wire-edge count, point type/index | USD can encode faceuses plus wires in one faceuse shell. |
 | Two runtime faceuses per face | faceuse records reference one face | faceuse records/counts | Preserve orientations and shell/region incidence. |
@@ -1038,7 +1038,7 @@ valid.
 
 ### Geometry set mismatch
 
-USD BrepArray currently has a smaller named geometry set: NURBS plus selected analytic curves and
+USD PrelimBrep currently has a smaller named geometry set: NURBS plus selected analytic curves and
 surfaces. SMLib accepts additional runtime curve and surface subclasses. Translation therefore has
 three cases:
 
@@ -1054,7 +1054,7 @@ SMLib limitation. The per-type mapping, with SMLib class names, is in
 
 ## Translation and normalization rules
 
-### SMLib to BrepArray
+### SMLib to PrelimBrep
 
 1. Validate the completed SMLib BRep at full walk/test level and retain diagnostics.
 2. Flatten through `SmBrepData::FromBrep`; do not derive packed counts from raw pointer addresses.
@@ -1076,16 +1076,16 @@ SMLib limitation. The per-type mapping, with SMLib class names, is in
     approximation tolerance.
 11. Preserve face trimming intent. If unbounded SMLib face ranges are replaced by trim-derived finite
     bounds, report that as normalization.
-12. Map the relevant SMLib intersection tolerance to per-BRep `brep:intersectTol3d`; do not confuse it
-    with approximation tolerance.
+12. Map the relevant SMLib intersection tolerance to the prim's scalar `brep:intersectTol3d`; do not
+    confuse it with approximation tolerance.
 13. Validate the resulting asset against the authoritative USD schema independently of SMLib
     validation.
 
-### BrepArray to SMLib
+### PrelimBrep to SMLib
 
 1. Validate schema structure, authored types, packing, occurrence arrays, indices, units, and explicit
    topology rules before allocating a runtime graph.
-2. Build `SmBrepData` with local partition-relative indices.
+2. Build `SmBrepData` with the prim's local indices.
 3. Recombine USD face edges and wire edges into the SMLib edge array while retaining shell ranges.
 4. Recombine shell points and ordinary vertices into the SMLib vertex array.
 5. Expand each stored logical face edgeuse into the two runtime members represented by `SmEUData`.
@@ -1094,7 +1094,7 @@ SMLib limitation. The per-type mapping, with SMLib class names, is in
 7. Generate wire, shell-vertex, loop-vertex, and ordinary edge vertexuses from their parent records.
 8. Convert analytic angular ranges from radians to SMLib degrees; leave NURBS parameterization as
    authored unless an explicit conversion requires otherwise.
-9. Convert each BRep's authored `brep:intersectTol3d` to zone-tolerance fields on `SmBrepData`,
+9. Convert the authored `brep:intersectTol3d` to zone-tolerance fields on `SmBrepData`,
    reconstructed edge and vertex records, and face records under `SM_USE_OLDTOL`; independently
    derive approximation tolerance. This does not reconfigure `SmContext` defaults.
 10. Preserve eligible NURBS-face UV curves. Current import discards authored analytic-face UV
@@ -1152,7 +1152,7 @@ Current import entry points are `BrepMove_OneUsdBrepToSMLib` and
 
 - Validate the source under its own contract before conversion.
 - Validate the target under its own contract after conversion.
-- Test one and multiple packed BReps.
+- Test one BRep, and several BReps exported as several prims.
 - Test face edges and wire edges independently and together in a faceuse shell.
 - Test ordinary vertices, shared endpoints, shell points, and vertex loops.
 - Test lamina (2 runtime EUs), manifold/seam (4), and spine/non-manifold (6+) radial cycles.

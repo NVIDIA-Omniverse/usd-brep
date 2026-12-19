@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// CLI: read BrepArray prims from USD and write each as an OCCT ASCII `.brep`.
+// CLI: read PrelimBrep prims from USD and write each as an OCCT ASCII `.brep`.
 // Mirrors occt_to_usd.cpp from OCCT_BREP_IMPORT.
 //
 // Forms:
 //   usd_to_occt <input.usd> <output.brep>        single input -> output (legacy)
 //   usd_to_occt -o <dir> <input.usd> [more...]   batch: outputs named after each input stem
-//   usd_to_occt --list <input.usd> [more...]     list BrepArray prims, do not export
+//   usd_to_occt --list <input.usd> [more...]     list PrelimBrep prims, do not export
 //
-// When a stage holds multiple BrepArray prims, an index suffix is appended to the output
+// When a stage holds multiple PrelimBrep prims, an index suffix is appended to the output
 // name (e.g. out_0.brep, out_1.brep). Output is OCCT ASCII `.brep` (binary is not emitted;
 // ASCII is fully consumable by OpenCASCADE).
 
@@ -41,15 +41,15 @@ void PrintUsage(const char* zProg)
         "usage:\n"
         "  %s <input.usd> <output.brep>        single input -> output\n"
         "  %s -o <dir> <input.usd> [more...]   batch: outputs named after each input\n"
-        "  %s --list <input.usd> [more...]     list BrepArray prims, do not export\n"
+        "  %s --list <input.usd> [more...]     list PrelimBrep prims, do not export\n"
         "\n"
         "options:\n"
         "  -o, --outdir <dir>   write <stem>.brep into <dir> for each input\n"
-        "      --list           enumerate BrepArray prims per input and exit\n"
+        "      --list           enumerate PrelimBrep prims per input and exit\n"
         "  -q, --quiet          suppress per-prim success lines\n"
         "  -h, --help           show this help\n"
         "\n"
-        "Notes: a stage with multiple BrepArray prims yields out_0.brep, out_1.brep, ...\n"
+        "Notes: a stage with multiple PrelimBrep prims yields out_0.brep, out_1.brep, ...\n"
         "       Output is OCCT ASCII .brep (binary .brep is not emitted).\n",
         zProg,
         zProg,
@@ -65,20 +65,20 @@ std::string Stem(const std::string& sPath)
     return (uiDot == std::string::npos) ? sBase : sBase.substr(0, uiDot);
 }
 
-// Load all BrepArray prims from sInput and write them to .brep files based on sOutBase
+// Load all PrelimBrep prims from sInput and write them to .brep files based on sOutBase
 // (a path ending in .brep). Multiple prims get an index suffix. Updates rCounts.
-// Returns false only when the input could not be opened or held no BrepArray prims.
+// Returns false only when the input could not be opened or held no PrelimBrep prims.
 bool ExportInput(const std::string& sInput, const std::string& sOutBase, bool bQuiet, Counts& rCounts)
 {
-    std::vector<std::pair<PXR_NS::SdfPath, std::unique_ptr<UsdBrepData::UsdBrepArrayData>>> vArrays;
-    if (!UsdBrep::LoadAllBrepArrays(sInput, vArrays))
+    std::vector<std::pair<PXR_NS::SdfPath, std::unique_ptr<UsdBrepData::UsdBrepPrimData>>> vArrays;
+    if (!UsdBrep::LoadAllBreps(sInput, vArrays))
     {
         std::fprintf(stderr, "ERROR: could not open USD file: %s\n", sInput.c_str());
         return false;
     }
     if (vArrays.empty())
     {
-        std::fprintf(stderr, "ERROR: no BrepArray prims found in %s\n", sInput.c_str());
+        std::fprintf(stderr, "ERROR: no PrelimBrep prims found in %s\n", sInput.c_str());
         return false;
     }
 
@@ -95,7 +95,7 @@ bool ExportInput(const std::string& sInput, const std::string& sOutBase, bool bQ
         }
 
         std::string sError;
-        if (!occt::ExportBrepArrayToFile(*vArrays[ii].second, sPath, sError))
+        if (!occt::ExportBrepToFile(*vArrays[ii].second, sPath, sError))
         {
             std::fprintf(stderr, "ERROR (%s %s): %s\n", sInput.c_str(), vArrays[ii].first.GetText(), sError.c_str());
             rCounts.iFailed++;
@@ -112,13 +112,13 @@ bool ExportInput(const std::string& sInput, const std::string& sOutBase, bool bQ
 
 int ListInput(const std::string& sInput)
 {
-    std::vector<std::pair<PXR_NS::SdfPath, std::unique_ptr<UsdBrepData::UsdBrepArrayData>>> vArrays;
-    if (!UsdBrep::LoadAllBrepArrays(sInput, vArrays))
+    std::vector<std::pair<PXR_NS::SdfPath, std::unique_ptr<UsdBrepData::UsdBrepPrimData>>> vArrays;
+    if (!UsdBrep::LoadAllBreps(sInput, vArrays))
     {
         std::fprintf(stderr, "ERROR: could not open USD file: %s\n", sInput.c_str());
         return 1;
     }
-    std::printf("%s: %zu BrepArray prim(s)\n", sInput.c_str(), vArrays.size());
+    std::printf("%s: %zu PrelimBrep prim(s)\n", sInput.c_str(), vArrays.size());
     for (const auto& rEntry : vArrays)
     {
         std::printf("  %s\n", rEntry.first.GetText());
@@ -179,7 +179,7 @@ int main(int argc, char** argv)
         return 2;
     }
 
-    // Register the omniSolid schema plugin before any stage is opened so BrepArray schema data
+    // Register the omniSolid schema plugin before any stage is opened so PrelimBrep schema data
     // resolves consistently in --list and export modes.
     if (!UsdBrepData::IsOmniSolidResourcesPluginRegistered())
     {
@@ -243,7 +243,7 @@ int main(int argc, char** argv)
         }
     }
 
-    std::printf("summary: %zu input(s), %d BrepArray prim(s): %d wrote, %d failed\n", vInputs.size(), sCounts.iPrims, sCounts.iWrote, sCounts.iFailed);
+    std::printf("summary: %zu input(s), %d PrelimBrep prim(s): %d wrote, %d failed\n", vInputs.size(), sCounts.iPrims, sCounts.iWrote, sCounts.iFailed);
 
     if (bAnyInputError && sCounts.iWrote == 0)
     {

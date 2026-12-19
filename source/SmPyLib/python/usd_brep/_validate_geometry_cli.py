@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Check the geometry of the BrepArray prims in a USD file.
+"""Check the geometry of the PrelimBrep prims in a USD file.
 
 Calls usd_brep.usd.validate_geometry_file. Exits 0 when every Brep is valid, 1 when any is
 invalid and 2 when the file cannot be checked.

@@ -1,7 +1,7 @@
 -- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 -- SPDX-License-Identifier: Apache-2.0
 
--- Kernel-agnostic helpers for reading and iterating USD BrepArray prims: topology iteration
+-- Kernel-agnostic helpers for reading and iterating USD PrelimBrep prims: topology iteration
 -- (UsdBrepView/UsdBrepIterator), analytic geometry evaluation, NURBS knot-vector conversions,
 -- topology queries, packing and stage utilities.
 

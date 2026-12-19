@@ -55,7 +55,7 @@ The USD path is `SmPyUsd.cpp` → `SmApiUsdImportBrep(s)` →
 `SMU_BrepConvert::BrepMove_UsdToSMLib` → `BrepMove_OneUsdBrepToSMLib` →
 `MakeTopologyFromData`. Current Python USD imports default to `heal=False`. `SmuConvert.cpp`
 selects the current healer version only when `m_sCADSource` equals `"SMLib"`; otherwise it assigns
-an older version. In the ordinary USD read path, `UsdBrepArrayData::ReSet` clears that string and
+an older version. In the ordinary USD read path, `UsdBrepPrimData::ReSet` clears that string and
 `UsdBrepRead.cpp` leaves its read commented out. The bridge also does not populate it on export.
 Consequently, enabling USD import healing currently runs it even for SMLib-authored USD.
 The source-selection branch is infrastructure awaiting provenance data, not an effective filter.

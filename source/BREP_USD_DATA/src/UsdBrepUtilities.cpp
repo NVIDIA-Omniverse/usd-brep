@@ -213,23 +213,27 @@ bool UsdBrepData::IsOmniSolidResourcesPluginRegistered()
 /*********************************************************************************************************************
  PURPOSE: checks whether a prim holds Breps
 
- NOTES: The type name is not enough: a BrepArray written without the omniSolid schema has only its attributes.
+ NOTES: The type name is not enough: a PrelimBrep written without the omniSolid schema's type name has only its
+        attributes. A prim of another type, such as a BrepArray from an earlier version, is not one.
  ********************************************************************************************************************/
-bool UsdBrepData::IsBrepArrayPrim(const pxr::UsdPrim& rPrim)
+bool UsdBrepData::IsBrepPrim(const pxr::UsdPrim& rPrim)
 {
-    static const pxr::TfToken s_brepArray("BrepArray");
-    return rPrim.GetTypeName() == s_brepArray || rPrim.HasAttribute(pxr::UsdBrepSolidTokens->brepRegionCount);
+    static const pxr::TfToken s_brep("PrelimBrep");
+    const pxr::TfToken& crType = rPrim.GetTypeName();
+    return crType == s_brep || (crType.IsEmpty() && rPrim.HasAttribute(pxr::UsdBrepSolidTokens->regionType));
 
-} // end UsdBrepData::IsBrepArrayPrim
+} // end UsdBrepData::IsBrepPrim
 
 /*********************************************************************************************************************
- PURPOSE: checks that OpenUSD knows the 'omniSolid/resources' applied-API schemas
+ PURPOSE: checks that OpenUSD knows the 'omniSolid/resources' schemas: the PrelimBrep type and its applied APIs
 
- NOTES: FALSE if the plugin was registered after OpenUSD cached its schema types, e.g. when opening a stage.
+ NOTES: FALSE if the plugin was registered after OpenUSD cached its schema types, e.g. when opening a stage, or if
+        an earlier version's plugin, which has the applied APIs but no PrelimBrep, was loaded instead.
  ********************************************************************************************************************/
 bool UsdBrepData::AreOmniSolidSchemasKnown()
 {
-    return !pxr::UsdSchemaRegistry::GetTypeFromSchemaTypeName(pxr::UsdBrepSurfaceTokens->brepSurfaceNurbAPI).IsUnknown();
+    return !pxr::UsdSchemaRegistry::GetTypeFromSchemaTypeName(pxr::TfToken("PrelimBrep")).IsUnknown() &&
+           !pxr::UsdSchemaRegistry::GetTypeFromSchemaTypeName(pxr::UsdBrepSurfaceTokens->brepSurfaceNurbAPI).IsUnknown();
 
 } // end UsdBrepData::AreOmniSolidSchemasKnown
 

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2024-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-#ifndef HD_USD_BREP_ARRAY_PROCEDURAL_H
-#define HD_USD_BREP_ARRAY_PROCEDURAL_H
+#ifndef HD_USD_BREP_PROCEDURAL_H
+#define HD_USD_BREP_PROCEDURAL_H
 
 #include "HdUsdBrepApi.h"
 
@@ -19,19 +19,19 @@
 PXR_NAMESPACE_OPEN_SCOPE
 
 // --------------------------------------------------------------------------
-// HdGpGenerativeProcedural subclass: BrepArray meshes
+// HdGpGenerativeProcedural subclass: PrelimBrep meshes
 // --------------------------------------------------------------------------
 
-/// \class HdUsdBrepArrayProcedural
+/// \class HdUsdBrepProcedural
 ///
-/// Emits the adapter's tessellation of a BrepArray as child mesh, boundary-curve
+/// Emits the adapter's tessellation of a PrelimBrep as child mesh, boundary-curve
 /// and subset prims that carry the source's transform, visibility, purpose and bindings.
 ///
-class HdUsdBrepArrayProcedural : public HdGpGenerativeProcedural
+class HdUsdBrepProcedural : public HdGpGenerativeProcedural
 {
 public:
 
-    HDUSDBREP_API HdUsdBrepArrayProcedural(const SdfPath& proceduralPrimPath);
+    HDUSDBREP_API HdUsdBrepProcedural(const SdfPath& proceduralPrimPath);
 
     // Depends on all of the source prim's data.
     HDUSDBREP_API DependencyMap UpdateDependencies(const HdSceneIndexBaseRefPtr& inputScene) override;
@@ -60,7 +60,7 @@ private:
         VtArray<GfVec3f> normals;
         VtArray<VtIntArray> subsetIndices;
         VtArray<SdfPath> subsetMaterials;
-        SdfPath brepMaterial; // empty: the BrepArray's binding applies
+        SdfPath brepMaterial; // empty: the PrelimBrep's binding applies
     };
 
     std::vector<_MeshData> _meshes;
@@ -75,11 +75,11 @@ private:
 // Plugin class
 // --------------------------------------------------------------------------
 
-/// \class HdUsdBrepArrayProceduralPlugin
+/// \class HdUsdBrepProceduralPlugin
 ///
-/// Factory for HdUsdBrepArrayProcedural, registered in plugInfo.json.
+/// Factory for HdUsdBrepProcedural, registered in plugInfo.json.
 ///
-class HdUsdBrepArrayProceduralPlugin : public HdGpGenerativeProceduralPlugin
+class HdUsdBrepProceduralPlugin : public HdGpGenerativeProceduralPlugin
 {
 public:
 
@@ -88,4 +88,4 @@ public:
 
 PXR_NAMESPACE_CLOSE_SCOPE
 
-#endif // HD_USD_BREP_ARRAY_PROCEDURAL_H
+#endif // HD_USD_BREP_PROCEDURAL_H

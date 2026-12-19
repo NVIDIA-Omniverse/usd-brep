@@ -21,23 +21,23 @@
 
 
  /*******************************************************************//**
- PURPOSE: Attach Path attributes to a UsdBrepArraySpecHandle
+ PURPOSE: Attach Path attributes to a UsdBrepPrimSpecHandle
  
- NOTES: primSpec is a SdfPrimSpecHandle to the OmniSolidBrepArray
+ NOTES: primSpec is a SdfPrimSpecHandle to the OmniSolidPrelimBrep
         rInstanceToken is the BrepAPI instance name
         Only extant attributes are set
  ***********************************************************************/
  SMU_EXPORT bool SmSdfPathAttribute::AttachAttributeToBrepInstance
-  (const pxr::SdfPrimSpecHandle & , // in : crUsdBrepArraySpecHandle
+  (const pxr::SdfPrimSpecHandle & , // in : crUsdBrepPrimSpecHandle
    pxr::TfToken & )                 // in : rInstanceToken
  {
      //if (m_lAttributeID == SM_AI_MATERIAL_BINDING)
      //{
-     //    SdfRelationshipSpecHandle brepMaterialRel = crUsdBrepArraySpecHandle->GetRelationshipAtPath(crUsdBrepArraySpecHandle->GetPath().AppendProperty(SMU_BrepConvert::GetNamespacedPropertyName(
+     //    SdfRelationshipSpecHandle brepMaterialRel = crUsdBrepPrimSpecHandle->GetRelationshipAtPath(crUsdBrepPrimSpecHandle->GetPath().AppendProperty(SMU_BrepConvert::GetNamespacedPropertyName(
      //                                     rInstanceToken, UsdBrepSolidTokens::brep_MultipleApplyTemplate_BrepMaterialBinding)));
      //    if (!brepMaterialRel)
      //    {
-     //        brepMaterialRel = SdfRelationshipSpec::New( crUsdBrepArraySpecHandle, SMU_BrepConvert::GetNamespacedPropertyName(
+     //        brepMaterialRel = SdfRelationshipSpec::New( crUsdBrepPrimSpecHandle, SMU_BrepConvert::GetNamespacedPropertyName(
      //                rInstanceToken, UsdBrepSolidTokens::brep_MultipleApplyTemplate_BrepMaterialBinding), false);
      //    }
      //    brepMaterialRel->GetTargetPathList().ClearEditsAndMakeExplicit();
@@ -47,32 +47,32 @@
  } // end SmSdfPathAttribute::AttachAttributeToBrepInstance
  
  /*******************************************************************//**
- PURPOSE: Attach Xform attributes to a UsdBrepArraySpecHandle
+ PURPOSE: Attach Xform attributes to a UsdBrepPrimSpecHandle
  
  NOTES: - Used when moving data from SMLib -> USD
         - primSpec is a SdfPrimSpecHandle to a UsdGeomXformable
         - Only extant attributes are set
  ***********************************************************************/
  SMU_EXPORT bool SmSdfPathAttribute::AttachAttributeToXformable
-  (const pxr::SdfPrimSpecHandle& crUsdBrepArraySpecHandle)
+  (const pxr::SdfPrimSpecHandle& crUsdBrepPrimSpecHandle)
  {
      // Set the mesh material binding
      if (m_lAttributeID == SM_AI_MATERIAL_BINDING)
        {
-         bool addSchemaResult = UsdBrepData::AddAppliedSchema(crUsdBrepArraySpecHandle, 
+         bool addSchemaResult = UsdBrepData::AddAppliedSchema(crUsdBrepPrimSpecHandle, 
                                                  pxr::UsdSchemaRegistry::GetSchemaTypeName(pxr::TfType::Find<pxr::UsdShadeMaterialBindingAPI>()));
          if (!addSchemaResult)
          {
-             std::string sstring = "Error: Failed to add UsdShadeMaterialBindingAPI schema to BrepArray\n";
+             std::string sstring = "Error: Failed to add UsdShadeMaterialBindingAPI schema to PrelimBrep\n";
              usdBrep_WriteString(sstring);
          }
 
-         pxr::SdfRelationshipSpecHandle sMaterialBindingHandle = pxr::SdfRelationshipSpec::New(crUsdBrepArraySpecHandle, 
+         pxr::SdfRelationshipSpecHandle sMaterialBindingHandle = pxr::SdfRelationshipSpec::New(crUsdBrepPrimSpecHandle, 
                                                                                               pxr::UsdShadeTokens->materialBinding, 
                                                                                               false);
          if (!sMaterialBindingHandle)
          {
-             std::string sstring = "Error: Failed to create material binding relationship spec for BrepArray\n";
+             std::string sstring = "Error: Failed to create material binding relationship spec for PrelimBrep\n";
              usdBrep_WriteString(sstring);
          }
          else
@@ -86,19 +86,19 @@
        }
 
      // Set the mesh backpointer to source Brep
-     else if (m_lAttributeID == SM_AI_BREP_ARRAY && (GetMaterialPaths()->size() > 0))
+     else if (m_lAttributeID == SM_AI_BREP && (GetMaterialPaths()->size() > 0))
        {
          pxr::SdfPath                   sBrepPath(GetMaterialPaths()->front());
-         pxr::SdfRelationshipSpecHandle sBrepSourceRelSpecHandle = pxr::SdfRelationshipSpec::New(crUsdBrepArraySpecHandle, 
+         pxr::SdfRelationshipSpecHandle sBrepSourceRelSpecHandle = pxr::SdfRelationshipSpec::New(crUsdBrepPrimSpecHandle, 
                                                                                                 pxr::TfToken("BrepSource"), 
                                                                                                 true);
          sBrepSourceRelSpecHandle->GetTargetPathList().ClearEditsAndMakeExplicit();
          sBrepSourceRelSpecHandle->GetTargetPathList().Add(sBrepPath);
  
-         pxr::SdfRelationshipSpecHandle derivedMeshRel = crUsdBrepArraySpecHandle->GetLayer()->GetRelationshipAtPath(sBrepPath);
+         pxr::SdfRelationshipSpecHandle derivedMeshRel = crUsdBrepPrimSpecHandle->GetLayer()->GetRelationshipAtPath(sBrepPath);
          if (derivedMeshRel)
            { 
-             derivedMeshRel->GetTargetPathList().Add(crUsdBrepArraySpecHandle->GetPath()); 
+             derivedMeshRel->GetTargetPathList().Add(crUsdBrepPrimSpecHandle->GetPath()); 
            }
        }
      return true;
@@ -190,17 +190,17 @@ SMU_EXPORT SmUsdXformAttribute::SmUsdXformAttribute(const SmUsdXformAttribute & 
  /*******************************************************************//**
  PURPOSE: Attach Xform attributes to a BrepAPI instance
  
- NOTES: primSpec is a SdfPrimSpecHandle to the OmniSolidBrepArray
+ NOTES: primSpec is a SdfPrimSpecHandle to the OmniSolidPrelimBrep
         tInstanceName is the BrepAPI instance name
         Only extant attributes are set
  ***********************************************************************/
  SMU_EXPORT bool SmUsdXformAttribute::AttachAttributeToBrepInstance
-  (const pxr::SdfPrimSpecHandle  & crUsdBrepArraySpecHandle, 
+  (const pxr::SdfPrimSpecHandle  & crUsdBrepPrimSpecHandle, 
    pxr::TfToken           &rtInstanceName )
  {
-  SM_REF2(crUsdBrepArraySpecHandle, rtInstanceName);
+  SM_REF2(crUsdBrepPrimSpecHandle, rtInstanceName);
   //if (GetXformOpTransform())
-  //    SMU_BrepConvert::setAttributeSpec(crUsdBrepArraySpecHandle, tInstanceName, UsdBrepSolidTokens::brep_MultipleApplyTemplate_XformOpTransform,
+  //    SMU_BrepConvert::setAttributeSpec(crUsdBrepPrimSpecHandle, tInstanceName, UsdBrepSolidTokens::brep_MultipleApplyTemplate_XformOpTransform,
   //                     SdfValueTypeNames->Matrix4dArray, VtValue(*GetXformOpTransform()), SdfVariabilityUniform, false);
   return true;
  } // end SmUsdXformAttribute::AttachAttributeToBrepInstance

@@ -26,7 +26,7 @@ namespace
 {
 
 // Shift an angular interval by whole 2*pi periods so its max lands in the primary period (0, 2*pi],
-// matching the BrepArray validator's BA_630/BA_631 rules. For 2*pi-periodic parameters (circle/
+// matching the PrelimBrep validator's BA_630/BA_631 rules. For 2*pi-periodic parameters (circle/
 // ellipse, cylinder/cone/sphere/torus U) this is geometrically exact. OCCT can report a nominally
 // full period slightly above or below 2*pi; snap either primary-boundary representation exactly to
 // [0, 2*pi] so strict analytic constructors do not reject it. Non-finite intervals are left untouched.
@@ -105,7 +105,7 @@ pxr::GfVec3d TransformUnitDirection(const pxr::GfMatrix4d& rTransform, const SDi
     return sResult;
 }
 
-// OCCT Ax3 placements may be indirect. BrepArray analytic schemas store only axis + refDirection,
+// OCCT Ax3 placements may be indirect. PrelimBrep analytic schemas store only axis + refDirection,
 // so their Y direction is always reconstructed as axis x refDirection. Record the corresponding
 // UV reflection and whether it reverses the surface's natural orientation.
 SurfaceParameterAdjustment ComputeSurfaceParameterAdjustment(
@@ -2360,7 +2360,7 @@ bool OcctStagingDriver::DriveFace(const OcctFileSource::Shell& rShell, const Occ
     const bool bSameFaceOrient = (rShell.bSameOrientationWithSolid == bExpectedShellSame) ? rFace.bSameOrientationWithShell :
                                                                                             !rFace.bSameOrientationWithShell;
 
-    // Parametric (UV) domain from the face's 2D pcurves; required by the BrepArray schema.
+    // Parametric (UV) domain from the face's 2D pcurves; required by the PrelimBrep schema.
     // Planes parameterize directly in their own (refDirection, axis x refDirection) frame, so the
     // exact domain is the projection of the boundary into that frame; we use it unconditionally for
     // planes (OCCT often stores no pcurves for them, and any stored pcurve is in this same frame).
@@ -2405,7 +2405,7 @@ bool OcctStagingDriver::DriveFace(const OcctFileSource::Shell& rShell, const Occ
         }
     }
 
-    // OCCT parameterizes a cone's V as slant distance along the ruling; the BrepArray cone schema
+    // OCCT parameterizes a cone's V as slant distance along the ruling; the PrelimBrep cone schema
     // (BrepSurfaceConeAPI) uses axial distance: S = origin + V*axis, radius = refRadius + V*tan(semiAngle).
     // Rescale the
     // pcurve-derived V by cos(semiAngle) to convert slant -> axial. A negative OCCT half-angle was emitted

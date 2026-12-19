@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved. -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# USD BrepArray Schema Contract
+# USD PrelimBrep Schema Contract
 
 ## Contents
 
@@ -29,7 +29,7 @@ If the authoritative layer does not state a rule, classify it as **U** until an 
 
 ## Schema Inventory
 
-`BrepArray` is a concrete typed schema inheriting `Gprim`. Its declared arrays are `uniform`. The schema is codeless (`skipCodeGeneration = true`), so runtime behavior depends on plugin metadata and string-based schema APIs rather than generated wrapper classes.
+`PrelimBrep` is a concrete typed schema inheriting `Gprim`. Its declared arrays are `uniform`. The schema is codeless (`skipCodeGeneration = true`), so runtime behavior depends on plugin metadata and string-based schema APIs rather than generated wrapper classes.
 
 Applied API inventory:
 
@@ -48,7 +48,7 @@ Applied API inventory:
 | `BrepSurfaceSphereAPI` | single-apply | none | `BrepSurfaceSphereAPI` / `brep:surface:sphere:*` |
 | `BrepSurfaceTorusAPI` | single-apply | none | `BrepSurfaceTorusAPI` / `brep:surface:torus:*` |
 
-All APIs declare `apiSchemaCanOnlyApplyTo = ["BrepArray"]`, the authored prim type name. An authored `apiSchemas` token does not by itself prove valid applicability, correct registration, complete data, or semantic consistency.
+All APIs declare `apiSchemaCanOnlyApplyTo = ["PrelimBrep"]`, the authored prim type name. An authored `apiSchemas` token does not by itself prove valid applicability, correct registration, complete data, or semantic consistency.
 
 ## Packed Topology Contract
 
@@ -56,8 +56,8 @@ Let these counts describe the flattened arrays:
 
 | Symbol | Meaning | Schema-defined count relationship |
 |---|---|---|
-| `B` | Breps | `len(brep:intersectTol3d) = len(brep:regionCount) = B`; `len(brep:extent) = 2B` |
-| `R` | Regions | `R = sum(brep:regionCount)` |
+| `B` | Breps | `B = 1`: `brep:intersectTol3d` is a scalar |
+| `R` | Regions | `R = len(region:type)` |
 | `S` | Shells | `S = sum(region:shellCount)` |
 | `FU` | Faceuses | `FU = sum(shell:faceuseCount)` |
 | `F` | Faces | `FU = 2F`; face arrays have `F` entries except `face:range`, which has `2F` |
@@ -69,32 +69,24 @@ Let these counts describe the flattened arrays:
 
 **S: Brep arrays**
 
-- `brep:intersectTol3d` is `double[]`; each entry is the maximum distance at which two objects intersect and the minimum distance at which two points are distinct.
-- `brep:extent` is `double3[]`; consecutive `{XYZmin, XYZmax}` entries bound each Brep.
-- `brep:regionCount` is `uint[]`.
-
-`brep:extent` and the inherited `UsdGeomBoundable` `extent` property serve different scopes:
-
-- `brep:extent` is a uniform, double-precision range per packed Brep. Prefer it for
-  BRep-specific partitioning, per-Brep containment checks, and reconstruction.
-- `extent` is the standard prim-wide, local-space `float3[]` range inherited through `Gprim`.
-  Prefer it for general USD bounding-box caches, traversal, imaging, and culling; it cannot
-  identify the bounds of an individual Brep in the array.
-- **Authoring recommendation, not an explicit BrepArray requirement:** provide both and derive
-  `extent` as a float-precision enclosure of the union of all `brep:extent` ranges. This is what
-  `source/BREP_USD_DATA/src/UsdBrepWrite.cpp` currently writes.
-- **Current implementation policy:** if the properties disagree, report the inconsistency rather
-  than silently choosing one globally. The BrepArray schema defines the per-Brep array and inherits
-  standard `extent` semantics, but it does not explicitly state the cross-property union or
-  containment rule. The validator's `BA.040`-`BA.050` checks currently enforce containment;
-  classify them as implementation policy unless that relationship is added to the authoritative
-  schema.
+- Each `PrelimBrep` prim holds exactly one Brep; topology indices are local to the prim. Several Breps are written as several prims, for example as children of an `Xform`.
+- `brep:intersectTol3d` is a positive `double`: the maximum distance at which two objects intersect and the minimum distance at which two points are distinct.
+- There is no region count attribute: the Brep's regions are the `region:type` entries.
+- There is no `brep:extent`. The optional inherited `UsdGeomBoundable` `extent` (`float3[]`) is the
+  Brep's box: if authored, it has two ordered finite corners `{XYZmin, XYZmax}` and contains the
+  double-precision Brep. The writers (`UsdBrepBuilder.cpp`, `SmuConvert.cpp`) round the double box
+  outward to float with `EnclosingFloatRange` in `UsdBrepUtilities.h`. The validator checks the
+  structure and order (`BA.020`-`BA.035`) and tests containment of the vertices and shell points
+  (`BA.310`, `BA.710`), skipping them when `extent` is unauthored. NURBS control points can lie
+  outside a correct `extent`, so they are not checked; the geometry validator
+  (`SmApiUsdGeometryValidate`) checks that `extent` contains the curves and surfaces, using the
+  kernel's tight box.
 
 **S: Region arrays**
 
 - `region:shellCount` is `uint[]`.
 - `region:type` is `token[]` with `solidRegion` or `voidRegion`.
-- Regions are packed by Brep; the first region for each Brep is the infinite region.
+- The first region is the infinite region.
 
 **S: Shell arrays**
 
@@ -112,7 +104,7 @@ Let these counts describe the flattened arrays:
 - `face:surfaceType` is one of the six surface API tokens in the schema.
 - `face:trimType` is `rectangular` or `general`.
 - `face:range` is `double2[]` with consecutive `{UVmin, UVmax}` entries per face.
-- Faces have no topology-use packing order, but objects for each Brep must remain consecutive.
+- Faces have no topology-use packing order.
 
 **S: Loop and edgeuse arrays**
 
@@ -131,7 +123,7 @@ Let these counts describe the flattened arrays:
 - `edge:range` and `wireEdge:range` are flat `double[]` arrays of consecutive parameter-bound pairs.
 - `edge:vertexIndices` and `wireEdge:vertexIndices` are `int2[]`; the schema notes that values are logically unsigned because USD has no `uint2`.
 - The start vertex equals the curve evaluated at the first range bound; the end vertex equals evaluation at the second range bound.
-- Wire edges are packed by shell. Edges and vertices have no use-based order, but each Brep's objects remain consecutive.
+- Wire edges are packed by shell. Edges and vertices have no use-based order.
 - `vertex:pointType` currently accepts only `BrepPointAPI`.
 
 ## Geometry Packing
@@ -149,8 +141,6 @@ Examples:
 - Edge and wire-edge geometry use separate multiple-apply instances and separate occurrence counts.
 - `brep:vertexPoint:point:position` is packed in vertex occurrence order; `brep:shellPoint:point:position` is packed in point-shell occurrence order.
 - UV NURB curve data is packed in edgeuse order when `BrepCurveUvNurbAPI` is applied.
-
-All objects belonging to one Brep must be consecutive in the flattened topology. Therefore, prefix sums define each Brep partition, and references must resolve inside the owning Brep partition as a derived invariant.
 
 Exact geometry property inventory:
 
@@ -216,7 +206,7 @@ Let `Z = axis`, `X = refDirection`, and `Y = Z x X`. Where present, `axis`, `ref
 ## Topology Semantics
 
 The class documentation motivates closed Breps as watertight partitions of space, but this is not
-a blanket closure requirement. `BrepArray` also supports open face shells (sheet models), wire
+a blanket closure requirement. `PrelimBrep` also supports open face shells (sheet models), wire
 shells, and point shells. Watertightness applies when a shell is intended to separate regions; the
 schema does not fully formalize shell closure, how that intent is declared, or how watertightness
 is validated. The topology documentation explicitly states:
@@ -236,7 +226,6 @@ The prose does not fully formalize all manifold, degeneracy, orientation-pairing
 These are strong logical consequences of the explicit representation, but label them as derived when reporting:
 
 - All count equations in [Packed topology contract](#packed-topology-contract) must agree.
-- Per-Brep prefix-sum partitions cannot overlap, and references cannot cross into another Brep's partition.
 - Each face must be represented by its two faceuses; therefore each valid face index is expected twice when the representation is complete.
 - Following a well-formed radial `nextRadialEUIndex` relation must stay on the same edge and close into a cycle.
 - Geometry array counts must equal type-token occurrence counts for the corresponding API/instance.
@@ -247,7 +236,7 @@ These are strong logical consequences of the explicit representation, but label 
 
 Do not call these schema requirements without an additional approved source:
 
-- Whether every declared property must be authored on an empty or placeholder `BrepArray` prim.
+- Whether every declared property must be authored on an empty or placeholder `PrelimBrep` prim.
 - A NURBS minimum order of 2 rather than the stated positive-order rule.
 - A fixed numerical epsilon for unit length, orthogonality, positivity, or containment independent of `brep:intersectTol3d`.
 - A primary angular interval such as `[0, 2*pi]`, alignment of full-period ranges to that interval, or a maximum one-period span.

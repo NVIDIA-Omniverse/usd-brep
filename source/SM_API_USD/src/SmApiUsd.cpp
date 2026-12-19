@@ -29,7 +29,7 @@
 #include "SmuTessellate.h"
 
 // BREP_USD_DATA layer
-#include "UsdBrepArrayData.h"
+#include "UsdBrepPrimData.h"
 #include "UsdBrepWrite.h"
 #include "UsdBrepRead.h"
 #include "UsdBrepUtilities.h"
@@ -74,7 +74,7 @@ SmStatus SmApiUsdEnsurePluginRegistered()
     return EnsurePluginRegistered();
 }
 
-// Register, then check the plugin was registered in time to read BrepArrays. Only for readers: the check
+// Register, then check the plugin was registered in time to read PrelimBreps. Only for readers: the check
 // fixes OpenUSD's schema types, which reading a stage does anyway.
 static SmStatus EnsurePluginRegisteredForReading()
 {
@@ -84,24 +84,37 @@ static SmStatus EnsurePluginRegisteredForReading()
 
     if (!UsdBrepData::AreOmniSolidSchemasKnown())
     {
-        ERR_MSG(_T("SmApiUsd: the omniSolid schema plugin was registered after a USD stage was opened, so BrepArray ")
-                _T("prims cannot be read. Import usd_brep (or call SmApiUsdEnsurePluginRegistered) before opening ")
-                _T("any stage, or set PXR_PLUGINPATH_NAME to the omniSolid/resources directory."));
+        ERR_MSG(_T("SmApiUsd: OpenUSD does not know the PrelimBrep schemas, so PrelimBrep prims cannot be read: the ")
+                _T("omniSolid schema plugin was registered after a USD stage was opened, or an earlier version's plugin ")
+                _T("was loaded instead. Import usd_brep (or call SmApiUsdEnsurePluginRegistered) before opening any ")
+                _T("stage, or set PXR_PLUGINPATH_NAME to this version's omniSolid/resources directory."));
         return SM_ERR;
     }
     return SM_SUCCESS;
 }
 
-static void CollectBrepArrayPrims(const UsdPrim& prim, std::vector<UsdPrim>& rBrepPrims)
+static void CollectBrepPrims(const UsdPrim& prim, std::vector<UsdPrim>& rBrepPrims)
 {
     // Instance proxies too: Breps below an instanceable reference are only reachable as proxies.
     for (auto child : prim.GetFilteredChildren(UsdTraverseInstanceProxies(UsdPrimAllPrimsPredicate)))
     {
-        if (child.GetTypeName() == TfToken("BrepArray"))
+        if (child.GetTypeName() == TfToken("PrelimBrep"))
             rBrepPrims.push_back(child);
 
-        CollectBrepArrayPrims(child, rBrepPrims);
+        CollectBrepPrims(child, rBrepPrims);
     }
+}
+
+// Report a BrepArray prim, which earlier versions wrote and import no longer reads.
+static void ReportBrepPrim(const UsdPrim& crPrim)
+{
+    const std::basic_string<TCHAR> sPrimPath = smos_ToTChar(crPrim.GetPath().GetText());
+    TCHAR sMessage[SM_TBLOCK_SIZE];
+    SM_SPRINTF(
+        sMessage,
+        _T("SmApiUsd: [%.800s] is a BrepArray prim, which this version no longer reads: re-export it as a PrelimBrep"),
+        sPrimPath.c_str());
+    ERR_MSG(sMessage);
 }
 
 // Compute a prim's local-to-world transform, or identity if it is not imageable.
@@ -113,7 +126,7 @@ static GfMatrix4d ComputeWorldXform(const UsdPrim& crPrim)
 }
 
 // Bake a USD local-to-world transform into freshly imported SmBreps so they
-// land at their authored scene position. BrepArray geometry is stored in the
+// land at their authored scene position. PrelimBrep geometry is stored in the
 // prim's local space (placement lives in the prim's xformOps and ancestors),
 // so world geometry = local geometry * worldXform; previously this transform
 // was dropped, collapsing placed assemblies to their local origins.
@@ -290,10 +303,20 @@ static SmStatus ImportBreps(
         return SM_ERR;
 
     std::vector<UsdPrim> brepPrims;
-    CollectBrepArrayPrims(stage->GetPseudoRoot(), brepPrims);
+    CollectBrepPrims(stage->GetPseudoRoot(), brepPrims);
 
     if (brepPrims.empty())
+    {
+        for (const UsdPrim& crPrim : stage->Traverse(UsdTraverseInstanceProxies(UsdPrimAllPrimsPredicate)))
+        {
+            if (crPrim.GetTypeName() == TfToken("BrepArray"))
+            {
+                ReportBrepPrim(crPrim);
+                break;
+            }
+        }
         return SM_ERR;
+    }
 
     const SmContext* pContext = SmApiGetOrCreateContext();
     std::vector<SmBrep*> importedBreps;
@@ -324,7 +347,7 @@ static SmStatus ImportBreps(
             sResult.m_sPrimPath = prim.GetPath().GetString();
             sResult.m_sStatus = failureStatus;
             sResult.m_sMessage = MakeBrepImportMessage(
-                prim.GetPath(), -1, failureStatus, "BrepArray container import failed");
+                prim.GetPath(), -1, failureStatus, "PrelimBrep container import failed");
             importResults.push_back(sResult);
             continue;
         }
@@ -355,9 +378,7 @@ static SmStatus ImportBreps(
                     prim.GetPath(),
                     sResult.m_iPackedBrepIndex,
                     sResult.m_sStatus,
-                    rConversionResult.bRemainingMembersSkipped
-                        ? "Malformed packed-member boundary; remaining members skipped"
-                        : "Packed Brep conversion failed");
+                    "Brep conversion failed");
 
                 if (!bAllowPartial)
                 {
@@ -469,8 +490,12 @@ SmStatus SmApiUsdImportBrep
 
     SdfPath primPath(pPrimPath);
     UsdPrim prim = stage->GetPrimAtPath(primPath);
-    if (!prim.IsValid() || prim.GetTypeName() != TfToken("BrepArray"))
+    if (!prim.IsValid() || prim.GetTypeName() != TfToken("PrelimBrep"))
+    {
+        if (prim.IsValid() && prim.GetTypeName() == TfToken("BrepArray"))
+            ReportBrepPrim(prim);
         return SM_ERR;
+    }
 
     const SmContext* pContext = SmApiGetOrCreateContext();
     UsdGeomGprim gprim(prim);
@@ -602,12 +627,12 @@ SmStatus SmApiUsdExportBreps
     SdfPath rootPath("/World");
     UsdGeomXform::Define(stage, rootPath);
 
-    SdfPath brepArrayPath = rootPath.AppendChild(TfToken("Brep0"));
-    UsdPrim brepArrayPrim = stage->DefinePrim(brepArrayPath, TfToken("BrepArray"));
-    if (!brepArrayPrim.IsValid())
+    SdfPath brepPath = rootPath.AppendChild(TfToken("Brep0"));
+    UsdPrim brepPrim = stage->DefinePrim(brepPath, TfToken("PrelimBrep"));
+    if (!brepPrim.IsValid())
         return SM_ERR;
 
-    SmStatus stat = SMU_BrepConvert::BrepAppend_SMLibToUsd(rSmBreps, brepArrayPrim, bExportUVCurves, bBoundUnboundedFaceRanges);
+    SmStatus stat = SMU_BrepConvert::BrepAppend_SMLibToUsd(rSmBreps, brepPrim, bExportUVCurves, bBoundUnboundedFaceRanges);
     if (stat != SM_SUCCESS)
         return stat;
 
@@ -726,27 +751,27 @@ SmStatus SmApiUsdAppendBreps
     if (!stage)
         return SM_ERR;
 
-    // Count existing BrepArray prims to generate a unique name
+    // Count existing PrelimBrep prims to generate a unique name
     std::vector<UsdPrim> existing;
-    CollectBrepArrayPrims(stage->GetPseudoRoot(), existing);
+    CollectBrepPrims(stage->GetPseudoRoot(), existing);
 
     SdfPath rootPath("/World");
     if (!stage->GetPrimAtPath(rootPath).IsValid())
         UsdGeomXform::Define(stage, rootPath);
 
-    // Skip names any prim already has: defining over it would retype it, a Mesh say, or pack into a BrepArray
-    SdfPath brepArrayPath;
+    // Skip names any prim already has: defining over it would retype it, a Mesh say, or pack into a PrelimBrep
+    SdfPath brepPath;
     for (size_t ii = existing.size();; ++ii)
     {
-        brepArrayPath = rootPath.AppendChild(TfToken("Brep" + std::to_string(ii)));
-        if (!stage->GetPrimAtPath(brepArrayPath))
+        brepPath = rootPath.AppendChild(TfToken("Brep" + std::to_string(ii)));
+        if (!stage->GetPrimAtPath(brepPath))
             break;
     }
-    UsdPrim brepArrayPrim = stage->DefinePrim(brepArrayPath, TfToken("BrepArray"));
-    if (!brepArrayPrim.IsValid())
+    UsdPrim brepPrim = stage->DefinePrim(brepPath, TfToken("PrelimBrep"));
+    if (!brepPrim.IsValid())
         return SM_ERR;
 
-    SmStatus stat = SMU_BrepConvert::BrepAppend_SMLibToUsd(rSmBreps, brepArrayPrim, bExportUVCurves, bBoundUnboundedFaceRanges);
+    SmStatus stat = SMU_BrepConvert::BrepAppend_SMLibToUsd(rSmBreps, brepPrim, bExportUVCurves, bBoundUnboundedFaceRanges);
     if (stat != SM_SUCCESS)
         return stat;
 

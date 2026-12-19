@@ -35,12 +35,12 @@ In prose: the SMLib stack builds geometry from **analytic primitives** and **fre
 
 All geometry is built in-process through the SMLib stack — the `SMLib` kernel, the `SM_API`
 C-style C++ wrapper, and the `_omni_solid` Python bindings (`source/SmPyLib/`). USD only touches
-the pipeline at the **very end** to publish the finished polygon meshes. **No `BrepArray` prims in
+the pipeline at the **very end** to publish the finished polygon meshes. **No `PrelimBrep` prims in
 the output**.
 
 Description: `SMLib` is the NURBS/BRep kernel; `SM_API` exposes it as a stable C-style C++ API;
 `_omni_solid` wraps that API for Python. From the agent's point of view, everything geometric is a
-call on `_omni_solid` (imported as `sm`). The `BREP_SM_USD` round-trip through USD `BrepArray`
+call on `_omni_solid` (imported as `sm`). The `BREP_SM_USD` round-trip through USD `PrelimBrep`
 prims adds latency and normalizes representation: per-entity effective tolerances collapse to one
 per-BRep intersection-tolerance value derived from the maximum effective topology zone tolerance;
 edge and wire curves are exported as NURBS; selected analytic face surfaces are preserved; and
@@ -359,7 +359,7 @@ Rationale: validates that the asset behaves correctly in the runtime a downstrea
 - Root prim path: `/<AssetName>` (e.g. `/Robot`), default prim set to that root xform.
 - Per-part prim paths: `/<AssetName>/<part_name>`.
 - For reference scoring, give each mesh a stable custom `asset:kind` token describing its semantic role (for example `wheel` or `sensor`); do not use prim paths as semantic identifiers.
-- One `UsdGeom.Mesh` per part. No `BrepArray`, no instancing (unless the asset is large enough that instancing is worth the complexity).
+- One `UsdGeom.Mesh` per part. No `PrelimBrep`, no instancing (unless the asset is large enough that instancing is worth the complexity).
 - `primvars:displayColor` is optional; omit it when the consumer assigns materials or a default display color.
 
 ---
@@ -395,7 +395,7 @@ Positive actions first, prohibitions last — same ordering as the ground rules 
 - [ ] `stage.SetDefaultPrim(...)` is set to the root xform.
 - [ ] If the asset needs per-part colors in viewers that honor `primvars:displayColor`, set them (constant interpolation is fine for a single color per part); otherwise meshes need not carry color.
 - [ ] A screenshot was generated with `view_usd.py --screenshot` to confirm the asset looks right.
-- [ ] Output `.usda` does not contain `BrepArray` prims.
+- [ ] Output `.usda` does not contain `PrelimBrep` prims.
 - [ ] Every geometric operation goes through `_omni_solid` — no hand-written math.
 
 ---

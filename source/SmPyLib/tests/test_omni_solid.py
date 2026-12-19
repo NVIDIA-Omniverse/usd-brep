@@ -6511,7 +6511,7 @@ try:
 except RuntimeError as error:
     print("RuntimeError: %s" % error)
 else:
-    raise AssertionError("malformed BrepArray unexpectedly imported")
+    raise AssertionError("malformed PrelimBrep unexpectedly imported")
 """
 
     _TESSELLATE_FILE_SCRIPT = """
@@ -6609,7 +6609,7 @@ else:
             match for match in pattern.finditer(usda_text)
             if "BrepSurfaceSphereAPI" in match.group("tokens")
         ]
-        self.assertEqual(len(matches), 1, "expected one analytic-sphere BrepArray apiSchemas list")
+        self.assertEqual(len(matches), 1, "expected one analytic-sphere PrelimBrep apiSchemas list")
         match = matches[0]
         return match, re.findall(r'"([^"]+)"', match.group("tokens"))
 
@@ -6635,7 +6635,7 @@ else:
                 timeout=15,
             )
         except subprocess.TimeoutExpired:
-            self.fail("USD import timed out while rejecting a malformed BrepArray")
+            self.fail("USD import timed out while rejecting a malformed PrelimBrep")
 
         self.assertEqual(
             completed.returncode,
@@ -6646,7 +6646,7 @@ else:
         self.assertIn("RuntimeError:", completed.stdout)
         self.assertIn("SmApiUsdImportBreps", completed.stdout)
         self.assertIn("SM_ERR_INVALID_INPUT", completed.stdout, output)
-        self.assertRegex(output, r"(?i)malformed BrepArray")
+        self.assertRegex(output, r"(?i)malformed PrelimBrep")
 
     def _assert_face_ranges_close(self, expected, actual):
         self.assertEqual(len(expected), len(actual))
@@ -6662,7 +6662,7 @@ else:
         self.assertIsNone(sm.usd.ensure_plugin_registered())
 
     def test_import_rejects_loop_vertex_index_out_of_range(self):
-        # loop:vertexIndex past the BrepArray's vertices used to index past an internal table and segfault.
+        # loop:vertexIndex past the PrelimBrep's vertices used to index past an internal table and segfault.
         repo = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
         path = os.path.join(repo, "TestFiles", "usd_validator_TestFiles", "Test_BA_175_Invalid_loop_vertex_reference.usda")
         self._assert_import_breps_rejected_without_crash(path)
@@ -6699,7 +6699,7 @@ else:
             report = sm.usd.import_breps(scene, allow_partial=True)
             self.assertTrue(report.complete)
             self.assertEqual([(item.prim_path, item.packed_index) for item in report.items],
-                             [("/World/Part/Brep0", 0), ("/World/Part/Brep0", 1), ("/World/Loose", 0)])
+                             [("/World/Part/Brep0/Brep_0", 0), ("/World/Part/Brep0/Brep_1", 0), ("/World/Loose", 0)])
             for brep, original, offset in zip(report.breps, (box, sphere, loose), (100, 100, 0)):
                 lo, hi = original.bounding_box(tight=True)
                 expected = ([lo[0], lo[1] + offset, lo[2]], [hi[0], hi[1] + offset, hi[2]])
@@ -6732,8 +6732,8 @@ else:
             self.assertEqual(len(report.items), 2)
             self.assertIsInstance(report.items[0], sm.usd.BrepImportResult)
             self.assertEqual(report.failures, [])
-            self.assertEqual([item.prim_path for item in report.items], ["/World/Brep0"] * 2)
-            self.assertEqual([item.packed_index for item in report.items], [0, 1])
+            self.assertEqual([item.prim_path for item in report.items], ["/World/Brep0/Brep_0", "/World/Brep0/Brep_1"])
+            self.assertEqual([item.packed_index for item in report.items], [0, 0])
             self.assertTrue(all(item.ok for item in report.items))
             self.assertEqual({item.status_name for item in report.items}, {"SM_SUCCESS"})
         finally:
@@ -6754,7 +6754,7 @@ else:
 
             cases = (
                 ("import_breps", "SmApiUsdImportBreps", lambda: sm.usd.import_breps(path, heal=False)),
-                ("import_brep", "SmApiUsdImportBrep", lambda: sm.usd.import_brep(path, "/World/Brep0", heal=False)),
+                ("import_brep", "SmApiUsdImportBrep", lambda: sm.usd.import_brep(path, "/World/Brep0/Brep_1", heal=False)),
             )
             for name, api_name, import_call in cases:
                 with self.subTest(importer=name):
@@ -6762,8 +6762,7 @@ else:
                         import_call()
                     message = str(raised.exception)
                     self.assertIn(api_name, message)
-                    self.assertIn("/World/Brep0", message)
-                    self.assertIn("packed Brep index 1", message)
+                    self.assertIn("/World/Brep0/Brep_1", message)
 
             with self.assertRaises(TypeError):
                 sm.usd.import_breps(path, False, True)
@@ -6783,8 +6782,8 @@ else:
             self.assertEqual({item: i for i, item in enumerate(items)}[failures[0]], 1)
             self.assertNotEqual(items[0], None)
             self.assertFalse(items[0] == object())
-            self.assertEqual([item.prim_path for item in items], ["/World/Brep0"] * 3)
-            self.assertEqual([item.packed_index for item in items], [0, 1, 2])
+            self.assertEqual([item.prim_path for item in items], ["/World/Brep0/Brep_%d" % i for i in range(3)])
+            self.assertEqual([item.packed_index for item in items], [0, 0, 0])
             self.assertEqual([item.ok for item in items], [True, False, True])
             self.assertIs(items[0].brep, partial_breps[0])
             self.assertIsNone(items[1].brep)
@@ -6794,8 +6793,8 @@ else:
             self.assertEqual(items[0].status_name, "SM_SUCCESS")
             self.assertRegex(items[1].status_name, r"^SM_ERR")
             self.assertTrue(items[1].message)
-            self.assertEqual(failures[0].prim_path, "/World/Brep0")
-            self.assertEqual(failures[0].packed_index, 1)
+            self.assertEqual(failures[0].prim_path, "/World/Brep0/Brep_1")
+            self.assertEqual(failures[0].packed_index, 0)
             self.assertFalse(failures[0].ok)
             self.assertIsNone(failures[0].brep)
             self._assert_center(partial_breps[0], (1, 1.5, 2))
@@ -6824,10 +6823,9 @@ else:
                 self._assert_import_breps_rejected_without_crash(path)
 
     def test_import_rejects_edge_and_vertex_indices_past_the_brep_without_crash(self):
-        # An index below the edgeuse or vertex-reference count but past the Brep's own edges or
-        # vertices names an edge or vertex of the next Brep.
+        # An edgeuse edge index or an edge vertex index past the Brep's own edges or vertices.
         repo = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-        with open(os.path.join(repo, "TestFiles", "usd_validator_TestFiles", "CubeBrepArray.usda"), encoding="utf-8") as file:
+        with open(os.path.join(repo, "TestFiles", "usd_validator_TestFiles", "CubeBrep.usda"), encoding="utf-8") as file:
             usda = file.read()
         for name, pattern, replacement in (
             ("edgeuse_edge", r"(edgeuse:edgeIndex = \[)2,", r"\g<1>20,"),
@@ -6855,7 +6853,7 @@ else:
             self._assert_import_breps_rejected_without_crash(path)
 
     def _tessellate_moved_reference(self, tmpdir, extra_prims=""):
-        """A box BrepArray referenced into /World/Moved (translated by 100 in x); output in a subdirectory."""
+        """A box PrelimBrep referenced into /World/Moved (translated by 100 in x); output in a subdirectory."""
         sm.usd.export_brep(sm.create_box((0, 0, 0), 1, 1, 1), os.path.join(tmpdir, "box.usda"))
         scene = os.path.join(tmpdir, "scene.usda")
         with open(scene, "w", encoding="utf-8") as file:
@@ -6972,21 +6970,20 @@ else:
         match = re.search(r"rel material:binding = <([^>]*)>", mesh[:mesh.index("\n    }")])
         return match.group(1) if match else None
 
-    def test_tessellate_file_binds_each_brep_material(self):
-        # Each Brep of the BrepArray has its own "brep" GeomSubset material.
+    def test_tessellate_file_binds_the_brep_subset_material(self):
+        # The Brep's material is bound through a "brep" GeomSubset of the PrelimBrep.
         repo = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
         with tempfile.TemporaryDirectory(prefix="smpy_tessellate_file_") as tmpdir:
             output = os.path.join(tmpdir, "out.usda")
             results = sm.usd.tessellate_file(
-                os.path.join(repo, "TestFiles", "usd_validator_TestFiles", "CubeBrepArray.usda"), output)
-            self.assertEqual([r.ok for r in results], [True, True])
+                os.path.join(repo, "TestFiles", "usd_validator_TestFiles", "CubeBrep.usda"), output)
+            self.assertEqual([r.ok for r in results], [True])
             with open(output, encoding="utf-8") as file:
                 usda = file.read()
             self.assertEqual(self._mesh_material(usda, "tess_0_0"), "/World/Looks/ABS_Hard_Leather_Brown")
-            self.assertEqual(self._mesh_material(usda, "tess_0_1"), "/World/Looks/ABS_Hard_Leather_Deep_Green")
 
-    def test_tessellate_file_binds_the_brep_array_material(self):
-        # The material is bound to the whole BrepArray; the mesh is not under it, so it is bound directly.
+    def test_tessellate_file_binds_the_brep_material(self):
+        # The material is bound to the whole PrelimBrep; the mesh is not under it, so it is bound directly.
         material = ('    def "Looks"\n    {\n        def Material "Red"\n        {\n        }\n    }\n'
                     '    def Xform "Part" (\n        prepend references = @./box.usda@</World>\n    )\n    {\n'
                     '        over "Brep0" (\n            prepend apiSchemas = ["MaterialBindingAPI"]\n        )\n'
@@ -7007,18 +7004,18 @@ else:
             imported = sm.usd.import_breps(source, heal=False)
 
             results = sm.usd.tessellate_file(source, output)
-            self.assertEqual([r.packed_index for r in results], [0, 1])
-            for result, brep in zip(results, imported):
+            self.assertEqual([r.prim_path for r in results], ["/World/Brep0/Brep_0", "/World/Brep0/Brep_1"])
+            for index, (result, brep) in enumerate(zip(results, imported)):
                 self.assertTrue(result.ok, result.message)
                 self.assertEqual(result.failed_face_count, 0)
-                self.assertEqual(result.mesh_path, "/World/tess_0_%d" % result.packed_index)
+                self.assertEqual(result.mesh_path, "/World/tess_%d_0" % index)
                 expected = len(sm.tessellate(brep).to_mesh_arrays()["points"])
                 self.assertEqual(result.point_count, expected)
             with open(output, encoding="utf-8") as file:
                 usda = file.read()
             self.assertIn('def Mesh "tess_0_0"', usda)
-            self.assertIn('def Mesh "tess_0_1"', usda)
-            self.assertIn("def BrepArray", usda)  # original content kept
+            self.assertIn('def Mesh "tess_1_0"', usda)
+            self.assertIn("def PrelimBrep", usda)  # original content kept
 
             finer = sm.usd.tessellate_file(source, output, chord_height_tolerance=0.01)
             self.assertGreater(finer[1].point_count, results[1].point_count)
@@ -7102,10 +7099,17 @@ else:
         with tempfile.TemporaryDirectory(prefix="smpy_tessellate_file_") as tmpdir:
             output = os.path.join(tmpdir, "out.usda")
             # The second Brep's face arrays are the wrong size: it fails, the first still meshes.
-            results = sm.usd.tessellate_file(
-                os.path.join(repo, "TestFiles", "usd_validator_TestFiles", "Test_BA_120_Wrong_face_array_size.usda"), output)
+            scene = os.path.join(tmpdir, "scene.usda")
+            with open(scene, "w", encoding="utf-8") as file:
+                file.write('#usda 1.0\n\ndef Xform "World"\n{\n')
+                for name, fixture in (("Good", "CubeBrep"), ("Bad", "Test_BA_120_Wrong_face_array_size")):
+                    fixture = os.path.join(repo, "TestFiles", "usd_validator_TestFiles", fixture + ".usda")
+                    file.write('    def Xform "%s" (\n        prepend references = @%s@</World>\n    )\n    {\n    }\n'
+                               % (name, fixture.replace("\\", "/")))
+                file.write("}\n")
+            results = sm.usd.tessellate_file(scene, output)
             self.assertEqual([r.ok for r in results], [True, False])
-            self.assertEqual(results[1].packed_index, 1)
+            self.assertEqual(results[1].prim_path, "/World/Bad/brep")
             self.assertIsNone(results[1].mesh_path)
             self.assertTrue(results[1].message)
             # Two faces fail to tessellate; the partial mesh is kept.
@@ -7115,7 +7119,7 @@ else:
             self.assertEqual(partial.failed_face_count, 2)
             self.assertIsNotNone(partial.mesh_path)
 
-    def test_tessellate_file_raises_without_brep_arrays(self):
+    def test_tessellate_file_raises_without_breps(self):
         with tempfile.TemporaryDirectory(prefix="smpy_tessellate_file_") as tmpdir:
             with self.assertRaises(RuntimeError):
                 sm.usd.tessellate_file(os.path.join(tmpdir, "missing.usda"), os.path.join(tmpdir, "out.usda"))
@@ -7464,6 +7468,39 @@ else:
                     self.assertIn("RuntimeError:", stdout, output)
                     self.assertIn(message, stdout, output)
 
+    def test_import_rejects_pre_2_0_double_array_intersect_tol(self):
+        # Before 2.0.0 a BrepArray could pack several Breps, so brep:intersectTol3d was a double[]
+        # even for one Brep. Such files no longer import, and the error names the attribute.
+        with tempfile.TemporaryDirectory(prefix="smpy_old_tol_") as tmpdir:
+            path = os.path.join(tmpdir, "old.usda")
+            usda, count = re.subn(
+                r"double brep:intersectTol3d = (%s)" % self._USDA_NUMBER,
+                r"double[] brep:intersectTol3d = [\1]",
+                self._export_nurbs_box_usda(path))
+            self.assertEqual(count, 1)
+            with open(path, "w", encoding="utf-8", newline="") as file:
+                file.write(usda)
+            stdout, output = self._import_and_evaluate_in_child(path)
+            self.assertIn("RuntimeError:", stdout, output)
+            self.assertIn("has a double[] brep:intersectTol3d", output)
+
+    def test_import_names_a_brep_prim_from_an_earlier_version(self):
+        # The BrepArray prim type was renamed PrelimBrep; import says why it finds nothing to read.
+        with tempfile.TemporaryDirectory(prefix="smpy_old_type_") as tmpdir:
+            path = os.path.join(tmpdir, "old.usda")
+            usda = self._export_nurbs_box_usda(path)
+            self.assertEqual(usda.count("def PrelimBrep"), 1)
+            with open(path, "w", encoding="utf-8", newline="") as file:
+                file.write(usda.replace("def PrelimBrep", "def BrepArray"))
+            for name, call in [("import_breps", lambda: sm.usd.import_breps(path, heal=False)),
+                               ("import_brep", lambda: sm.usd.import_brep(path, "/World/Brep0", heal=False))]:
+                with self.subTest(call=name):
+                    with self.assertRaisesRegex(RuntimeError, r"\[/World/Brep0\] is a BrepArray prim"):
+                        call()
+            # Nor do the readers that also accept untyped prims holding Brep attributes.
+            with self.assertRaisesRegex(RuntimeError, "SM_ERR_INVALID_INPUT"):
+                sm.usd.tessellate_file(path, os.path.join(tmpdir, "meshes.usda"))
+
     def test_copy_and_export_preserve_nurbs_representation(self):
         factories = [
             ("box", lambda: sm.create_box((0, 0, 0), 4, 5, 6)),
@@ -7495,7 +7532,7 @@ else:
                 with open(path, encoding="utf-8") as file:
                     text = file.read()
                 types = re.findall(r'face:surfaceType = \[([^\]]+)\]', text)
-                self.assertEqual(len(types), 2)
+                self.assertEqual(len(types), len(sources))  # one PrelimBrep prim per Brep
                 self.assertEqual([token for group in types for token in re.findall(r'"([^"]+)"', group)],
                                  ["BrepSurfaceNurbAPI"] * (len(sources) * brep.face_count()))
                 self.assertEqual([face.uv_domain() for face in brep.faces()], domains)
@@ -7633,7 +7670,7 @@ else:
             os.unlink(path)
 
     def test_append_breps_skips_a_name_another_prim_has(self):
-        # One BrepArray makes the next name Brep1; a Mesh there must be left alone, not turned into a BrepArray.
+        # One PrelimBrep makes the next name Brep1; a Mesh there must be left alone, not turned into a PrelimBrep.
         with tempfile.TemporaryDirectory(prefix="smpy_append_occupied_") as tmpdir:
             sm.usd.export_brep(sm.create_box((0, 0, 0), 2, 2, 2), os.path.join(tmpdir, "box.usda"))
             scene = os.path.join(tmpdir, "scene.usda")
@@ -7698,7 +7735,7 @@ else:
             self.assertAlmostEqual(got, want, places=places)
 
     def test_import_applies_prim_transform(self):
-        # A translate authored directly on the BrepArray prim must be baked
+        # A translate authored directly on the PrelimBrep prim must be baked
         # into the imported geometry (placement was previously dropped).
         box = sm.create_box((0, 0, 0), 10, 10, 10)  # center (5, 5, 5)
         with tempfile.NamedTemporaryFile(suffix=".usda", delete=False) as f:
@@ -7719,7 +7756,7 @@ else:
 
     def test_import_applies_ancestor_transform(self):
         # World placement must accumulate the ancestor Xform (/World) with a
-        # transform on the BrepArray prim itself.
+        # transform on the PrelimBrep prim itself.
         box = sm.create_box((0, 0, 0), 10, 10, 10)  # center (5, 5, 5)
         with tempfile.NamedTemporaryFile(suffix=".usda", delete=False) as f:
             path = f.name

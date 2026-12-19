@@ -11,7 +11,7 @@ The library is structured in layers:
 
 - **SMLib** — the low-level kernel. Owns all geometry and topology classes (`SmBrep`, `SmFace`, `SmEdge`, `SmSurface`, `SmBSplineCurve`, etc.) and the algorithms that operate on them. This is a C++ library with an internal `SmContext` that manages memory.
 - **SM_API** — a high-level C-style C++ API that wraps common SMLib operations into simple function calls. Functions follow the `SmApi*` naming convention. This is the primary API for users who want to create geometry, perform booleans, sweeps, fillets, tessellation, etc.
-- **SM_API_USD** — a USD integration layer that provides import/export of BRep data to/from OpenUSD files (.usda/.usdc/.usd). BRep geometry is stored as a custom `BrepArray` schema alongside standard USD prims.
+- **SM_API_USD** — a USD integration layer that provides import/export of BRep data to/from OpenUSD files (.usda/.usdc/.usd). BRep geometry is stored as a custom `PrelimBrep` schema alongside standard USD prims.
 - **BREP_SM_USD / BREP_USD_DATA** — internal libraries for the actual BRep↔USD data conversion.
 - **SmPyLib** (`_omni_solid`) — Python bindings via pybind11 that expose SM_API and SM_API_USD as a Python module, including tessellation to **`PolyBrep`** and polygon mesh booleans. The `usd_brep` package wraps it, and the operation guides import that package as `sm`.
 

@@ -508,7 +508,6 @@ def Xform "World"
         uniform uint[] brep:edge3dNurb:curve3d:nurb:order = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
         uniform uint[] brep:edge3dNurb:curve3d:nurb:vertexCount = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
         uniform double[] brep:edge3dNurb:curve3d:nurb:weights = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
-        uniform double3[] brep:extent = [(0, 0, 0), (1, 1, 1)]
         uniform double[] brep:intersectTol3d = [0.00002]
         uniform uint[] brep:regionCount = [2]
         uniform point3d[] brep:surface:nurb:controlVertices = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 0), (1, 0, 1), (1, 1, 0), (1, 1, 1), (0, 0, 0), (0, 0, 1), (1, 0, 0), (1, 0, 1), (0, 1, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1)]
@@ -582,7 +581,6 @@ def Xform "World"
         uniform uint[] brep:edge3dNurb:curve3d:nurb:order = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
         uniform uint[] brep:edge3dNurb:curve3d:nurb:vertexCount = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
         uniform double[] brep:edge3dNurb:curve3d:nurb:weights = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
-        uniform double3[] brep:extent = [(0, 0, 0), (2, 1, 1)]
         uniform double[] brep:intersectTol3d = [0.00002]
         uniform uint[] brep:regionCount = [3]
         uniform point3d[] brep:surface:nurb:controlVertices = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 0), (1, 0, 1), (1, 1, 0), (1, 1, 1), (0, 0, 0), (0, 0, 1), (1, 0, 0), (1, 0, 1), (0, 1, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1), (1, 0, 1), (1, 1, 1), (2, 0, 1), (2, 1, 1), (1, 1, 0), (2, 1, 0), (1, 1, 1), (2, 1, 1), (1, 0, 0), (2, 0, 0), (1, 1, 0), (2, 1, 0), (2, 0, 0), (2, 0, 1), (2, 1, 0), (2, 1, 1), (1, 0, 0), (1, 0, 1), (2, 0, 0), (2, 0, 1)]
@@ -653,7 +651,6 @@ def Xform "World"
         uniform uint[] brep:edge3dNurb:curve3d:nurb:order = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3]
         uniform uint[] brep:edge3dNurb:curve3d:nurb:vertexCount = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5]
         uniform double[] brep:edge3dNurb:curve3d:nurb:weights = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.7071067811865476, 1, 0.7071067811865476, 1]
-        uniform double3[] brep:extent = [(0, 0, 0), (1, 1, 1)]
         uniform double[] brep:intersectTol3d = [0.00002]
         uniform uint[] brep:regionCount = [3]
         uniform point3d[] brep:surface:nurb:controlVertices = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 0), (1, 0, 1), (1, 1, 0), (1, 1, 1), (0, 0, 0), (0, 0, 1), (1, 0, 0), (1, 0, 1), (0, 1, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1), (0.5, 0.5, 0.3), (0.7, 0.5, 0.3), (0.7, 0.5, 0.5), (0.7, 0.5, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.7, 0.7, 0.3), (0.7, 0.7, 0.5), (0.7, 0.7, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.5, 0.7, 0.3), (0.5, 0.7, 0.5), (0.5, 0.7, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.3, 0.7, 0.3), (0.3, 0.7, 0.5), (0.3, 0.7, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.3, 0.5, 0.3), (0.3, 0.5, 0.5), (0.3, 0.5, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.3, 0.3, 0.3), (0.3, 0.3, 0.5), (0.3, 0.3, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.5, 0.3, 0.3), (0.5, 0.3, 0.5), (0.5, 0.3, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.7, 0.3, 0.3), (0.7, 0.3, 0.5), (0.7, 0.3, 0.7), (0.5, 0.5, 0.7), (0.5, 0.5, 0.3), (0.7, 0.5, 0.3), (0.7, 0.5, 0.5), (0.7, 0.5, 0.7), (0.5, 0.5, 0.7)]
@@ -700,7 +697,7 @@ def Xform "World"
 
 What changes vs. the preceding examples: a single _BrepArray_ prim that packs two Breps, with distinct materials bound to each. This example demonstrates the array semantics described in [Flexible design possibilities](#flexible-design-possibilities) — a prim can hold more than one Brep — and the use of _GeomSubset_ to bind materials to individual Breps within that prim.
 
-The two cubes are geometrically independent (they do not share topology, unlike [Non-manifold cubes](#non-manifold-cubes)). All per-Brep arrays (`brep:regionCount`, `brep:*Extent`) are length 2; the topology arrays concatenate the two Breps' objects in order, and the per-Brep counts (`brep:*Count`) describe the split.
+The two cubes are geometrically independent (they do not share topology, unlike [Non-manifold cubes](#non-manifold-cubes)). All per-Brep arrays (such as `brep:regionCount`) are length 2; the topology arrays concatenate the two Breps' objects in order, and the per-Brep counts (`brep:*Count`) describe the split.
 
 ![BrepArray](images/BrepArray.png "BrepArray with multiple Breps")
 
@@ -724,7 +721,6 @@ def Xform "World"
         uniform uint[] brep:edge3dNurb:curve3d:nurb:order = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
         uniform uint[] brep:edge3dNurb:curve3d:nurb:vertexCount = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
         uniform double[] brep:edge3dNurb:curve3d:nurb:weights = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
-        uniform double3[] brep:extent = [(0, 0, 0), (1, 1, 1), (2, 0, 0), (3, 1, 1)]
         uniform double[] brep:intersectTol3d = [0.00002, 0.00002]
         uniform uint[] brep:regionCount = [2, 2]
         uniform point3d[] brep:surface:nurb:controlVertices = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 0), (1, 0, 1), (1, 1, 0), (1, 1, 1), (0, 0, 0), (0, 0, 1), (1, 0, 0), (1, 0, 1), (0, 1, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1), (2, 0, 0), (3, 0, 0), (2, 1, 0), (3, 1, 0), (2, 0, 1), (2, 1, 1), (3, 0, 1), (3, 1, 1), (2, 0, 0), (2, 1, 0), (2, 0, 1), (2, 1, 1), (3, 0, 0), (3, 0, 1), (3, 1, 0), (3, 1, 1), (2, 0, 0), (2, 0, 1), (3, 0, 0), (3, 0, 1), (2, 1, 0), (3, 1, 0), (2, 1, 1), (3, 1, 1)]
@@ -836,7 +832,6 @@ def Xform "World"
         uniform uint[] brep:edge3dNurb:curve3d:nurb:order = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
         uniform uint[] brep:edge3dNurb:curve3d:nurb:vertexCount = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
         uniform double[] brep:edge3dNurb:curve3d:nurb:weights = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
-        uniform double3[] brep:extent = [(0, 0, 0), (1, 1, 1)]
         uniform double[] brep:intersectTol3d = [0.00002]
         uniform uint[] brep:regionCount = [2]
         uniform point3d[] brep:surface:nurb:controlVertices = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 0), (1, 0, 1), (1, 1, 0), (1, 1, 1), (0, 0, 0), (0, 0, 1), (1, 0, 0), (1, 0, 1), (0, 1, 0), (1, 1, 0), (0, 1, 1), (1, 1, 1)]

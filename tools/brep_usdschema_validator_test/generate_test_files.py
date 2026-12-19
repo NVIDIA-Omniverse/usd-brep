@@ -3,14 +3,15 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-Script to generate test files for each BrepArray requirement.
-Each file will be based on CubeBrepArray.usda but modified to fail a specific requirement.
+Script to generate test files for each PrelimBrep requirement.
+Each file will be based on CubeBrep.usda but modified to fail a specific requirement.
 
 NOTE: The generated test files in TestFiles/usd_validator_TestFiles/ are currently out of
 sync with this script. Some of those files were edited manually and should not be
 regenerated without careful review.
 """
 
+import argparse
 import os
 import shutil
 from pathlib import Path
@@ -34,14 +35,14 @@ def get_test_files_dir():
     return find_package_root(Path(__file__)) / "TestFiles" / "usd_validator_TestFiles"
 
 def read_base_file():
-    """Read the base CubeBrepArray.usda file."""
-    base_file = get_test_files_dir() / "CubeBrepArray.usda"
+    """Read the base CubeBrep.usda file."""
+    base_file = get_test_files_dir() / "CubeBrep.usda"
     with open(base_file, 'r') as f:
         return f.readlines()
 
-def write_test_file(filename, content, description):
+def write_test_file(filename, content, description, output_dir):
     """Write a test file with header comment."""
-    filepath = get_test_files_dir() / filename
+    filepath = output_dir / filename
     with open(filepath, 'w') as f:
         f.write(f"#usda 1.0\n")
         f.write(f"# Test file for {filename}\n")
@@ -52,69 +53,59 @@ def write_test_file(filename, content, description):
         for line in content[1:]:
             f.write(line)
 
-def generate_ba_000_test(base_content):
-    """BA_000: Inconsistent brep attribute sizes."""
-    content = base_content.copy()
-    for i, line in enumerate(content):
-        # Make brep:regionCount have wrong size (add extra element)
-        if 'uniform uint[] brep:regionCount = [2, 2]' in line:
-            content[i] = '        uniform uint[] brep:regionCount = [2, 2, 2]\n'  # 3 instead of 2
-            break
-    return content
-
 def generate_ba_005_test(base_content):
     """BA_005: Missing brep schema attributes."""
     content = base_content.copy()
-    # Remove brep:regionCount line entirely (required attribute)
-    content = [line for line in content if 'uniform uint[] brep:regionCount' not in line]
+    # Remove brep:intersectTol3d line entirely (required attribute)
+    content = [line for line in content if 'uniform double brep:intersectTol3d' not in line]
     return content
 
 def generate_ba_010_test(base_content):
     """BA_010: Negative brep:intersectTol3d values."""
     content = base_content.copy()
     for i, line in enumerate(content):
-        if 'uniform double[] brep:intersectTol3d = [0.00002, 0.00002]' in line:
-            content[i] = '        uniform double[] brep:intersectTol3d = [-0.00001, 0.00002]\n'
+        if 'uniform double brep:intersectTol3d = 0.00002' in line:
+            content[i] = '        uniform double brep:intersectTol3d = -0.00001\n'
             break
     return content
 
 def generate_ba_020_test(base_content):
-    """BA_020: Invalid brep:extent structure (wrong size)."""
+    """BA_020: Invalid extent structure (wrong size)."""
     content = base_content.copy()
     for i, line in enumerate(content):
-        if 'uniform double3[] brep:extent = ' in line:
-            # Remove one extent (should have 4 for 2 breps, make it 3)
-            content[i] = '        uniform double3[] brep:extent = [(-0.00001, -0.00001, -0.00001), (1.00001, 1.00001, 1.00001), (1.99999, -0.00001, -0.00001)]\n'
+        if 'uniform float3[] extent = ' in line:
+            # Remove one corner (should have 2)
+            content[i] = '        uniform float3[] extent = [(-0.00001, -0.00001, -0.00001)]\n'
             break
     return content
 
 def generate_ba_025_test(base_content):
-    """BA_025: Invalid brep:extent X order (Xmax < Xmin)."""
+    """BA_025: Invalid extent X order (Xmax < Xmin)."""
     content = base_content.copy()
     for i, line in enumerate(content):
-        if 'uniform double3[] brep:extent = ' in line:
-            # Swap X min/max for first brep
-            content[i] = '        uniform double3[] brep:extent = [(1.00001, -0.00001, -0.00001), (-0.00001, 1.00001, 1.00001), (1.99999, -0.00001, -0.00001), (3.00001, 1.00001, 1.00001)]\n'
+        if 'uniform float3[] extent = ' in line:
+            # Swap X min/max
+            content[i] = '        uniform float3[] extent = [(1.00001, -0.00001, -0.00001), (-0.00001, 1.00001, 1.00001)]\n'
             break
     return content
 
 def generate_ba_030_test(base_content):
-    """BA_030: Invalid brep:extent Y order (Ymax < Ymin)."""
+    """BA_030: Invalid extent Y order (Ymax < Ymin)."""
     content = base_content.copy()
     for i, line in enumerate(content):
-        if 'uniform double3[] brep:extent = ' in line:
-            # Swap Y min/max for first brep
-            content[i] = '        uniform double3[] brep:extent = [(-0.00001, 1.00001, -0.00001), (1.00001, -0.00001, 1.00001), (1.99999, -0.00001, -0.00001), (3.00001, 1.00001, 1.00001)]\n'
+        if 'uniform float3[] extent = ' in line:
+            # Swap Y min/max
+            content[i] = '        uniform float3[] extent = [(-0.00001, 1.00001, -0.00001), (1.00001, -0.00001, 1.00001)]\n'
             break
     return content
 
 def generate_ba_035_test(base_content):
-    """BA_035: Invalid brep:extent Z order (Zmax < Zmin)."""
+    """BA_035: Invalid extent Z order (Zmax < Zmin)."""
     content = base_content.copy()
     for i, line in enumerate(content):
-        if 'uniform double3[] brep:extent = ' in line:
-            # Swap Z min/max for first brep
-            content[i] = '        uniform double3[] brep:extent = [(-0.00001, -0.00001, 1.00001), (1.00001, 1.00001, -0.00001), (1.99999, -0.00001, -0.00001), (3.00001, 1.00001, 1.00001)]\n'
+        if 'uniform float3[] extent = ' in line:
+            # Swap Z min/max
+            content[i] = '        uniform float3[] extent = [(-0.00001, -0.00001, 1.00001), (1.00001, 1.00001, -0.00001)]\n'
             break
     return content
 
@@ -123,8 +114,8 @@ def generate_ba_075_test(base_content):
     """BA_075: Invalid region:type token."""
     content = base_content.copy()
     for i, line in enumerate(content):
-        if 'uniform token[] region:type = ["voidRegion", "solidRegion", "voidRegion", "solidRegion"]' in line:
-            content[i] = '        uniform token[] region:type = ["invalidRegion", "solidRegion", "voidRegion", "solidRegion"]\n'
+        if 'uniform token[] region:type = ["voidRegion", "solidRegion"]' in line:
+            content[i] = '        uniform token[] region:type = ["invalidRegion", "solidRegion"]\n'
             break
     return content
 
@@ -132,8 +123,8 @@ def generate_ba_090_test(base_content):
     """BA_090: Invalid shell:pointType token."""
     content = base_content.copy()
     for i, line in enumerate(content):
-        if 'uniform token[] shell:pointType = ["none", "none", "none", "none"]' in line:
-            content[i] = '        uniform token[] shell:pointType = ["invalid", "none", "none", "none"]\n'
+        if 'uniform token[] shell:pointType = ["none", "none"]' in line:
+            content[i] = '        uniform token[] shell:pointType = ["invalid", "none"]\n'
             break
     return content
 
@@ -179,8 +170,8 @@ def generate_ba_140_test(base_content):
     """BA_140: face:loopCount less than 1."""
     content = base_content.copy()
     for i, line in enumerate(content):
-        if 'uniform uint[] face:loopCount = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]' in line:
-            content[i] = '        uniform uint[] face:loopCount = [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]\n'  # First is 0
+        if 'uniform uint[] face:loopCount = [1, 1, 1, 1, 1, 1]' in line:
+            content[i] = '        uniform uint[] face:loopCount = [0, 1, 1, 1, 1, 1]\n'  # First is 0
             break
     return content
 
@@ -216,7 +207,7 @@ def generate_ba_335_test(base_content):
     content = base_content.copy()
     for i, line in enumerate(content):
         if 'uniform uint[] brep:edge3dNurb:curve3d:nurb:order = [2, 2,' in line:
-            content[i] = '        uniform uint[] brep:edge3dNurb:curve3d:nurb:order = [0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]\n'
+            content[i] = '        uniform uint[] brep:edge3dNurb:curve3d:nurb:order = [0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]\n'
             break
     return content
 
@@ -225,7 +216,7 @@ def generate_ba_340_test(base_content):
     content = base_content.copy()
     for i, line in enumerate(content):
         if 'uniform uint[] brep:edge3dNurb:curve3d:nurb:order = [2, 2,' in line:
-            content[i] = '        uniform uint[] brep:edge3dNurb:curve3d:nurb:order = [5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]\n'  # 5 > 2 (vertex count)
+            content[i] = '        uniform uint[] brep:edge3dNurb:curve3d:nurb:order = [5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]\n'  # 5 > 2 (vertex count)
             break
     return content
 
@@ -243,7 +234,7 @@ def generate_ba_425_test(base_content):
     content = base_content.copy()
     for i, line in enumerate(content):
         if 'uniform uint[] brep:surface:nurb:uOrder = [2, 2,' in line:
-            content[i] = '        uniform uint[] brep:surface:nurb:uOrder = [0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]\n'
+            content[i] = '        uniform uint[] brep:surface:nurb:uOrder = [0, 2, 2, 2, 2, 2]\n'
             break
     return content
 
@@ -256,42 +247,12 @@ def generate_ba_440_test(base_content):
             break
     return content
 
-def generate_ba_040_test(base_content):
-    """BA_040: brep:extent X outside prim extent."""
-    content = base_content.copy()
-    for i, line in enumerate(content):
-        if 'uniform double3[] brep:extent = ' in line:
-            # Make brep extent exceed prim extent
-            content[i] = '        uniform double3[] brep:extent = [(-10.0, -0.00001, -0.00001), (1.00001, 1.00001, 1.00001), (1.99999, -0.00001, -0.00001), (3.00001, 1.00001, 1.00001)]\n'
-            break
-    return content
-
-def generate_ba_045_test(base_content):
-    """BA_045: brep:extent Y outside prim extent."""
-    content = base_content.copy()
-    for i, line in enumerate(content):
-        if 'uniform double3[] brep:extent = ' in line:
-            # Make brep extent exceed prim extent in Y
-            content[i] = '        uniform double3[] brep:extent = [(-0.00001, -10.0, -0.00001), (1.00001, 1.00001, 1.00001), (1.99999, -0.00001, -0.00001), (3.00001, 1.00001, 1.00001)]\n'
-            break
-    return content
-
-def generate_ba_050_test(base_content):
-    """BA_050: brep:extent Z outside prim extent.""" 
-    content = base_content.copy()
-    for i, line in enumerate(content):
-        if 'uniform double3[] brep:extent = ' in line:
-            # Make brep extent exceed prim extent in Z
-            content[i] = '        uniform double3[] brep:extent = [(-0.00001, -0.00001, -10.0), (1.00001, 1.00001, 1.00001), (1.99999, -0.00001, -0.00001), (3.00001, 1.00001, 1.00001)]\n'
-            break
-    return content
-
 def generate_ba_065_test(base_content):
     """BA_065: Wrong region array size."""
     content = base_content.copy()
     for i, line in enumerate(content):
-        if 'uniform uint[] region:shellCount = [2, 2, 2, 2]' in line:
-            content[i] = '        uniform uint[] region:shellCount = [2, 2, 2]\n'  # Too small
+        if 'uniform uint[] region:shellCount = [1, 1]' in line:
+            content[i] = '        uniform uint[] region:shellCount = [1]\n'  # Too small
             break
     return content
 
@@ -306,8 +267,8 @@ def generate_ba_080_test(base_content):
     """BA_080: Wrong shell array size."""
     content = base_content.copy()
     for i, line in enumerate(content):
-        if 'uniform uint[] shell:faceuseCount = [6, 6, 6, 6]' in line:
-            content[i] = '        uniform uint[] shell:faceuseCount = [6, 6, 6]\n'  # Too small
+        if 'uniform uint[] shell:faceuseCount = [6, 6]' in line:
+            content[i] = '        uniform uint[] shell:faceuseCount = [6]\n'  # Too small
             break
     return content
 
@@ -339,8 +300,8 @@ def generate_ba_120_test(base_content):
     """BA_120: Wrong face array size."""
     content = base_content.copy()
     for i, line in enumerate(content):
-        if 'uniform uint[] face:loopCount = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]' in line:
-            content[i] = '        uniform uint[] face:loopCount = [1, 1, 1, 1, 1, 1]\n'  # Too small
+        if 'uniform uint[] face:loopCount = [1, 1, 1, 1, 1, 1]' in line:
+            content[i] = '        uniform uint[] face:loopCount = [1, 1, 1, 1, 1]\n'  # Too small
             break
     return content
 
@@ -357,7 +318,7 @@ def generate_ba_145_test(base_content):
     for i, line in enumerate(content):
         if 'uniform double2[] face:range = [' in line:
             # Add invalid range with 3 elements instead of 2
-            content[i] = '        uniform double2[] face:range = [(0, 0, 1), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1)]\n'
+            content[i] = '        uniform double2[] face:range = [(0, 0, 1), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1)]\n'
             break
     return content
 
@@ -395,7 +356,7 @@ def generate_ba_165_test(base_content):
     """BA_165: Wrong loop array size."""
     content = base_content.copy()
     for i, line in enumerate(content):
-        if 'uniform uint[] loop:edgeuseCount = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]' in line:
+        if 'uniform uint[] loop:edgeuseCount = [4, 4, 4, 4, 4, 4]' in line:
             content[i] = '        uniform uint[] loop:edgeuseCount = [4, 4, 4, 4]\n'  # Too small
             break
     return content
@@ -412,7 +373,7 @@ def generate_ba_175_test(base_content):
     content = base_content.copy()
     for i, line in enumerate(content):
         if 'uniform uint[] loop:vertexIndex = [9999999' in line:
-            content[i] = '        uniform uint[] loop:vertexIndex = [999, 9999999, 9999999, 9999999, 9999999, 9999999, 9999999, 9999999, 9999999, 9999999, 9999999, 9999999]\n'
+            content[i] = '        uniform uint[] loop:vertexIndex = [999, 9999999, 9999999, 9999999, 9999999, 9999999]\n'
             break
     return content
 
@@ -662,17 +623,7 @@ def generate_ba_360_test(base_content):
     for i, line in enumerate(content):
         if 'uniform double[] brep:edge3dNurb:curve3d:nurb:knots = [' in line:
             # Make knots non-decreasing
-            content[i] = '        uniform double[] brep:edge3dNurb:curve3d:nurb:knots = [1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]\n'
-            break
-    return content
-
-def generate_ba_365_test(base_content):
-    """BA_365: Edge NURBS control point containment."""
-    content = base_content.copy()
-    for i, line in enumerate(content):
-        if 'uniform point3d[] brep:edge3dNurb:curve3d:nurb:controlVertices = [' in line:
-            # Make first control vertex outside extent
-            content[i] = content[i].replace('(1, 0, 1)', '(100, 100, 100)', 1)
+            content[i] = '        uniform double[] brep:edge3dNurb:curve3d:nurb:knots = [1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]\n'
             break
     return content
 
@@ -780,7 +731,7 @@ def generate_ba_420_test(base_content):
     """BA_420: Wrong surface NURBS array size."""
     content = base_content.copy()
     for i, line in enumerate(content):
-        if 'uniform uint[] brep:surface:nurb:uOrder = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]' in line:
+        if 'uniform uint[] brep:surface:nurb:uOrder = [2, 2, 2, 2, 2, 2]' in line:
             content[i] = '        uniform uint[] brep:surface:nurb:uOrder = [2, 2]\n'  # Too small
             break
     return content
@@ -789,8 +740,8 @@ def generate_ba_430_test(base_content):
     """BA_430: Surface orders exceed vertex counts."""
     content = base_content.copy()
     for i, line in enumerate(content):
-        if 'uniform uint[] brep:surface:nurb:uOrder = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]' in line:
-            content[i] = '        uniform uint[] brep:surface:nurb:uOrder = [5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]\n'  # 5 > 2 (vertex count)
+        if 'uniform uint[] brep:surface:nurb:uOrder = [2, 2, 2, 2, 2, 2]' in line:
+            content[i] = '        uniform uint[] brep:surface:nurb:uOrder = [5, 2, 2, 2, 2, 2]\n'  # 5 > 2 (vertex count)
             break
     return content
 
@@ -828,7 +779,7 @@ def generate_ba_455_test(base_content):
     for i, line in enumerate(content):
         if 'uniform double[] brep:surface:nurb:uKnots = [' in line:
             # Make knots non-decreasing
-            content[i] = '        uniform double[] brep:surface:nurb:uKnots = [1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]\n'
+            content[i] = '        uniform double[] brep:surface:nurb:uKnots = [1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]\n'
             break
     return content
 
@@ -838,17 +789,7 @@ def generate_ba_460_test(base_content):
     for i, line in enumerate(content):
         if 'uniform double[] brep:surface:nurb:vKnots = [' in line:
             # Make knots non-decreasing
-            content[i] = '        uniform double[] brep:surface:nurb:vKnots = [1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]\n'
-            break
-    return content
-
-def generate_ba_465_test(base_content):
-    """BA_465: Surface NURBS control point containment."""
-    content = base_content.copy()
-    for i, line in enumerate(content):
-        if 'uniform point3d[] brep:surface:nurb:controlVertices = [' in line:
-            # Make first control vertex outside extent
-            content[i] = content[i].replace('(0, 0, 0)', '(100, 100, 100)', 1)
+            content[i] = '        uniform double[] brep:surface:nurb:vKnots = [1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]\n'
             break
     return content
 
@@ -867,10 +808,10 @@ def generate_ba_470_test(base_content):
 def generate_ba_061_test(base_content):
     """BA_061: Brep attribute data types."""
     content = base_content.copy()
-    # Change brep:regionCount from uint[] to int[] to trigger data type validation
+    # Change brep:intersectTol3d from double to int to trigger data type validation
     for i, line in enumerate(content):
-        if 'uniform uint[] brep:regionCount = [' in line:
-            content[i] = line.replace('uniform uint[] brep:regionCount', 'uniform int[] brep:regionCount')
+        if 'uniform double brep:intersectTol3d = ' in line:
+            content[i] = '        uniform int brep:intersectTol3d = 2\n'
             break
     return content
 
@@ -1022,7 +963,7 @@ def generate_ba_580_test(base_content):
     content = base_content.copy()
     for i, line in enumerate(content):
         if 'uniform uint[] faceuse:faceIndex = [' in line:
-            # In brep 0, change the reference to face 3 (position 4) to face 0.
+            # Change the reference to face 3 (position 4) to face 0.
             # Face 0 ends up with 3 refs, face 3 with only 1.
             content[i] = content[i].replace('0, 3, 1,', '0, 0, 1,', 1)
             break
@@ -1044,25 +985,21 @@ def generate_ba_582_test(base_content):
     content = base_content.copy()
     for i, line in enumerate(content):
         if 'uniform uint[] edgeuse:edgeIndex = [' in line:
-            # Replace both references to edge 23 (brep 1) with edge 12,
-            # making edge 23 an orphan with zero edgeuse references.
-            content[i] = content[i].replace('14, 23, 16', '14, 12, 16', 1)
-            content[i] = content[i].replace('17, 23]', '17, 12]', 1)
+            # Replace both references to edge 11 with edge 10,
+            # making edge 11 an orphan with zero edgeuse references.
+            content[i] = content[i].replace('[2, 11, 4', '[2, 10, 4', 1)
+            content[i] = content[i].replace('5, 11]', '5, 10]', 1)
             break
     return content
 
 # Test generators mapping
 TEST_GENERATORS = {
-    'BA_000': (generate_ba_000_test, "Inconsistent brep attribute sizes"),
     'BA_005': (generate_ba_005_test, "Missing brep schema attributes"),  
     'BA_010': (generate_ba_010_test, "Negative intersectTol3d value"),
     'BA_020': (generate_ba_020_test, "Invalid extent structure - wrong size"),
     'BA_025': (generate_ba_025_test, "Invalid extent X order (Xmax < Xmin)"),
     'BA_030': (generate_ba_030_test, "Invalid extent Y order (Ymax < Ymin)"),
     'BA_035': (generate_ba_035_test, "Invalid extent Z order (Zmax < Zmin)"),
-    'BA_040': (generate_ba_040_test, "brep extent X outside prim extent"),
-    'BA_045': (generate_ba_045_test, "brep extent Y outside prim extent"),
-    'BA_050': (generate_ba_050_test, "brep extent Z outside prim extent"),
     'BA_061': (generate_ba_061_test, "Invalid brep attribute data types"),
     'BA_065': (generate_ba_065_test, "Wrong region array size"),
     'BA_070': (generate_ba_070_test, "Missing region schema attributes"),
@@ -1130,7 +1067,6 @@ TEST_GENERATORS = {
     'BA_350': (generate_ba_350_test, "Non-positive NURBS curve weights"),
     'BA_355': (generate_ba_355_test, "Wrong 3D NURBS curve knot vector size"),
     'BA_360': (generate_ba_360_test, "Wrong 3D NURBS curve knot vector ordering"),
-    'BA_365': (generate_ba_365_test, "Edge NURBS control point containment"),
     'BA_370': (generate_ba_370_test, "Edge 3D NURBS schema and data consistency"),
     'BA_371': (generate_ba_371_test, "Invalid edge3dNurb attribute data types"),
     'BA_375': (generate_ba_375_test, "Wrong UV curve array size"),
@@ -1152,7 +1088,6 @@ TEST_GENERATORS = {
     'BA_450': (generate_ba_450_test, "Wrong surface V knot vector size"),
     'BA_455': (generate_ba_455_test, "Wrong surface U knot ordering"),
     'BA_460': (generate_ba_460_test, "Wrong surface V knot ordering"),
-    'BA_465': (generate_ba_465_test, "Surface NURBS control point containment"),
     'BA_470': (generate_ba_470_test, "Surface schema consistency"),
     'BA_471': (generate_ba_471_test, "Invalid surface attribute data types"),
     'BA_580': (generate_ba_580_test, "Faceuse pairing violation"),
@@ -1162,7 +1097,11 @@ TEST_GENERATORS = {
 
 def main():
     """Generate all test files."""
-    print("Generating BrepArray requirement test files...")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, default=get_test_files_dir(), help="Directory to write the test files to (default: the committed fixtures directory)")
+    output_dir = parser.parse_args().output_dir
+    output_dir.mkdir(parents=True, exist_ok=True)
+    print("Generating PrelimBrep requirement test files...")
     
     # Read base file
     base_content = read_base_file()
@@ -1178,26 +1117,14 @@ def main():
             filename = filename.replace('(', '').replace(')', '').replace(',', '').replace('__', '_')
             filename = filename.replace('<', 'less_than').replace('>', 'greater_than')
             
-            write_test_file(filename, modified_content, f"{req_id}: {description}")
+            write_test_file(filename, modified_content, f"{req_id}: {description}", output_dir)
             print(f"Generated: {filename}")
             generated_count += 1
         except Exception as e:
             print(f"Error generating {req_id}: {e}")
     
     print(f"\nGenerated {generated_count} test files out of {len(TEST_GENERATORS)} implemented generators")
-    print("Files saved to TestFiles/usd_validator_TestFiles/ directory")
-    
-    # Status about requirement coverage
-    if len(TEST_GENERATORS) == 110:
-        print(f"\nCOMPLETE: All 110 BrepArray requirements now have test file generators!")
-        print("This includes comprehensive test coverage for:")
-        print("  • Original 95 requirements (BA_000-BA_470)")
-        print("  • 15 new data type validation requirements (BA_061, BA_076, BA_091, BA_116, BA_161, BA_176, BA_196, BA_237, BA_291, BA_316, BA_326, BA_327, BA_371, BA_416, BA_471)")
-        print("This provides comprehensive test coverage for the entire BrepArray validation system!")
-    else:
-        remaining = 110 - len(TEST_GENERATORS)
-        print(f"\nNote: {remaining} requirements still need test file generators to be implemented")
-        print("This covers the most common validation failure patterns.")
+    print(f"Files saved to {output_dir}")
 
 if __name__ == "__main__":
     main()

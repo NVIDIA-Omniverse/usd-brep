@@ -4,7 +4,7 @@
 # brep_geometry_validator
 
 Checks that the BReps in a USD file are geometrically and topologically sound. It imports
-each `BrepArray` prim into SMLib and runs `SmBrep::AssertValid` on every BRep, which checks
+each `PrelimBrep` prim into SMLib and runs `SmBrep::AssertValid` on every BRep, which checks
 for problems such as open loops, non-manifold edges and UV trim curves that leave their surface.
 Programs can run the same check on one prim with `SmApiUsdGeometryValidate` (`SmApiUsdGeometryValidate.h`, `SM_API_USD`).
 
@@ -32,7 +32,7 @@ BREP_GEOMETRY file=<path> breps=<N> invalid=<M> checksFailed=<K>
 ```
 
 The exit code is 0 when every BRep is valid, otherwise the number of invalid BReps (at most
-250). A file that can't be opened or has no `BrepArray` prims also gives a non-zero code.
+250). A file that can't be opened or has no `PrelimBrep` prims also gives a non-zero code.
 
 The BReps are checked as stored, without healing: healing could repair the defects being looked
 for, and the healer can crash on invalid BReps.

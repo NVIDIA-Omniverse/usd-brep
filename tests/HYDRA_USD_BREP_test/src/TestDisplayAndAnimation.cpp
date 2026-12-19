@@ -264,7 +264,7 @@ void TestGeomSubsetChildren(const char* filename)
     Check(std::find(children.begin(), children.end(), subset.GetPath()) == children.end(), "source GeomSubset populated as a Hydra prim");
     auto generated = output->GetPrim(SdfPath("/World/Brep0/tessellated_mesh_0/material_0"));
     Check(generated.primType == TfToken("geomSubset"), "generated mesh lost its material subset");
-    std::cout << "PASS: BrepArray GeomSubsets feed tessellation and are not Hydra prims\n";
+    std::cout << "PASS: PrelimBrep GeomSubsets feed tessellation and are not Hydra prims\n";
 }
 
 void TestNativeInstances(const char* filename)

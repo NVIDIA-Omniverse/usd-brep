@@ -11,7 +11,9 @@
 
 ## Overview
 
-SM_API_USD provides file-level round-trip between OpenUSD (.usda/.usdc/.usd) and SMLib `SmBrep` / `SmPolyBrep` objects. BRep geometry is stored in USD as custom `BrepArray` prims that encode the topology and its NURBS and analytic geometry alongside standard UsdGeom hierarchy.
+SM_API_USD provides file-level round-trip between OpenUSD (.usda/.usdc/.usd) and SMLib `SmBrep` / `SmPolyBrep` objects. BRep geometry is stored in USD as custom `PrelimBrep` prims that encode the topology and its NURBS and analytic geometry alongside standard UsdGeom hierarchy.
+
+Files written before `PrelimBrep` hold `BrepArray` prims; `python -m brep_schema_convert --to new` (`tools/brep_schema_convert`) converts them, and `--to old` converts back.
 
 This enables a pipeline where:
 1. Exact BRep geometry is created/edited in SMLib
@@ -25,7 +27,7 @@ See [the BRep conversion reference](../skills/smlib-brep-model/references/brep-f
 
 ### Supported geometry
 
-How each geometry type is written to and read from a `BrepArray` (`source/BREP_SM_USD/src/SmuConvert.cpp`).
+How each geometry type is written to and read from a `PrelimBrep` (`source/BREP_SM_USD/src/SmuConvert.cpp`).
 Export writes every edge curve as NURBS, so an analytic edge comes back as `SmBSplineCurve`.
 
 | USD schema type | SMLib class | Export writes | Import creates |
@@ -54,13 +56,13 @@ Full signatures, parameters, and examples are in **[Mesh operations](#mesh-opera
 ## Operations
 
 ### ensure_plugin_registered
-Register the omniSolid `BrepArray` schema plugin with USD. Idempotent.
+Register the omniSolid `PrelimBrep` schema plugin with USD. Idempotent.
 
 Takes no arguments and returns `None`; raises `RuntimeError` if registration fails (typically `OMNISOLID_PLUGIN_PATH` unset or pointing at a missing/stale `schema/omniSolid/resources` directory).
 
 **Design notes:**
 - The import/export operations below already register the plugin on demand, so this is **not** required for a normal round-trip.
-- Call it to register explicitly at process startup (so a misconfigured `OMNISOLID_PLUGIN_PATH` fails fast, not on first I/O), or before reading `BrepArray` prims through the raw `pxr` USD API (e.g. `UsdPrim.HasAPI`, schema-typed access) without going through this submodule.
+- Call it to register explicitly at process startup (so a misconfigured `OMNISOLID_PLUGIN_PATH` fails fast, not on first I/O), or before reading `PrelimBrep` prims through the raw `pxr` USD API (e.g. `UsdPrim.HasAPI`, schema-typed access) without going through this submodule.
 
 ```python
 import _omni_solid as sm
@@ -79,10 +81,10 @@ Load all BRep prims from a USD file.
 **Returns:** a list of `Brep` objects when `allow_partial=False`; a `BrepImportReport` when `allow_partial=True`.
 
 **Design notes:**
-- Opens the USD stage, finds every prim with a `BrepArray` schema, and converts each to an `SmBrep`.
-- Strict import is all-or-nothing. If any packed BRep in any discovered `BrepArray` fails conversion, the call raises `RuntimeError` and returns no newly imported objects.
+- Opens the USD stage, finds every prim with a `PrelimBrep` schema, and converts each to an `SmBrep`.
+- Strict import is all-or-nothing. If any packed BRep in any discovered `PrelimBrep` fails conversion, the call raises `RuntimeError` and returns no newly imported objects.
 - Partial import attempts every locatable packed member. A completed scan returns a report instead of raising for member-level or prim-level failures; stage-level and process-level failures such as an unreadable file, out-of-memory condition, or fatal kernel status still raise `RuntimeError`.
-- `BrepImportReport.breps` contains successful imports. `items` contains one `BrepImportResult` per attempted packed member in traversal/packed order, plus a prim-level result when malformed `BrepArray` data cannot be decoded. `failures` is the failed subset of `items`, and `complete` is `True` only when every item succeeded.
+- `BrepImportReport.breps` contains successful imports. `items` contains one `BrepImportResult` per attempted packed member in traversal/packed order, plus a prim-level result when malformed `PrelimBrep` data cannot be decoded. `failures` is the failed subset of `items`, and `complete` is `True` only when every item succeeded.
 - Results are read-only, compare by value, and can be used in sets or as dictionary keys.
 - Each result exposes `prim_path`, `packed_index`, `brep`, `status_code`, `status_name`, `message`, and `ok`. A prim-level failure uses `packed_index=None`; a successful result's `brep` aliases the corresponding object in `report.breps`.
 - `heal=False` (default) disables the optional healer, making conversion effects easier to inspect. It does not guarantee identical topology, per-entity tolerances, or trim representation. If the result is poor, try `heal=True` (see [The `heal` Parameter](#the-heal-parameter)).
@@ -125,8 +127,7 @@ Load a single BRep prim from a USD file by its SdfPath.
 
 **Design notes:**
 - Use when you know the specific prim you want. More efficient than importing all and filtering.
-- The prim_path must point to a prim that has BrepArray data.
-- Every packed BRep in the selected `BrepArray` must convert successfully. If any member fails, the call raises `RuntimeError` instead of returning a partial or null result.
+- The prim_path must point to a `PrelimBrep` prim; it holds exactly one BRep. If it fails to convert, the call raises `RuntimeError` instead of returning a null result.
 
 ```python
 brep = sm.usd.import_brep("model.usda", "/World/Part1")
@@ -140,11 +141,11 @@ Export a single BRep to a new USD file. Subject-first: `brep` precedes `filename
 | `brep` | Brep | — | BRep to export |
 | `filename` | str | — | Output USD file path |
 | `export_uv_curves` | bool | `True` | Include edgeuse UV trim curves (keyword-only) |
-| `shrink_face_domains` | bool | `True` | Replace unbounded `face:range` values with UV-trim-curve bounds in the exported BrepArray; set `False` to skip trim-derived bounding (keyword-only) |
+| `shrink_face_domains` | bool | `True` | Replace unbounded `face:range` values with UV-trim-curve bounds in the exported PrelimBrep; set `False` to skip trim-derived bounding (keyword-only) |
 
 **Design notes:**
 - Creates a new USD file (overwrites if exists).
-- Export works directly on the input `Brep`, without a defensive copy or NURBS-to-analytic promotion. By default the BrepArray writer looks for unbounded face domains and authors trim-curve-derived bounds into `BrepArray.face:range`; it does not shrink the BRep face domains or trim the surfaces.
+- Export works directly on the input `Brep`, without a defensive copy or NURBS-to-analytic promotion. By default the PrelimBrep writer looks for unbounded face domains and authors trim-curve-derived bounds into `PrelimBrep.face:range`; it does not shrink the BRep face domains or trim the surfaces.
 - Face-range preparation may attach missing UV trims to the source BRep. These remain for reuse even with `export_uv_curves=False`. Preparation precedes serialization so eligible generated trims can be written on the first export. Export also records the destination USD path as a BRep attribute and may populate geometry caches. Do not operate on the same BRep concurrently; export `brep.copy()` if these side effects must be isolated.
 - Face-range bounding is best-effort. If the kernel cannot create UV trim curves for an unbounded face, that face may keep its existing domain.
 - When scaling UV domains in converter code, use `SmExtent2d::Scale()` rather than multiplying endpoints directly. It preserves `+/-SM_INFINITE_PARAMETER` sentinels via `SM_IS_INFINITE()`; scaling those markers makes re-import treat unbounded ranges as finite. This matters when absorbing plane UV scale with face-domain shrinking disabled.
@@ -165,9 +166,10 @@ Export multiple BReps to a new USD file. Subject-first: `breps` precedes `filena
 | `breps` | list[Brep] | — | BReps to export |
 | `filename` | str | — | Output USD file path |
 | `export_uv_curves` | bool | `True` | Include UV trim curves (keyword-only) |
-| `shrink_face_domains` | bool | `True` | Replace unbounded `face:range` values with UV-trim-curve bounds in the exported BrepArray; set `False` to skip trim-derived bounding (keyword-only) |
+| `shrink_face_domains` | bool | `True` | Replace unbounded `face:range` values with UV-trim-curve bounds in the exported PrelimBrep; set `False` to skip trim-derived bounding (keyword-only) |
 
 **Design notes:**
+- One BRep is written as the `PrelimBrep` prim `/World/Brep0`; several as an `Xform` `/World/Brep0` with one `PrelimBrep` child per BRep (`Brep_0`, `Brep_1`, ...).
 - Same unbounded face-range bounding and input-side effects as `export_brep`, applied directly to each supplied BRep.
 
 ```python
@@ -184,12 +186,11 @@ Append BReps to an existing USD file. Subject-first: `breps` precedes `filename`
 | `breps` | list[Brep] | — | BReps to add |
 | `filename` | str | — | Existing USD file path |
 | `export_uv_curves` | bool | `True` | Include UV trim curves (keyword-only) |
-| `shrink_face_domains` | bool | `True` | Replace unbounded `face:range` values with UV-trim-curve bounds in the exported BrepArray; set `False` to skip trim-derived bounding (keyword-only) |
+| `shrink_face_domains` | bool | `True` | Replace unbounded `face:range` values with UV-trim-curve bounds in the exported PrelimBrep; set `False` to skip trim-derived bounding (keyword-only) |
 
 **Design notes:**
-- Opens an existing stage, adds new BrepArray prims, and re-saves.
+- Opens an existing stage, writes the BReps as `/World/Brep<N>`, the first such path no prim uses, counting N from the number of `PrelimBrep` prims already on the stage, and re-saves. One BRep is a `PrelimBrep` prim; several are an `Xform` with one `PrelimBrep` child per BRep.
 - Use this to incrementally build up a scene without rewriting the entire file.
-- Prim names are auto-generated to avoid conflicts with existing prims.
 - Same unbounded face-range bounding and input-side effects as `export_brep`, applied only to the supplied BReps being appended.
 
 ```python
@@ -356,7 +357,7 @@ sm.usd.append_meshes([extra_mesh], "scene.usda")
 
 ### tessellate_file
 
-Tessellate every BrepArray prim in a USD file and write a copy of the whole stage with one **`UsdGeomMesh`** per Brep. The original prims, hierarchy and materials are kept, which `import_breps` + `tessellate` + `export_meshes` does not do.
+Tessellate every PrelimBrep prim in a USD file and write a copy of the whole stage with one **`UsdGeomMesh`** per Brep. The original prims, hierarchy and materials are kept, which `import_breps` + `tessellate` + `export_meshes` does not do.
 
 **C++**
 
@@ -383,7 +384,7 @@ partial = [r for r in results if r.ok and r.failed_face_count]
 **Returns:** a list of `MeshTessellationResult`, one per Brep in prim order: `prim_path`, `packed_index` (`None` for a prim that could not be read), `mesh_path` (`None` when no mesh), `ok`, `failed_face_count` (nonzero = partial mesh kept), `point_count`, `status_code` / `status_name`, `message`.
 
 **Design notes:**
-- Meshes are named **`tess_<prim>_<brep>`** under the default prim, or **`/World`** when there is no default prim. A missing `/World` is created as an `Xform`; an existing prim keeps its type. A mesh name already in use gets a **`_<n>`** suffix, so existing prims are never overwritten. Each mesh is bound to the material of its Brep's brep-element `GeomSubset`, or else to the BrepArray's material.
+- Meshes are named **`tess_<prim>_<brep>`** under the default prim, or **`/World`** when there is no default prim. A missing `/World` is created as an `Xform`; an existing prim keeps its type. A mesh name already in use gets a **`_<n>`** suffix, so existing prims are never overwritten. Each mesh is bound to the material of its Brep's brep-element `GeomSubset`, or else to the PrelimBrep's material.
 - Following [USD Exchange's explicit-root approach](https://github.com/NVIDIA-Omniverse/usd-exchange/blob/3faf293720c8aa6854b92a16f492f4f8159cf494/source/core/library/StageAlgo.cpp#L96), an unusable parent produces a mesh failure instead of redirecting output to `/Output` or another root. Undefined, inactive, instanced or singular parents cannot hold the meshes. Inherited visibility and purpose are allowed when they preserve the source Brep's state; otherwise the affected mesh fails with a reason.
 - The input's `defaultPrim` metadata is preserved, including when absent. This operation augments an existing scene; assigning `/World` as a new default could exclude original sibling roots and their materials from references that omit a prim path. This differs deliberately from USD Exchange's `configureStage`, which explicitly configures a chosen default root for an authored asset.
 - Each mesh carries its Brep's world transform (default time), so it lands where the Brep is even under transformed parents; each instance of an instanced Brep gets its own mesh.
@@ -392,11 +393,11 @@ partial = [r for r in results if r.ok and r.failed_face_count]
 - When no mesh is authored, the Python `RuntimeError` names each failed Brep (up to 10) and why.
 - When `output` is in a different directory from `input`, relative asset paths in the root layer (sublayers, references, payloads, asset attributes) are rewritten so they still resolve.
 - Prims are tessellated in parallel, each with its own context; a single prim holding many Breps (as `export_breps` writes) is tessellated serially.
-- Raises `RuntimeError` when the input cannot be opened, has no BrepArray prims (`SM_ERR_INVALID_INPUT`), no mesh is authored, or the output cannot be written. The output is not written when no mesh is authored.
+- Raises `RuntimeError` when the input cannot be opened, has no PrelimBrep prims (`SM_ERR_INVALID_INPUT`), no mesh is authored, or the output cannot be written. The output is not written when no mesh is authored.
 
 ### heal_file
 
-Heal BrepArray definitions in the layers used by the current USD composition and write the scene with the healed geometry, keeping its layers, references, native instancing, transforms and materials.
+Heal PrelimBrep definitions in the layers used by the current USD composition and write the scene with the healed geometry, keeping its layers, references, native instancing, transforms and materials.
 
 ```python
 results = sm.usd.heal_file("input.usdc", "input_healed.usdc", threads=0)  # 0 = automatic
@@ -404,29 +405,29 @@ results = sm.usd.heal_file("input.usdc", "input_healed.usdc", threads=0)  # 0 = 
 
 C++: `SmApiUsdHealFile(pInputFile, pOutputFile, iThreadCount, rResults)` in `SmApiUsd.h`.
 
-**Returns:** a list of `BrepArrayHealResult`, one per BrepArray: `prim_path`, `layer` (the layer that defines it), `ok`, `brep_count`, `status_code` / `status_name`, `message`.
+**Returns:** a list of `BrepHealResult`, one per PrelimBrep: `prim_path`, `layer` (the layer that defines it), `ok`, `brep_count`, `status_code` / `status_name`, `message`.
 
 **Design notes:**
-- Each BrepArray is healed in the layer that defines it. Other layers, including package members, are written as standalone layers to `<output stem>_layers/` beside the output, with references redirected. The output must be a new standalone `.usd`, `.usda`, or `.usdc` file; package output is not supported.
+- Each PrelimBrep is healed in the layer that defines it. Other layers, including package members, are written as standalone layers to `<output stem>_layers/` beside the output, with references redirected. The output must be a new standalone `.usd`, `.usda`, or `.usdc` file; package output is not supported.
 - External layers used only by unselected variants are not enumerated or healed; their references keep pointing at the original assets. Selecting such a variant later does not imply that its geometry was healed.
-- All or nothing: if any BrepArray fails, nothing is written, and the `RuntimeError` names each failure.
+- All or nothing: if any PrelimBrep fails, nothing is written, and the `RuntimeError` names each failure.
 - Rejected, because the result could not be written back faithfully: BRep geometry authored in a variant or composed from several layers or prim specs, GeomSubsets other than face or Brep material bindings, and purpose-specific subset material bindings. Material subsets must be authored entirely under the BRep's defining prim spec: overrides or additional subsets in consuming layers or internal-reference sites are rejected before publishing output, since rebuilding subset names/indices would invalidate those opinions. Array-level material overrides remain supported.
 
 ### validate_geometry_file
 
-`sm.usd.validate_geometry_file(path, level=2)` runs `SmBrep::AssertValid` (levels 0-2, unhealed) on each BrepArray prim and returns a `GeometryValidationResult` (`prim_path`, `ok`, `failures` (strings), `message`) per prim, with prims that share instanced geometry checked once. An invalid Brep is a result; `RuntimeError` is for a bad level, an unreadable file or no BrepArray. C++: `SmApiUsdValidateGeometryFile` in `SmApiUsd.h`.
+`sm.usd.validate_geometry_file(path, level=2)` runs `SmBrep::AssertValid` (levels 0-2, unhealed) on each PrelimBrep prim and returns a `GeometryValidationResult` (`prim_path`, `ok`, `failures` (strings), `message`) per prim, with prims that share instanced geometry checked once. An invalid Brep is a result; `RuntimeError` is for a bad level, an unreadable file or no PrelimBrep. C++: `SmApiUsdValidateGeometryFile` in `SmApiUsd.h`.
 
 ### find_brep_overlaps_file
 
-`sm.usd.find_brep_overlaps_file(path, clearance=0.0, exact_check=True, overlap_volume=False, include_hidden=False)` finds Breps that interpenetrate, touch, contain each other or are closer than `clearance`, in world space, each instance a placement of its own. It returns a `BrepOverlapReport` (`brep_count`, `candidate_pairs`, `overlaps`, `failed` and `skipped`); each `BrepOverlap` has `path_a`/`brep_a`, `path_b`/`brep_b`, `relationship` (`separate`, `touching`, `interpenetrating`, `a_contains_b`, `b_contains_a` or `undetermined`), `distance`, `overlap_volume` (`None` unless measured, or when the Boolean finds no volume for a sampled overlap), `method` and `inconsistent` (the Boolean contradicted the sampled relationship: a sampled overlap is kept, sampled contact becomes `undetermined`). Pairs are classified with `SmApiBrepRelationship`, which tells touching from interpenetrating by sampled points; `exact_check` confirms each touching pair with a Boolean intersection, and `overlap_volume` measures every interpenetrating pair and gives a containing pair the contained Brep's volume (slow). Transforms are read at the default time, and purpose and visibility are not checked. PointInstancer instances are not placed: BrepArrays under a PointInstancer are listed in `skipped`, and one a PointInstancer targets from elsewhere is tested where it is. `RuntimeError` is for a negative clearance, an unreadable file or no BrepArray. Releases the GIL. C++: `SmApiUsdFindBrepOverlapsFile` in `SmApiUsd.h`.
+`sm.usd.find_brep_overlaps_file(path, clearance=0.0, exact_check=True, overlap_volume=False, include_hidden=False)` finds Breps that interpenetrate, touch, contain each other or are closer than `clearance`, in world space, each instance a placement of its own. It returns a `BrepOverlapReport` (`brep_count`, `candidate_pairs`, `overlaps`, `failed` and `skipped`); each `BrepOverlap` has `path_a`/`brep_a`, `path_b`/`brep_b`, `relationship` (`separate`, `touching`, `interpenetrating`, `a_contains_b`, `b_contains_a` or `undetermined`), `distance`, `overlap_volume` (`None` unless measured, or when the Boolean finds no volume for a sampled overlap), `method` and `inconsistent` (the Boolean contradicted the sampled relationship: a sampled overlap is kept, sampled contact becomes `undetermined`). Pairs are classified with `SmApiBrepRelationship`, which tells touching from interpenetrating by sampled points; `exact_check` confirms each touching pair with a Boolean intersection, and `overlap_volume` measures every interpenetrating pair and gives a containing pair the contained Brep's volume (slow). Transforms are read at the default time, and purpose and visibility are not checked. PointInstancer instances are not placed: PrelimBreps under a PointInstancer are listed in `skipped`, and one a PointInstancer targets from elsewhere is tested where it is. `RuntimeError` is for a negative clearance, an unreadable file or no PrelimBrep. Releases the GIL. C++: `SmApiUsdFindBrepOverlapsFile` in `SmApiUsd.h`.
 
 ### Healing and validating on an open stage (C++)
 
-`SmApiUsdHeal.h` has the three steps `heal_file` is built on: `SmApiUsdFindBrepArraySites` (defining specs and any problem; declared in `SmApiUsdBrepArraySites.h`), `SmApiUsdHealBrepArray` (heal one prim without changing the stage; thread-safe; best effort) and `SmApiUsdWriteHealedBrepArray` (write at the spec in the root layer, which must be the edit target). Heal each site with no problem once, then write the results one at a time.
+`SmApiUsdHeal.h` has the three steps `heal_file` is built on: `SmApiUsdFindBrepSites` (defining specs and any problem; declared in `SmApiUsdBrepSites.h`), `SmApiUsdHealBrep` (heal one prim without changing the stage; thread-safe; best effort) and `SmApiUsdWriteHealedBrep` (write at the spec in the root layer, which must be the edit target). Heal each site with no problem once, then write the results one at a time.
 
-`SmApiUsdBrepOverlaps.h` has `SmApiUsdFindBrepOverlaps`: the overlap search of `find_brep_overlaps_file` on a list of BrepArray prims (instance proxies included), or on every BrepArray of an open stage, without changing it. Thread-safe while the stage is not modified.
+`SmApiUsdBrepOverlaps.h` has `SmApiUsdFindBrepOverlaps`: the overlap search of `find_brep_overlaps_file` on a list of PrelimBrep prims (instance proxies included), or on every PrelimBrep of an open stage, without changing it. Thread-safe while the stage is not modified.
 
-`SmApiUsdGeometryValidate.h` has `SmApiUsdGeometryValidate`: import one BrepArray prim without healing and run `SmBrep::AssertValid` on each Brep without changing the stage, as `brep_geometry_validator` does. It returns each failed check; an invalid Brep is not an error. Thread-safe while the stage is not modified.
+`SmApiUsdGeometryValidate.h` has `SmApiUsdGeometryValidate`: import one PrelimBrep prim without healing and run `SmBrep::AssertValid` on each Brep without changing the stage, as `brep_geometry_validator` does. It returns each failed check; an invalid Brep is not an error. Thread-safe while the stage is not modified.
 
 ## Choosing File Format
 
@@ -533,4 +534,4 @@ The result vector is required when partial import is enabled and is cleared at e
 
 C API only (these take OpenUSD C++ types that are not wrapped in the Python module):
 - **Primitive conversion** from USD — `SmuConvert.h` provides direct conversion from `UsdGeomCapsule`, `UsdGeomCone`, `UsdGeomCube`, `UsdGeomCylinder`, `UsdGeomSphere` to SmBrep, and from `UsdGeomMesh` to SmPolyBrep.
-- **Low-level BrepArray manipulation** — `BrepAppend_SMLibToUsdBrep` and `BrepMove_OneUsdBrepToSMLib` for fine-grained control over the BrepArray prim data.
+- **Low-level PrelimBrep manipulation** — `BrepAppend_SMLibToUsdBrep` and `BrepMove_OneUsdBrepToSMLib` for fine-grained control over the PrelimBrep prim data.

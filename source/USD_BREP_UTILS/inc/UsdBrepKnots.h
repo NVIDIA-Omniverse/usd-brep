@@ -3,7 +3,7 @@
 
 /*********************************************************************************************************************
  * FILE NAME --- UsdBrepKnots.h
- * PURPOSE: Kernel-agnostic NURBS knot-vector conversions between the USD BrepArray "flat" form
+ * PURPOSE: Kernel-agnostic NURBS knot-vector conversions between the USD PrelimBrep "flat" form
  *          (every knot repeated by its multiplicity) and the compact (knot, multiplicity) form
  *          used by most kernels' file formats. These are pure representation transforms with no
  *          dependency on any modeling kernel, shared by the importers/exporters.
@@ -29,7 +29,7 @@
 namespace UsdBrep
 {
 
-// Convert a flat (fully expanded) NURBS knot vector -- the form USD BrepArray stores, where each
+// Convert a flat (fully expanded) NURBS knot vector -- the form USD PrelimBrep stores, where each
 // knot is repeated according to its multiplicity -- into the compact form of unique knot values
 // plus per-knot integer multiplicities (the form most kernels and file formats use).
 //

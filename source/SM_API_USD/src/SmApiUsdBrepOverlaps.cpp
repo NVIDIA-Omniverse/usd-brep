@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /******************************************************************//**
 * FILE NAME --- SmApiUsdBrepOverlaps.cpp
-* PURPOSE: Find overlapping Breps in BrepArray prims.
+* PURPOSE: Find overlapping Breps in PrelimBrep prims.
 **********************************************************************/
 
 #include "SmApiUsdBrepOverlaps.h"
@@ -49,11 +49,11 @@ struct Solid
     double dVolume = std::numeric_limits<double>::quiet_NaN(); // computed on demand; -1 if it cannot be
 };
 
-/// Why a BrepArray is left out as not part of the visible model, or null if it is searched: it is invisible, or its
+/// Why a PrelimBrep is left out as not part of the visible model, or null if it is searched: it is invisible, or its
 /// purpose is guide or proxy (default and render geometry is searched). Both are computed, so they are inherited.
 const char* Hidden(const UsdPrim& crPrim)
 {
-    // A BrepArray without the schema's type name is not a UsdGeomImageable: read its own visibility and purpose, and
+    // A PrelimBrep without the schema's type name is not a UsdGeomImageable: read its own visibility and purpose, and
     // take what it inherits from its nearest imageable ancestor.
     TfToken sVisibility, sPurpose;
     bool bPurposeAuthored = false;
@@ -90,7 +90,7 @@ const char* Hidden(const UsdPrim& crPrim)
     return nullptr;
 }
 
-/// Why a BrepArray cannot be placed in world space, or null if it can.
+/// Why a PrelimBrep cannot be placed in world space, or null if it can.
 const char* Unplaceable(const UsdPrim& crPrim, const GfMatrix4d& crM)
 {
     for (UsdPrim sParent = crPrim.GetParent(); sParent; sParent = sParent.GetParent())
@@ -157,7 +157,7 @@ std::unique_ptr<SmBrep> Intersect(const SmContext& crContext, const SmBrep& crBr
     return std::unique_ptr<SmBrep>(pResult);
 }
 
-/// Search crInputs, or every BrepArray of crStage when it is given. Report failures per Brep or pair.
+/// Search crInputs, or every PrelimBrep of crStage when it is given. Report failures per Brep or pair.
 void FindOverlaps(const std::vector<UsdPrim>& crInputs,
                   const UsdStagePtr& crStage,
                   const SmApiUsdOverlapOptions& crOptions,
@@ -167,14 +167,14 @@ void FindOverlaps(const std::vector<UsdPrim>& crInputs,
     SmContext sContext;
     std::vector<Solid> vSolids;
     {
-        std::vector<UsdPrim> vBrepArrays;
+        std::vector<UsdPrim> vBreps;
         if (crStage)
         {
             for (const UsdPrim& crPrim : crStage->Traverse(UsdTraverseInstanceProxies()))
             {
-                if (UsdBrepData::IsBrepArrayPrim(crPrim))
+                if (UsdBrepData::IsBrepPrim(crPrim))
                 {
-                    vBrepArrays.push_back(crPrim);
+                    vBreps.push_back(crPrim);
                 }
             }
         }
@@ -186,7 +186,7 @@ void FindOverlaps(const std::vector<UsdPrim>& crInputs,
             {
                 if (sListed.insert(crPrim).second)
                 {
-                    vBrepArrays.push_back(crPrim);
+                    vBreps.push_back(crPrim);
                 }
             }
         }
@@ -195,7 +195,7 @@ void FindOverlaps(const std::vector<UsdPrim>& crInputs,
         std::unordered_map<UsdPrim, std::vector<SMU_BrepConvert::BrepImportResult>, TfHash> mImported;
         std::vector<std::unique_ptr<SmBrep>> vOwned;
         UsdGeomXformCache sXformCache;
-        for (const UsdPrim& crPrim : vBrepArrays)
+        for (const UsdPrim& crPrim : vBreps)
         {
             if (const char* pReason = crOptions.m_bIncludeHidden ? nullptr : Hidden(crPrim))
             {
@@ -237,8 +237,7 @@ void FindOverlaps(const std::vector<UsdPrim>& crInputs,
                 {
                     rResult.m_sFailed.emplace_back(
                         crPrim.GetPath().GetString(),
-                        sBrep + " could not be imported" +
-                            (crImport.bRemainingMembersSkipped ? "; remaining Breps skipped" : ""));
+                        sBrep + " could not be imported");
                     continue;
                 }
                 if (sSolid.pBrep->Transform(aMatrix) != SM_SUCCESS ||
@@ -378,8 +377,8 @@ void FindOverlaps(const std::vector<UsdPrim>& crInputs,
     }
 }
 
-/// FindOverlaps, with a kernel exception reported as a failure, as SmApiUsdHealBrepArray does.
-SmStatus FindOverlapsSafely(const std::vector<UsdPrim>& crBrepArrays,
+/// FindOverlaps, with a kernel exception reported as a failure, as SmApiUsdHealBrep does.
+SmStatus FindOverlapsSafely(const std::vector<UsdPrim>& crBreps,
                             const UsdStagePtr& crStage,
                             const SmApiUsdOverlapOptions& crOptions,
                             SmApiUsdOverlapResult& rResult)
@@ -391,7 +390,7 @@ SmStatus FindOverlapsSafely(const std::vector<UsdPrim>& crBrepArrays,
     }
     try
     {
-        FindOverlaps(crBrepArrays, crStage, crOptions, rResult);
+        FindOverlaps(crBreps, crStage, crOptions, rResult);
         return SM_SUCCESS;
     }
     catch (const std::exception& error)
@@ -424,11 +423,11 @@ const char* SmApiUsdOverlapRelationshipName(SmApiUsdOverlapRelationship eRelatio
 }
 
 
-SmStatus SmApiUsdFindBrepOverlaps(const std::vector<UsdPrim>& crBrepArrays,
+SmStatus SmApiUsdFindBrepOverlaps(const std::vector<UsdPrim>& crBreps,
                                   const SmApiUsdOverlapOptions& crOptions,
                                   SmApiUsdOverlapResult& rResult)
 {
-    return FindOverlapsSafely(crBrepArrays, {}, crOptions, rResult);
+    return FindOverlapsSafely(crBreps, {}, crOptions, rResult);
 }
 
 
@@ -473,10 +472,10 @@ SmStatus SmApiUsdFindBrepOverlapsFile(const char* pInputFile,
     {
         return fail(sStat, "clearance must not be negative");
     }
-    // Every BrepArray found contributes a placement or a diagnostic.
+    // Every PrelimBrep found contributes a placement or a diagnostic.
     if (sStat == SM_SUCCESS && rResult.m_lBrepCount == 0 && rResult.m_sFailed.empty() && rResult.m_sSkipped.empty())
     {
-        return fail(SM_ERR_INVALID_INPUT, std::string("no BrepArray prims found in ") + pInputFile);
+        return fail(SM_ERR_INVALID_INPUT, std::string("no PrelimBrep prims found in ") + pInputFile);
     }
     return sStat;
 }

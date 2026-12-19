@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Bake a BRep to a GLB for the docs viewer: a mesh node per B-rep face and a LINES node with the B-rep edges.
 
-``usd.tessellate_file`` carries a BrepArray's face GeomSubsets onto the triangles, so each face first gets a
+``usd.tessellate_file`` carries a PrelimBrep's face GeomSubsets onto the triangles, so each face first gets a
 subset of its own. Exact areas, edge lengths and adjacency come from the kernel; glTF ``extras`` hold them.
 """
 import json
@@ -69,9 +69,9 @@ class Glb:
 
 
 def mark_faces(path):
-    """Bind each B-rep face of the BrepArray in `path` to marker material f<k>; return the surface types."""
+    """Bind each B-rep face of the PrelimBrep in `path` to marker material f<k>; return the surface types."""
     stage = Usd.Stage.Open(path)
-    brep = next(p for p in stage.Traverse() if p.GetTypeName() == "BrepArray")
+    brep = next(p for p in stage.Traverse() if p.GetTypeName() == "PrelimBrep")
     types = [str(t).removeprefix("BrepSurface").removesuffix("API") for t in brep.GetAttribute("face:surfaceType").Get()]
     for k in range(len(types)):
         subset = UsdGeom.Subset.Define(stage, brep.GetPath().AppendChild(f"brepFace_{k}"))

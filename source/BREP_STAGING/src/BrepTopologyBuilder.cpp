@@ -3,7 +3,7 @@
 
 #include "BrepTopologyBuilder.h"
 
-#include "UsdBrepArrayData.h"
+#include "UsdBrepPrimData.h"
 
 #include <cassert>
 
